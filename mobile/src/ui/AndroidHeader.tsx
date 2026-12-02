@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  Animated,
   Pressable,
   StyleSheet,
   View,
@@ -10,7 +11,7 @@ import { Text, TextInput } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackHeaderProps } from 'expo-router';
 import { useT } from '@/lib/session';
-import { useTitleCollapsed } from './header-state';
+import { announceLargeTitle, forgetLargeTitle, primeLargeTitle, scrollValue, SMALL_TITLE_FADE } from './header-state';
 import { Icon, icons } from './Icon';
 import { radius, type, useColors } from './theme';
 
@@ -21,21 +22,32 @@ type SearchEvent = Parameters<NonNullable<SearchOptions['onChangeText']>>[0];
  * iOS-style navigation bar for Android, used as the native stack's `header`.
  * The system Android toolbar is Material (left-aligned title, arrow, no large
  * titles); this draws the iOS layout instead: chevron back button, centred
- * title, an optional large title that collapses on scroll, and a search
- * field under it.
+ * title, an optional large title and a search field under it. The large
+ * title itself is drawn at the top of the screen's scroll content (see
+ * header-state), so this bar never changes height.
  */
 export function AndroidHeader({ options, route, navigation, back }: NativeStackHeaderProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const collapsed = useTitleCollapsed(route.key);
 
   const transparent = !!options.headerTransparent;
   const tint = (options.headerTintColor ?? c.tint) as ColorValue;
   const titleColor = (StyleSheet.flatten(options.headerTitleStyle as TextStyle)?.color ?? c.label) as ColorValue;
   const title = typeof options.headerTitle === 'string' ? options.headerTitle : (options.title ?? '');
   const large = !!(options.headerLargeTitleEnabled ?? options.headerLargeTitle);
-  const showLarge = large && !collapsed;
   const canGoBack = !!back;
+
+  primeLargeTitle(route.key, large ? title : null);
+  useEffect(() => {
+    announceLargeTitle();
+  }, [route.key, large, title]);
+  useEffect(() => () => forgetLargeTitle(route.key), [route.key]);
+
+  const fadeIn = scrollValue(route.key).interpolate({
+    inputRange: SMALL_TITLE_FADE,
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
 
   const left = options.headerLeft
     ? options.headerLeft({ tintColor: tint, canGoBack })
@@ -53,23 +65,22 @@ export function AndroidHeader({ options, route, navigation, back }: NativeStackH
       ]}
     >
       <View style={styles.bar}>
-        <Text
-          style={[type.headline, styles.title, { color: titleColor, opacity: showLarge ? 0 : 1 }]}
-          numberOfLines={1}
-          accessibilityRole="header"
-        >
-          {title}
-        </Text>
+        <Animated.View style={[styles.title, { opacity: large ? fadeIn : 1 }]} pointerEvents="none">
+          <Text
+            style={[type.headline, { color: titleColor, textAlign: 'center' }]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            {title}
+          </Text>
+        </Animated.View>
         <View style={styles.side}>{left}</View>
         <View style={[styles.side, styles.right]}>{right}</View>
       </View>
-      {showLarge ? (
-        <Text style={[type.largeTitle, styles.largeTitle, { color: c.label }]} numberOfLines={1} accessibilityRole="header">
-          {title}
-        </Text>
-      ) : null}
       {options.headerSearchBarOptions ? <SearchField options={options.headerSearchBarOptions} /> : null}
-      {large && collapsed && !transparent ? <View style={[styles.hairline, { backgroundColor: c.separator }]} /> : null}
+      {large && !transparent ? (
+        <Animated.View style={[styles.hairline, { backgroundColor: c.separator, opacity: fadeIn }]} />
+      ) : null}
     </View>
   );
 }
@@ -127,9 +138,8 @@ const styles = StyleSheet.create({
   bar: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   side: { minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8 },
   right: { justifyContent: 'flex-end' },
-  title: { position: 'absolute', left: 88, right: 88, textAlign: 'center' },
+  title: { position: 'absolute', left: 88, right: 88 },
   back: { height: 44, justifyContent: 'center', paddingRight: 8 },
-  largeTitle: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 6 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
