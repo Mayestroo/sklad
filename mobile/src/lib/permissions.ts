@@ -15,7 +15,13 @@ export type Permission =
   | 'sales:edit'
   | 'sales:delete'
   | 'finance:view'
-  | 'finance:create';
+  | 'finance:create'
+  | 'production:view'
+  | 'production:create'
+  | 'production:edit'
+  | 'production:delete'
+  | 'production:complete'
+  | 'production:cancel';
 
 export function can(user: PermissionSubject | null | undefined, permission: Permission): boolean {
   if (!user) return false;

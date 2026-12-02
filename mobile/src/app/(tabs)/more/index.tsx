@@ -50,6 +50,7 @@ export default function More() {
         <Section title={t('more.reference')}>
           <Row icon={icons.people} iconColor={c.indigo} title={t('cp.title')} onPress={() => router.push('/more/counterparties')} />
           <Row icon={icons.tag} iconColor={c.teal} title={t('prices.title')} onPress={() => router.push('/more/price-lists')} />
+          <Row icon={icons.chart} iconColor={c.orange} title={t('crm.title')} onPress={() => router.push('/more/deals')} />
         </Section>
       ) : null}
 

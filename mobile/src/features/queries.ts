@@ -90,6 +90,9 @@ export const keys = {
   inventoryDocs: (type: string) => ['inventory-docs', type] as const,
   inventoryDoc: (id: string) => ['inventory-doc', id] as const,
   categories: ['categories'] as const,
+  deals: (stage: string, search: string) => ['deals', stage, search] as const,
+  deal: (id: string) => ['deal', id] as const,
+  dealSummary: ['deals', 'summary'] as const,
 };
 
 export function useDashboard(from: string, to: string, enabled = true) {
@@ -351,5 +354,56 @@ export function usePriceList(id: string) {
     queryKey: keys.priceList(id),
     queryFn: () => api<PriceList>(`/sales/price-lists/${encodeURIComponent(id)}`),
     enabled: !!id,
+  });
+}
+
+export const DEAL_STAGES = ['LEAD', 'QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'] as const;
+export type DealStage = (typeof DEAL_STAGES)[number];
+
+export interface Deal {
+  id: string;
+  title: string;
+  stage: DealStage;
+  amount: number;
+  /** Null only on legacy deals saved before the column existed. */
+  currency: 'UZS' | 'USD' | null;
+  counterpartyId: string;
+  counterparty?: { id: string; name: string } | null;
+  assignedUser?: { id: string; firstName: string; lastName: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DealStageSummary {
+  stage: DealStage;
+  count: number;
+  totals: { currency: string; amount: number }[];
+}
+
+export function useDeals(stage: string, search: string) {
+  return useQuery({
+    queryKey: keys.deals(stage, search),
+    queryFn: async () =>
+      listOf(
+        await api<Deal[] | { data: Deal[] }>('/sales/deals', {
+          query: { stage: stage || undefined, search: search || undefined, limit: LIST_PAGE },
+        }),
+      ),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useDeal(id: string) {
+  return useQuery({
+    queryKey: keys.deal(id),
+    queryFn: () => api<Deal>(`/sales/deals/${encodeURIComponent(id)}`),
+    enabled: !!id,
+  });
+}
+
+export function useDealSummary() {
+  return useQuery({
+    queryKey: keys.dealSummary,
+    queryFn: () => api<DealStageSummary[]>('/sales/deals/summary'),
   });
 }
