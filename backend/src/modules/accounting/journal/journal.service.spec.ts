@@ -379,10 +379,49 @@ describe('JournalService storno (TZ 10.2)', () => {
 
 describe('lineOriginalAmount (TZ 15)', () => {
   it('keeps the UZS amount as the original for a UZS line', () => {
-    expect(lineOriginalAmount({ amount: 1000 })).toEqual({ currency: 'UZS', amountOrig: 1000 });
+    expect(lineOriginalAmount({ amount: 1000 })).toEqual({
+      currency: 'UZS',
+      amountOrig: 1000,
+    });
   });
   it('keeps a foreign original amount and refuses one without it', () => {
-    expect(lineOriginalAmount({ amount: 128000, currency: 'USD', amountOrig: 10 })).toEqual({ currency: 'USD', amountOrig: 10 });
-    expect(() => lineOriginalAmount({ amount: 128000, currency: 'USD' })).toThrow();
+    expect(
+      lineOriginalAmount({ amount: 128000, currency: 'USD', amountOrig: 10 }),
+    ).toEqual({ currency: 'USD', amountOrig: 10 });
+    expect(() =>
+      lineOriginalAmount({ amount: 128000, currency: 'USD' }),
+    ).toThrow();
+  });
+});
+
+describe('JournalService.findEntry', () => {
+  function withEntry(entry: unknown) {
+    const db = {
+      journalEntry: { findFirst: jest.fn().mockResolvedValue(entry) },
+    };
+    const service = new JournalService(
+      db as unknown as PrismaService,
+      {} as AccountsService,
+    );
+    return { db, service };
+  }
+
+  it('looks the entry up inside the tenant, with lines and storno links', async () => {
+    const { db, service } = withEntry({ id: 'je-1', lines: [] });
+    await expect(service.findEntry('tenant-1', 'je-1')).resolves.toEqual({
+      id: 'je-1',
+      lines: [],
+    });
+    const call = db.journalEntry.findFirst.mock.calls[0][0];
+    expect(call.where).toEqual({ id: 'je-1', tenantId: 'tenant-1' });
+    expect(call.include.lines).toBeDefined();
+    expect(call.include.reversal).toBeDefined();
+  });
+
+  it('is not found for another tenant or a missing id', async () => {
+    const { service } = withEntry(null);
+    await expect(service.findEntry('tenant-2', 'je-1')).rejects.toThrow(
+      'Journal entry not found',
+    );
   });
 });

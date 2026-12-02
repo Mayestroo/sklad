@@ -1,4 +1,9 @@
-import { Injectable, BadRequestException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../../common/prisma';
 import { AccountsService } from '../accounts/accounts.service';
@@ -699,6 +704,16 @@ export class JournalService {
       this.prisma.journalEntry.count({ where }),
     ]);
     return { items, total, page, pageSize };
+  }
+
+  /** One entry of the movements list with its lines, the storno links and both accounts. */
+  async findEntry(tenantId: string, id: string) {
+    const entry = await this.prisma.journalEntry.findFirst({
+      where: { id, tenantId },
+      include: JOURNAL_ENTRY_INCLUDE,
+    });
+    if (!entry) throw new NotFoundException('Journal entry not found');
+    return entry;
   }
 
   /**
