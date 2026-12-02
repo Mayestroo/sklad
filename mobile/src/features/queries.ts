@@ -97,6 +97,8 @@ export const keys = {
   serviceAct: (id: string) => ['service-act', id] as const,
   productionDocs: (statuses: string, search: string) => ['production-docs', statuses, search] as const,
   productionDoc: (id: string) => ['production-doc', id] as const,
+  expenses: (status: string, search: string) => ['purchase-expenses', status, search] as const,
+  expense: (id: string) => ['purchase-expense', id] as const,
   recipes: ['production-recipes', 'active'] as const,
   recipePreview: (id: string, qty: number, warehouseId: string) => ['recipe-preview', id, qty, warehouseId] as const,
 };
@@ -575,5 +577,81 @@ export function useRecipePreview(id: string, qty: number | null, warehouseId: st
       }),
     enabled: !!id && !!warehouseId && qty !== null && qty > 0,
     placeholderData: (prev) => prev,
+  });
+}
+
+export interface ExpenseAllocationLine {
+  receiptItemId: string;
+  productId: string;
+  productName: Named | null | undefined;
+  unitOfMeasure: string;
+  quantity: number;
+  /** Share in the expense currency. */
+  allocatedAmount: number;
+  /** Receipt currency, per unit. */
+  initialLandedCost: number;
+  newLandedCost: number;
+  costIncreasePercent: number;
+}
+
+export interface ExpenseAllocationPreview {
+  currency: string;
+  receiptCurrency: string;
+  expenseAmount: number;
+  items: ExpenseAllocationLine[];
+}
+
+export interface PurchaseExpense {
+  id: string;
+  docNumber: string;
+  docDate: string;
+  status: 'DRAFT' | 'POSTED' | 'CANCELLED';
+  expenseType: 'TRANSPORT' | 'CUSTOMS' | 'BROKER' | 'INSURANCE' | 'OTHER';
+  counterpartyId: string;
+  counterparty?: { id: string; name: string } | null;
+  receiptId: string;
+  receipt?: { id: string; docNumber: string; currency: string; counterparty?: { name: string } | null } | null;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  vatRate: number;
+  vatAmount: number;
+  allocationMethod: 'BY_AMOUNT' | 'BY_QUANTITY' | 'BY_WEIGHT';
+  isPaid: boolean;
+  cashAccountId: string | null;
+  cashAccount?: { id: string; name: Named; currency: string } | null;
+  comment: string | null;
+  items?: {
+    id: string;
+    receiptItemId: string;
+    productId: string;
+    product?: { name: Named; unitOfMeasure?: string } | null;
+    allocatedAmount: number;
+    initialLandedCost: number;
+    newLandedCost: number;
+    remainingQuantity: number;
+    soldQuantity: number;
+  }[];
+}
+
+/** The endpoint answers { items, total, stats }; newest first. */
+export function usePurchaseExpenses(status: string, search: string) {
+  return useQuery({
+    queryKey: keys.expenses(status, search),
+    queryFn: async () => {
+      const res = await api<{ items: PurchaseExpense[] }>('/purchases/additional-expenses', {
+        query: { status: status === 'ALL' ? undefined : status, search: search || undefined, limit: LIST_PAGE },
+      });
+      return res.items ?? [];
+    },
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function usePurchaseExpense(id: string) {
+  return useQuery({
+    queryKey: keys.expense(id),
+    queryFn: () => api<PurchaseExpense>(`/purchases/additional-expenses/${encodeURIComponent(id)}`),
+    enabled: !!id,
   });
 }

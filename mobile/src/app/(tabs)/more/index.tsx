@@ -36,6 +36,7 @@ export default function More() {
       {can('inventory:view') ? (
         <Section title={t('more.documents')}>
           <Row icon={icons.truck} iconColor={c.orange} title={t('purchases.title')} onPress={() => router.push('/more/purchases')} />
+          <Row icon={icons.truck} iconColor={c.purple} title={t('expenses.title')} onPress={() => router.push('/more/expenses')} />
         </Section>
       ) : null}
 
