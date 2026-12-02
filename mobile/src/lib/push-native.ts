@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
@@ -43,10 +44,17 @@ export async function requestPushPermission(): Promise<PushPermission> {
 }
 
 export class PushUnavailableError extends Error {
-  constructor(readonly reason: 'noProject') {
+  constructor(readonly reason: 'noProject' | 'expoGo') {
     super(reason);
   }
 }
+
+/**
+ * Expo Go has no remote push (on Android its push APIs throw). Everything
+ * push-related is skipped there; a development or store build has it. Same
+ * check expo-notifications itself uses.
+ */
+export const remotePushSupported = !isRunningInExpoGo();
 
 /** The EAS project id written by `eas init`; without it Expo cannot issue a token. */
 function projectId(): string | null {
@@ -55,6 +63,7 @@ function projectId(): string | null {
 }
 
 export async function getExpoPushToken(): Promise<string> {
+  if (!remotePushSupported) throw new PushUnavailableError('expoGo');
   const id = projectId();
   if (!id) throw new PushUnavailableError('noProject');
   await ensureChannel();

@@ -740,6 +740,7 @@ const uz = {
   'push.eventHint.order.approval': "Menejer va administratorlar uchun",
   'push.eventHint.order.decision': "Siz yaratgan yoki sizga biriktirilgan buyurtmalar",
   'push.eventHint.payment.received': "Kassaga va mijozlardan tushgan pul",
+  'push.expoGo': "Expo Go'da bildirishnomalar ishlamaydi. Ular development yoki do'kondagi build'da ishlaydi.",
 } as const;
 
 export type MessageKey = keyof typeof uz;
@@ -1485,6 +1486,7 @@ const ru: Record<MessageKey, string> = {
   'push.eventHint.order.approval': "Для менеджеров и администраторов",
   'push.eventHint.order.decision': "Заказы, созданные вами или закреплённые за вами",
   'push.eventHint.payment.received': "Деньги в кассу и оплаты клиентов",
+  'push.expoGo': "В Expo Go уведомления не работают. Они работают в development-сборке или сборке из магазина.",
 };
 
 export type Locale = 'uz' | 'ru';

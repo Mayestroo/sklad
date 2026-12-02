@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { api } from '@/lib/api';
-import { getExpoPushToken, getPushPermission, type PushPermission } from '@/lib/push-native';
+import { getExpoPushToken, getPushPermission, remotePushSupported, type PushPermission } from '@/lib/push-native';
 import { activeEvents, notificationRoute, offeredEvents, parsePrefs, type PushEvent, type PushPrefs } from '@/lib/push-prefs';
 import { useSession } from '@/lib/session';
 
@@ -78,15 +78,21 @@ export function PushSync() {
   const offeredKey = offered.join(',');
 
   useEffect(() => {
-    if (!userId) return;
+    // Expo Go: no remote push, and its token APIs throw on Android.
+    if (!userId || !remotePushSupported) return;
     const events = offeredKey ? (offeredKey.split(',') as PushEvent[]) : [];
     const run = (token?: string) =>
       syncPush({ userId, locale, offered: events, token }).catch(() => {
         // Offline or not built with an EAS project yet: try again next time.
       });
     void run();
-    const sub = Notifications.addPushTokenListener((t) => void run(typeof t.data === 'string' ? t.data : undefined));
-    return () => sub.remove();
+    let sub: { remove(): void } | null = null;
+    try {
+      sub = Notifications.addPushTokenListener((t) => void run(typeof t.data === 'string' ? t.data : undefined));
+    } catch {
+      // A client without remote push: notifications stay off, the app keeps working.
+    }
+    return () => sub?.remove();
   }, [userId, locale, offeredKey]);
 
   useEffect(() => {

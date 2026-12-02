@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Linking } from 'react-native';
 import { errorText, useSession } from '@/lib/session';
-import { PushUnavailableError, requestPushPermission } from '@/lib/push-native';
+import { PushUnavailableError, remotePushSupported, requestPushPermission } from '@/lib/push-native';
 import { offeredEvents, type PushEvent, type PushPrefs } from '@/lib/push-prefs';
 import { pushKey, syncPush, usePushState, writePushPrefs } from '@/features/push';
 import { ErrorState, IosSwitch, Loading } from '@/ui/Bits';
@@ -39,12 +39,22 @@ export default function NotificationSettings() {
           { text: t('push.openSettings'), onPress: () => void Linking.openSettings() },
         ]);
       } else if (err instanceof PushUnavailableError) {
-        showAlert(t('push.unavailableTitle'), t('push.noProject'));
+        showAlert(t('push.unavailableTitle'), t(err.reason === 'expoGo' ? 'push.expoGo' : 'push.noProject'));
       } else {
         showAlert(t('common.error'), errorText(err, t));
       }
     },
   });
+
+  if (!remotePushSupported) {
+    return (
+      <GroupedScreen>
+        <Section footer={t('push.expoGo')}>
+          <Row icon={icons.bell} iconColor={c.gray} title={t('push.main')} trailing={<IosSwitch value={false} disabled />} />
+        </Section>
+      </GroupedScreen>
+    );
+  }
 
   if (q.isPending) return <Loading />;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
