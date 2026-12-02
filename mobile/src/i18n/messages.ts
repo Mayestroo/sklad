@@ -720,6 +720,10 @@ const uz = {
   'acc.type.EQUITY': "Sof kapital",
   'acc.type.REVENUE': "Daromad",
   'acc.type.EXPENSE': "Xarajat",
+  'config.title': "Ilova sozlanmagan",
+  'config.missing': "Bu buildda server manzili (EXPO_PUBLIC_API_URL) berilmagan. Yangi build kerak.",
+  'config.invalid': "Server manzili noto'g'ri: «{value}». U https://…/api ko'rinishida bo'lishi kerak.",
+  'config.insecure': "Server manzili himoyalanmagan: «{value}». Release build faqat https orqali ishlaydi.",
 } as const;
 
 export type MessageKey = keyof typeof uz;
@@ -1445,6 +1449,10 @@ const ru: Record<MessageKey, string> = {
   'acc.type.EQUITY': "Капитал",
   'acc.type.REVENUE': "Доходы",
   'acc.type.EXPENSE': "Расходы",
+  'config.title': "Приложение не настроено",
+  'config.missing': "В этой сборке не указан адрес сервера (EXPO_PUBLIC_API_URL). Нужна новая сборка.",
+  'config.invalid': "Неверный адрес сервера: «{value}». Он должен иметь вид https://…/api.",
+  'config.insecure': "Адрес сервера не защищён: «{value}». Релизная сборка работает только через https.",
 };
 
 export type Locale = 'uz' | 'ru';

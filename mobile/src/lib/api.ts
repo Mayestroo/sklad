@@ -1,14 +1,14 @@
 import { Platform } from 'react-native';
-import { buildApiUrl } from './api-url';
+import { buildApiUrl, resolveApiBase } from './api-url';
 
 /**
- * Base URL of the Sklad API (ends in /api). Set EXPO_PUBLIC_API_URL for a
- * real device or a deployed backend. The Android emulator reaches the host
- * machine at 10.0.2.2, not localhost.
+ * Base URL of the Sklad API (ends in /api), inlined at build time from
+ * EXPO_PUBLIC_API_URL. In development it defaults to this machine (the Android
+ * emulator reaches it at 10.0.2.2); a release build without a valid https URL
+ * shows a configuration error instead of calling localhost.
  */
-export const API_BASE_URL: string =
-  process.env.EXPO_PUBLIC_API_URL ??
-  (Platform.OS === 'android' ? 'http://10.0.2.2:3001/api' : 'http://localhost:3001/api');
+export const API_CONFIG = resolveApiBase(process.env.EXPO_PUBLIC_API_URL, { dev: __DEV__, platform: Platform.OS });
+export const API_BASE_URL: string = API_CONFIG.ok ? API_CONFIG.url : '';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -60,6 +60,8 @@ async function send(endpoint: string, req: ApiRequest, token: string | null): Pr
   };
   if (req.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token && !req.anonymous) headers.Authorization = `Bearer ${token}`;
+  // Misconfigured release build: the root layout explains it; never guess a host.
+  if (!API_CONFIG.ok) throw new ApiError(0, '');
   try {
     return await fetch(buildApiUrl(API_BASE_URL, endpoint, req.query), {
       method: req.method ?? 'GET',

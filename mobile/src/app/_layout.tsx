@@ -5,9 +5,12 @@ import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { API_CONFIG } from '@/lib/api';
 import { queryClient } from '@/lib/query';
 import { SessionProvider, useSession } from '@/lib/session';
+import { EmptyState } from '@/ui/Bits';
 import { DialogHost } from '@/ui/Dialog';
+import { icons } from '@/ui/Icon';
 import { headerScreen, sheetScreen } from '@/ui/stack';
 
 void SplashScreen.preventAutoHideAsync();
@@ -36,8 +39,18 @@ function RootNavigator() {
   const { status, t } = useSession();
 
   useEffect(() => {
-    if (status !== 'loading') void SplashScreen.hideAsync();
+    if (status !== 'loading' || !API_CONFIG.ok) void SplashScreen.hideAsync();
   }, [status]);
+
+  if (!API_CONFIG.ok) {
+    return (
+      <EmptyState
+        icon={icons.warning}
+        title={t('config.title')}
+        message={t(`config.${API_CONFIG.reason}`, { value: API_CONFIG.value ?? '' })}
+      />
+    );
+  }
 
   if (status === 'loading') return null;
 
