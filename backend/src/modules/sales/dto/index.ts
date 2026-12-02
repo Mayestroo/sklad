@@ -4,6 +4,7 @@ export * from './counterparty-folder.dto';
 export * from './create-sales-invoice.dto';
 export * from './filter-sales-invoices.dto';
 export * from './create-sales-return.dto';
+export * from './filter-sales-returns.dto';
 export * from './create-deal.dto';
 export * from './create-payment.dto';
 export * from './create-sales-order.dto';

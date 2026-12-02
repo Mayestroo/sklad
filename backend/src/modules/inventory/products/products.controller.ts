@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
-import { CreateProductDto, UpdateProductDto } from '../dto';
+import { CreateProductDto, FilterProductsDto, UpdateProductDto } from '../dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
@@ -32,11 +32,15 @@ export class ProductsController {
   @RequirePermissions('inventory:view')
   findAll(
     @CurrentTenant() tenantId: string,
-    @Query('category') categoryId?: string,
-    @Query('search') search?: string,
-    @Query('type') type?: string,
+    @Query() query: FilterProductsDto,
   ) {
-    return this.productsService.findAll(tenantId, categoryId, search, type);
+    return this.productsService.findAll(
+      tenantId,
+      query.category,
+      query.search,
+      query.type,
+      query,
+    );
   }
 
   @Get('low-stock')

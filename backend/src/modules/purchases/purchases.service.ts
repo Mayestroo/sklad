@@ -1,3 +1,4 @@
+import { pageArgs } from '../../common/http/list-page';
 import { catalogCostFromUzs } from '../inventory/products/catalog-cost';
 import {
   Injectable,
@@ -167,6 +168,7 @@ export class PurchasesService {
 
     return this.prisma.purchaseReceipt.findMany({
       where,
+      ...pageArgs(filters),
       include: {
         counterparty: true,
         warehouse: true,

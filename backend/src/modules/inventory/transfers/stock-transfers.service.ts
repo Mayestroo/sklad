@@ -1,3 +1,4 @@
+import { pageArgs } from '../../../common/http/list-page';
 import {
   Injectable,
   BadRequestException,
@@ -8,7 +9,8 @@ import { consumeFifoBatches, createFifoBatch } from '../fifo/fifo-batches';
 import { PrismaService } from '../../../common/prisma';
 import { AuditService } from '../../audit/audit.service';
 import { JournalService } from '../../accounting/journal/journal.service';
-import { CreateStockTransferDto } from '../dto';
+import type { Prisma } from '@prisma/client';
+import { CreateStockTransferDto, FilterStockTransfersDto } from '../dto';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 import { assertPeriodOpen } from '../../../common/accounting-period/period-lock';
 
@@ -316,17 +318,41 @@ export class StockTransfersService {
     return updated;
   }
 
-  async findAllByTenant(tenantId: string) {
+  private static readonly INCLUDE = {
+    sourceWarehouse: true,
+    targetWarehouse: true,
+    createdBy: { select: { id: true, firstName: true, lastName: true } },
+    items: { include: { product: true } },
+  } satisfies Prisma.StockTransferInclude;
+
+  async findAllByTenant(
+    tenantId: string,
+    filters: FilterStockTransfersDto = {},
+  ) {
+    const where: Prisma.StockTransferWhereInput = { tenantId };
+    if (filters.status) where.status = filters.status;
+    const search = filters.search?.trim();
+    if (search) {
+      where.OR = [
+        { transferNumber: { contains: search, mode: 'insensitive' } },
+        { comment: { contains: search, mode: 'insensitive' } },
+      ];
+    }
     return this.prisma.stockTransfer.findMany({
-      where: { tenantId },
-      include: {
-        sourceWarehouse: true,
-        targetWarehouse: true,
-        createdBy: { select: { id: true, firstName: true, lastName: true } },
-        items: { include: { product: true } },
-      },
+      where,
+      ...pageArgs(filters),
+      include: StockTransfersService.INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async findById(tenantId: string, id: string) {
+    const transfer = await this.prisma.stockTransfer.findFirst({
+      where: { id, tenantId },
+      include: StockTransfersService.INCLUDE,
+    });
+    if (!transfer) throw new NotFoundException('Stock Transfer not found');
+    return transfer;
   }
 
   /**

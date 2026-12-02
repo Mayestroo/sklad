@@ -1,14 +1,15 @@
+import { pageArgs } from '../../../common/http/list-page';
 import {
   Injectable,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
 import { nextDocumentNumber } from '../../../common/sequences/document-sequence';
-import type { InventoryDocType, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma';
 import { AuditService } from '../../audit/audit.service';
 import { JournalService } from '../../accounting/journal/journal.service';
-import { CreateInventoryDocDto } from '../dto';
+import { CreateInventoryDocDto, FilterInventoryDocsDto } from '../dto';
 import { consumeFifoBatches, createFifoBatch } from '../fifo/fifo-batches';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 
@@ -35,6 +36,16 @@ export class InventoryDocumentsService {
 
     if (!warehouse) {
       throw new NotFoundException('Warehouse not found');
+    }
+    if (dto.items.length === 0) {
+      throw new BadRequestException('Kamida bitta tovar qo‘shing');
+    }
+    // A counted 0 is a valid stocktake line; moving nothing in or out is not.
+    if (
+      dto.docType !== 'STOCKTAKING' &&
+      dto.items.some((item) => !(item.quantity > 0))
+    ) {
+      throw new BadRequestException('Miqdor 0 dan katta bo‘lishi kerak');
     }
     await assertTenantOwned(this.prisma, tenantId, {
       product: dto.items.map((item) => item.productId),
@@ -186,14 +197,21 @@ export class InventoryDocumentsService {
     return result;
   }
 
-  async findAllByTenant(tenantId: string, docType?: string) {
+  async findAllByTenant(
+    tenantId: string,
+    filters: FilterInventoryDocsDto = {},
+  ) {
     const where: Prisma.InventoryDocumentWhereInput = { tenantId };
-    if (docType) {
-      where.docType = docType as InventoryDocType;
+    if (filters.type) {
+      where.docType = filters.type;
+    }
+    if (filters.warehouseId) {
+      where.warehouseId = filters.warehouseId;
     }
 
     return this.prisma.inventoryDocument.findMany({
       where,
+      ...pageArgs(filters),
       include: {
         warehouse: true,
         createdBy: {

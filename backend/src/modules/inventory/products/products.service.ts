@@ -1,3 +1,5 @@
+import type { ListPageDto } from '../../../common/http/list-page.dto';
+import { pageSlice } from '../../../common/http/list-page';
 import {
   BadRequestException,
   Injectable,
@@ -180,6 +182,7 @@ export class ProductsService {
     categoryId?: string,
     search?: string,
     type?: string,
+    page?: ListPageDto,
   ) {
     const where: Prisma.ProductWhereInput = { tenantId, isActive: true };
 
@@ -225,6 +228,9 @@ export class ProductsService {
         return skuMatch || barcodeMatch || uzMatch || ruMatch;
       });
     }
+
+    // Names are JSON, so search runs in memory; the page is cut after it.
+    products = pageSlice(products, page);
 
     // Compute total stock per product across warehouses
     return products.map((p) => {

@@ -1,3 +1,4 @@
+import { pageArgs } from '../../../common/http/list-page';
 import {
   Injectable,
   NotFoundException,
@@ -8,6 +9,7 @@ import { PrismaService } from '../../../common/prisma';
 import { CreateSalesInvoiceDto } from '../dto/create-sales-invoice.dto';
 import { FilterSalesInvoicesDto } from '../dto/filter-sales-invoices.dto';
 import { CreateSalesReturnDto } from '../dto/create-sales-return.dto';
+import { FilterSalesReturnsDto } from '../dto/filter-sales-returns.dto';
 import {
   Prisma,
   CounterpartySettlementSide,
@@ -104,6 +106,7 @@ export class SalesInvoicesService {
 
     return this.prisma.salesInvoice.findMany({
       where,
+      ...pageArgs(filters),
       include: {
         counterparty: true,
         priceList: true,
@@ -1846,9 +1849,23 @@ export class SalesInvoicesService {
     };
   }
 
-  async findAllReturns(tenantId: string) {
+  async findAllReturns(tenantId: string, filters: FilterSalesReturnsDto = {}) {
+    const where: Prisma.SalesReturnWhereInput = { tenantId };
+    if (filters.status) where.status = filters.status;
+    if (filters.counterpartyId) where.counterpartyId = filters.counterpartyId;
+    const search = filters.search?.trim();
+    if (search) {
+      where.OR = [
+        { returnNumber: { contains: search, mode: 'insensitive' } },
+        { counterparty: { name: { contains: search, mode: 'insensitive' } } },
+        {
+          invoice: { invoiceNumber: { contains: search, mode: 'insensitive' } },
+        },
+      ];
+    }
     return this.prisma.salesReturn.findMany({
-      where: { tenantId },
+      where,
+      ...pageArgs(filters),
       include: {
         counterparty: true,
         warehouse: true,
@@ -1893,6 +1910,18 @@ export class SalesInvoicesService {
     });
   }
 
+  /** One price list with its prices (product id and price only, for phones and pickers). */
+  async findPriceList(tenantId: string, id: string) {
+    const pl = await this.prisma.priceList.findFirst({
+      where: { id, tenantId },
+      include: {
+        prices: { select: { id: true, productId: true, price: true } },
+      },
+    });
+    if (!pl) throw new NotFoundException('Narx jadvali topilmadi');
+    return pl;
+  }
+
   async createPriceList(
     tenantId: string,
     data: {
@@ -1933,6 +1962,26 @@ export class SalesInvoicesService {
       create: { priceListId, productId, price },
       include: { product: true },
     });
+  }
+
+  /** Removes one product's price from a list; sales then fall back to the default list or the card price. */
+  async removeProductPrice(
+    tenantId: string,
+    priceListId: string,
+    productId: string,
+  ) {
+    const pl = await this.prisma.priceList.findFirst({
+      where: { id: priceListId, tenantId },
+      select: { id: true },
+    });
+    if (!pl) throw new NotFoundException('Narx jadvali topilmadi');
+    const { count } = await this.prisma.productPrice.deleteMany({
+      where: { priceListId, productId, priceList: { tenantId } },
+    });
+    if (count === 0) {
+      throw new NotFoundException('Bu tovar uchun jadvalda narx yo‘q');
+    }
+    return { removed: count };
   }
 
   async updatePriceList(

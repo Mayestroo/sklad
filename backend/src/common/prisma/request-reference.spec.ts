@@ -65,6 +65,8 @@ const ALLOWLIST: Record<string, string> = {
   'PurchasesService.executeReturnPostingInternal': INTERNAL,
   'PurchasesService.findAllReturns': READ_FILTER,
   'SalesInvoicesService.findAll': READ_FILTER,
+  'SalesInvoicesService.findAllReturns': READ_FILTER,
+  'InventoryDocumentsService.findAllByTenant': READ_FILTER,
   'SalesInvoicesService.executePostReturn': INTERNAL,
   'SalesInvoicesService.bulkSetPrices':
     'Price list is loaded with tenantId and products are checked by assertTenantProducts',
