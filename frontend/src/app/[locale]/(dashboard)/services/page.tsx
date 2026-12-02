@@ -403,7 +403,8 @@ export default function ServicesPage() {
             hidden={hiddenCols}
             sort={sort}
             onSortChange={setSort}
-            onRowClick={(a) => void handleOpenDetails(a)}
+            // A draft opens straight in the form (save and post there); other acts open their card.
+            onRowClick={(a) => (a.status === 'DRAFT' ? handleOpenEdit(a) : void handleOpenDetails(a))}
             loading={loading}
             caption={tl('clickRowHint')}
             empty={
