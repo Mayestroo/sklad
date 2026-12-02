@@ -79,6 +79,7 @@ export default function More() {
       ) : null}
 
       <Section>
+        <Row icon={icons.bell} iconColor={c.red} title={t('push.title')} onPress={() => router.push('/more/notifications')} />
         <Row icon={icons.lock} iconColor={c.gray} title={t('sessions.title')} onPress={() => router.push('/more/sessions')} />
       </Section>
 

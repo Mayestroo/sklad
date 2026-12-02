@@ -68,4 +68,5 @@ export const icons = {
   pieChart: { ios: 'chart.pie.fill', android: 'pie_chart' },
   shield: { ios: 'checkmark.shield.fill', android: 'verified_user' },
   list: { ios: 'list.bullet.rectangle', android: 'list_alt' },
+  bell: { ios: 'bell.badge.fill', android: 'notifications' },
 } satisfies Record<string, IconName>;

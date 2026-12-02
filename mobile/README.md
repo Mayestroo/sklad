@@ -113,6 +113,7 @@ Before the first store release:
 - **Store listings:** privacy policy URL, support URL, screenshots (6.9" iPhone, 13" iPad because `supportsTablet` is on, Android phone), description in uz/ru, App Store age rating, Play Data safety form (the app sends account and business data to your own server; the camera only reads barcodes on the device).
 - **Review account:** a demo tenant login for App Review / Play review, with sample data.
 - **Account deletion:** accounts are created on the web, not in the app. If sign-up is ever added to the app, Apple requires in-app account deletion.
+- **Push notifications** (ADR 0029): after `eas init`, upload an FCM v1 service-account key for Android (`eas credentials` → Android → FCM V1) and let the first iOS build create the APNs key. They do not work in Expo Go; test on a development or preview build. Users turn them on in Ko'proq → Bildirishnomalar (order waiting for approval, decision on my order, money received). Set `EXPO_ACCESS_TOKEN` on the API only if enhanced push security is enabled in the Expo project.
 - **Export compliance:** `ios.config.usesNonExemptEncryption: false` (only standard HTTPS) is set, so no questionnaire per build.
 - **Icons:** generated from the web brand mark (Lucide "Package" on the primary indigo). Replace `assets/icon.png`, `assets/android-icon-*.png` and `assets/splash-icon.png` if a designed logo appears. The splash only shows in a release build, not in Expo Go or the dev client.
 

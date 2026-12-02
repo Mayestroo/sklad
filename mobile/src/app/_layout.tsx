@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { API_CONFIG } from '@/lib/api';
 import { queryClient } from '@/lib/query';
 import { SessionProvider, useSession } from '@/lib/session';
+import { PushSync } from '@/features/push';
 import { EmptyState } from '@/ui/Bits';
 import { DialogHost } from '@/ui/Dialog';
 import { icons } from '@/ui/Icon';
@@ -55,6 +56,8 @@ function RootNavigator() {
   if (status === 'loading') return null;
 
   return (
+    <>
+    {status === 'signedIn' ? <PushSync /> : null}
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="(tabs)" />
@@ -85,5 +88,6 @@ function RootNavigator() {
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
     </Stack>
+    </>
   );
 }
