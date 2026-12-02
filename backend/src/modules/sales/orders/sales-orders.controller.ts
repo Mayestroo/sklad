@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { SalesOrdersService } from './sales-orders.service';
+import { PushService } from '../../notifications/push.service';
 import { CreateSalesOrderDto } from '../dto/create-sales-order.dto';
 import { FilterSalesOrdersDto } from '../dto/filter-sales-orders.dto';
 import { DispatchSalesOrderDto } from '../dto/dispatch-sales-order.dto';
@@ -53,7 +54,10 @@ class UpdateStatusDto {
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller(['api/sales/orders', 'api/v1/sales-orders'])
 export class SalesOrdersController {
-  constructor(private readonly service: SalesOrdersService) {}
+  constructor(
+    private readonly service: SalesOrdersService,
+    private readonly push: PushService,
+  ) {}
 
   // ─── STATS / DASHBOARD ─────────────────────────────────────────
 
@@ -100,13 +104,18 @@ export class SalesOrdersController {
 
   @Post()
   @RequirePermissions('sales:create')
-  create(
+  async create(
     @CurrentTenant() tenantId: string,
     @CurrentUser('id') userId: string,
     @CurrentUser('roles') roles: string[],
     @Body() dto: CreateSalesOrderDto,
   ) {
-    return this.service.create(tenantId, userId, roles || [], dto);
+    const order = await this.service.create(tenantId, userId, roles || [], dto);
+    // A below-cost order lands in approval straight away (notified after commit).
+    if (order?.status === 'PENDING_APPROVAL') {
+      void this.push.notifyOrderApproval(tenantId, order.id, userId);
+    }
+    return order;
   }
 
   // ─── SINGLE ORDER ─────────────────────────────────────────────
@@ -142,14 +151,14 @@ export class SalesOrdersController {
 
   @Post(':id/transition')
   @RequirePermissions('sales:create')
-  transition(
+  async transition(
     @CurrentTenant() tenantId: string,
     @CurrentUser('id') userId: string,
     @CurrentUser('roles') roles: string[],
     @Param('id') id: string,
     @Body() dto: TransitionDto,
   ) {
-    return this.service.transition(
+    const order = await this.service.transition(
       tenantId,
       userId,
       id,
@@ -157,6 +166,18 @@ export class SalesOrdersController {
       roles || [],
       dto.comment,
     );
+    // Notifications run after the transition is committed and never fail it.
+    if (dto.action === 'SUBMIT') {
+      void this.push.notifyOrderApproval(tenantId, id, userId);
+    } else if (dto.action === 'APPROVE' || dto.action === 'REJECT') {
+      void this.push.notifyOrderDecision(
+        tenantId,
+        id,
+        dto.action === 'APPROVE',
+        userId,
+      );
+    }
+    return order;
   }
 
   @Patch(':id/status')

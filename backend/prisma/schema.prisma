@@ -333,6 +333,7 @@ model Company {
 
   // Relations
   users              User[]
+  pushDevices        PushDevice[]
   roles              Role[]
   branches           Branch[]
   warehouses         Warehouse[]
@@ -533,6 +534,7 @@ model User {
   approvedOpeningBalances OpeningBalanceDocument[] @relation("ApprovedOpeningBalances")
   custodianFixedAssets   FixedAsset[]           @relation("CustodianFixedAssets")
   authSessions           AuthSession[]
+  pushDevices            PushDevice[]
 
   @@map("users")
 }
@@ -560,10 +562,36 @@ model AuthSession {
   revokedAt         DateTime? @map("revoked_at")
   revokedReason     String?   @map("revoked_reason")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevices PushDevice[]
 
   @@index([userId, revokedAt])
   @@map("auth_sessions")
+}
+
+/// A phone that receives push notifications (Expo push token), bound to the
+/// sign-in session that registered it: a signed-out or revoked session gets
+/// nothing. events lists the notification kinds the user left switched on.
+model PushDevice {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  sessionId String   @map("session_id")
+  token     String   @unique
+  /// ios | android
+  platform  String
+  locale    Language @default(uz)
+  events    String[] @default([])
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([sessionId])
+  @@map("push_devices")
 }
 
 // ============================================

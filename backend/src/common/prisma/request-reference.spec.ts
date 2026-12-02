@@ -67,6 +67,8 @@ const ALLOWLIST: Record<string, string> = {
   'SalesInvoicesService.findAll': READ_FILTER,
   'SalesInvoicesService.findAllReturns': READ_FILTER,
   'CrmService.findDeals': READ_FILTER,
+  'PushService.notify':
+    'Recipient user ids only narrow a query that already filters by tenantId; they come from a tenant-scoped order, never from a request',
   'InventoryDocumentsService.findAllByTenant': READ_FILTER,
   'SalesInvoicesService.executePostReturn': INTERNAL,
   'SalesInvoicesService.bulkSetPrices':

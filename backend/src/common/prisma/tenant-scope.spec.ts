@@ -32,6 +32,20 @@ interface Allowed {
 
 const ALLOWED: Allowed[] = [
   {
+    file: 'src/modules/notifications/push.service.ts',
+    scope: 'PushService.register',
+    query: 'PushDevice.upsert',
+    reason:
+      'An Expo push token identifies one phone across tenants: re-registering after signing in to another company moves the row to the caller’s tenant, user and session.',
+  },
+  {
+    file: 'src/modules/notifications/push.service.ts',
+    scope: 'PushService.unregister',
+    query: 'PushDevice.deleteMany',
+    reason:
+      'Deletes only the caller’s own device row: by the user id of the verified token and the phone’s token.',
+  },
+  {
     file: 'src/modules/auth/auth-sessions.service.ts',
     scope: '*',
     query: '*',
