@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View, type ColorValue } from 'react-native';
-import type { AccountingIssue, JournalEntry, ReportLine , journalSourceGroup, LEDGER_CURRENCY, type JournalSourceGroup } from '@shared/types/accounting';
+import { journalSourceGroup, LEDGER_CURRENCY, type AccountingIssue, type JournalEntry, type JournalSourceGroup, type ReportLine } from '@shared/types/accounting';
 import { localized } from '@/lib/api-url';
 import { formatDate } from '@/lib/dates';
 import { entryTotal } from '@/lib/report-math';
