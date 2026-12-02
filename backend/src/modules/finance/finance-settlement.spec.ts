@@ -791,6 +791,68 @@ describe('FinanceService Settlement Unit Test Suite', () => {
     });
   });
 
+  describe('Advance (oldindan to\x27lov)', () => {
+    beforeEach(() => {
+      prisma.cashAccount.findFirst.mockResolvedValue({
+        id: 'acc-1',
+        accountType: 'UZS_CASH',
+        currency: 'UZS',
+        balance: 10000000,
+      });
+      prisma.financeTransaction.create.mockResolvedValue({
+        id: 'tx-adv',
+        amount: 4000000,
+      });
+      prisma.salesInvoice.findMany.mockResolvedValue([
+        {
+          id: 'inv-1',
+          totalAmount: 3000000,
+          paidAmount: 0,
+          invoiceDate: new Date('2026-01-01'),
+        },
+      ]);
+    });
+
+    it('keeps an advance receipt on the customer instead of closing open invoices by FIFO', async () => {
+      await service.createIncome('tenant-1', {
+        accountId: 'acc-1',
+        amount: 4000000,
+        currency: 'UZS',
+        counterpartyId: 'cust-1',
+        settlementSide: CounterpartySettlementSide.CUSTOMER,
+        isAdvance: true,
+      });
+
+      expect(prisma.salesInvoice.update).not.toHaveBeenCalled();
+      expect(prisma.financeTransaction.create).toHaveBeenCalled();
+    });
+
+    it('rejects an advance receipt on the supplier side', async () => {
+      await expect(
+        service.createIncome('tenant-1', {
+          accountId: 'acc-1',
+          amount: 4000000,
+          currency: 'UZS',
+          counterpartyId: 'cust-1',
+          settlementSide: CounterpartySettlementSide.SUPPLIER,
+          isAdvance: true,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.financeTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an advance without a counterparty', async () => {
+      await expect(
+        service.createExpense('tenant-1', {
+          accountId: 'acc-1',
+          amount: 100,
+          currency: 'UZS',
+          isAdvance: true,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
   describe('Direct Purchase Receipt Settlement (Expense)', () => {
     it('does not post a UZS expense into an account configured as USD cash', async () => {
       prisma.cashAccount.findFirst.mockResolvedValue({

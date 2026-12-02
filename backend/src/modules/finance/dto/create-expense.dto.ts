@@ -6,6 +6,7 @@ import {
   IsPositive,
   IsNotEmpty,
   IsEnum,
+  IsBoolean,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { CounterpartySettlementSide } from '@prisma/client';
@@ -50,6 +51,15 @@ export class CreateExpenseDto {
   @IsOptional()
   @IsEnum(CounterpartySettlementSide)
   settlementSide?: CounterpartySettlementSide;
+
+  /**
+   * An advance (oldindan to'lov): the money stays on the counterparty as a
+   * credit instead of closing open documents by FIFO. Needs the side the
+   * direction settles (income: CUSTOMER, expense: SUPPLIER) and no source document.
+   */
+  @IsOptional()
+  @IsBoolean()
+  isAdvance?: boolean;
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>

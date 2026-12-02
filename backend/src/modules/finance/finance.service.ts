@@ -905,6 +905,7 @@ export class FinanceService {
           if (application) applications.push(application);
         } else if (
           !dto.sourceDocId &&
+          !dto.isAdvance &&
           settlement.side === CounterpartySettlementSide.CUSTOMER
         ) {
           const fifoApplications = await this.allocateIncomeFifo(
@@ -1068,6 +1069,7 @@ export class FinanceService {
           if (application) applications.push(application);
         } else if (
           !dto.sourceDocId &&
+          !dto.isAdvance &&
           settlement.side === CounterpartySettlementSide.SUPPLIER
         ) {
           const fifoApplications = await this.allocateExpenseFifo(
@@ -1548,11 +1550,24 @@ export class FinanceService {
     direction: SettlementDirection,
   ): Promise<FinanceSettlementContext | null> {
     if (!dto.counterpartyId) {
-      if (dto.settlementSide)
+      if (dto.settlementSide || dto.isAdvance)
         throw new BadRequestException(
           'Settlement side requires a counterparty',
         );
       return null;
+    }
+    if (dto.isAdvance) {
+      const advanceSide =
+        direction === TransactionDirection.INCOME
+          ? CounterpartySettlementSide.CUSTOMER
+          : CounterpartySettlementSide.SUPPLIER;
+      if (dto.sourceDocId || dto.settlementSide !== advanceSide) {
+        throw new BadRequestException(
+          direction === TransactionDirection.INCOME
+            ? 'An advance receipt settles the customer side and links no document'
+            : 'An advance payment settles the supplier side and links no document',
+        );
+      }
     }
     const counterparty = await tx.counterparty.findFirst({
       where: { id: dto.counterpartyId, tenantId },

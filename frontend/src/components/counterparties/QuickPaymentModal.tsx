@@ -15,6 +15,8 @@ import { toast } from '@/context/ToastContext';
 import { ArrowDownLeft, ArrowUpRight, Wallet } from 'lucide-react';
 import { isCashAccountCurrencyValid } from '@shared/types/cash-account-policy';
 
+type Choice = 'CUSTOMER' | 'SUPPLIER' | 'ADVANCE_IN' | 'ADVANCE_OUT' | '';
+
 interface CashAccount {
   id: string;
   name: { uz: string; ru: string } | string;
@@ -64,7 +66,14 @@ export function QuickPaymentModal({
 
   const [accounts, setAccounts] = useState<CashAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
-  const [settlementSide, setSettlementSide] = useState<'CUSTOMER' | 'SUPPLIER' | ''>(initialSide ?? '');
+  /**
+   * What the money settles: a debt on one side, or an advance (oldindan to'lov) taken from a
+   * customer (ADVANCE_IN) or given to a supplier (ADVANCE_OUT), which stays on the counterparty
+   * instead of closing open documents.
+   */
+  const [choice, setChoice] = useState<Choice>(initialSide ?? '');
+  const isAdvance = choice === 'ADVANCE_IN' || choice === 'ADVANCE_OUT';
+  const settlementSide: 'CUSTOMER' | 'SUPPLIER' | '' = choice === 'ADVANCE_IN' ? 'CUSTOMER' : choice === 'ADVANCE_OUT' ? 'SUPPLIER' : choice;
   const [currency, setCurrency] = useState(initialCurrency ?? '');
   const [exchangeRate, setExchangeRate] = useState('');
   const [amount, setAmount] = useState(initialSideBalance === 0 ? '' : String(Math.abs(initialSideBalance)));
@@ -72,16 +81,18 @@ export function QuickPaymentModal({
   const [loading, setLoading] = useState(false);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
 
-  const availableSides = ['CUSTOMER', 'SUPPLIER'] as const;
+  const availableChoices: Choice[] = ['CUSTOMER', 'SUPPLIER', 'ADVANCE_IN', 'ADVANCE_OUT'];
   const currencyBalance = counterparty?.balancesByCurrency?.find((balance) => balance.currency === currency);
   const selectedBalance = settlementSide === 'CUSTOMER'
     ? Number(currencyBalance?.customerDebt ?? 0)
     : settlementSide === 'SUPPLIER'
       ? Number(currencyBalance?.supplierDebt ?? 0)
       : 0;
-  const isIncome = settlementSide === 'SUPPLIER'
-    ? selectedBalance < 0
-    : selectedBalance >= 0;
+  const isIncome = isAdvance
+    ? choice === 'ADVANCE_IN'
+    : settlementSide === 'SUPPLIER'
+      ? selectedBalance < 0
+      : selectedBalance >= 0;
   const matchingAccounts = accounts.filter(
     (account) => account.currency === currency && isCashAccountCurrencyValid(account),
   );
@@ -106,12 +117,23 @@ export function QuickPaymentModal({
 
   }, [isOpen, token, company, locale]);
 
-  const updateSuggestedPayment = (side: 'CUSTOMER' | 'SUPPLIER' | '', selectedCurrency: string) => {
-    if (!counterparty || !side || !selectedCurrency) {
+  const updateSuggestedPayment = (next: Choice, selectedCurrency: string) => {
+    if (!counterparty || !next || !selectedCurrency) {
       setAmount('');
       setComment('');
       return;
     }
+    if (next === 'ADVANCE_IN' || next === 'ADVANCE_OUT') {
+      // An advance is not tied to a balance: the user types the amount.
+      setAmount('');
+      setComment(
+        next === 'ADVANCE_IN'
+          ? isRu ? `Аванс от ${counterparty.name}` : `${counterparty.name} dan oldindan to'lov`
+          : isRu ? `Аванс для ${counterparty.name}` : `${counterparty.name} ga oldindan to'lov`,
+      );
+      return;
+    }
+    const side = next;
 
     const balance = counterparty.balancesByCurrency?.find((item) => item.currency === selectedCurrency);
     const amountForSide = Number(side === 'CUSTOMER' ? balance?.customerDebt ?? 0 : balance?.supplierDebt ?? 0);
@@ -129,16 +151,16 @@ export function QuickPaymentModal({
   };
 
   const handleSettlementSideChange = (value: string) => {
-    const nextSide = value as 'CUSTOMER' | 'SUPPLIER' | '';
-    setSettlementSide(nextSide);
-    updateSuggestedPayment(nextSide, currency);
+    const next = value as Choice;
+    setChoice(next);
+    updateSuggestedPayment(next, currency);
   };
 
   const handleCurrencyChange = (value: string) => {
     setCurrency(value);
     setSelectedAccountId('');
     setExchangeRate('');
-    updateSuggestedPayment(settlementSide, value);
+    updateSuggestedPayment(choice, value);
   };
 
   if (!isOpen || !counterparty) return null;
@@ -186,6 +208,7 @@ export function QuickPaymentModal({
           ...(currency === 'USD' ? { exchangeRate: Number(exchangeRate) } : {}),
           counterpartyId: counterparty.id,
           settlementSide,
+          ...(isAdvance ? { isAdvance: true } : {}),
           comment: comment.trim() || undefined,
         }),
       });
@@ -214,11 +237,15 @@ export function QuickPaymentModal({
   };
 
   return (
-    <Modal icon={<Wallet size={20} />} description={isIncome ? (isRu ? 'Деньги поступят в кассу, долг контрагента уменьшится' : 'Pul kassaga tushadi, kontragent qarzi kamayadi') : isRu ? 'Деньги уйдут из кассы, наш долг контрагенту уменьшится' : 'Pul kassadan chiqadi, kontragentga qarzimiz kamayadi'}
+    <Modal icon={<Wallet size={20} />} description={isAdvance ? (isIncome ? (isRu ? 'Деньги поступят в кассу и останутся авансом клиента' : 'Pul kassaga tushadi va mijozning avansi bo‘lib qoladi') : isRu ? 'Деньги уйдут из кассы и останутся авансом у поставщика' : 'Pul kassadan chiqadi va ta’minotchida avans bo‘lib qoladi') : isIncome ? (isRu ? 'Деньги поступят в кассу, долг контрагента уменьшится' : 'Pul kassaga tushadi, kontragent qarzi kamayadi') : isRu ? 'Деньги уйдут из кассы, наш долг контрагенту уменьшится' : 'Pul kassadan chiqadi, kontragentga qarzimiz kamayadi'}
       isOpen={isOpen}
       onClose={onClose}
       title={
-        isIncome
+        isAdvance
+          ? isIncome
+            ? isRu ? 'Принять аванс' : 'Avans qabul qilish'
+            : isRu ? 'Выдать аванс' : 'Avans berish'
+          : isIncome
           ? isRu
             ? 'Принять оплату'
             : 'To‘lov qabul qilish'
@@ -255,13 +282,17 @@ export function QuickPaymentModal({
       <form id="quick-payment-modal-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <Select
           label={isRu ? 'Сторона взаиморасчёта *' : 'Hisob-kitob tomoni *'}
-          value={settlementSide}
+          value={choice}
           onChange={handleSettlementSideChange}
-          options={availableSides.map((side) => ({
-            value: side,
-            label: side === 'CUSTOMER'
+          options={availableChoices.map((option) => ({
+            value: option,
+            label: option === 'CUSTOMER'
               ? isRu ? 'Клиентская задолженность' : 'Mijoz qarzdorligi'
-              : isRu ? 'Задолженность поставщику' : 'Ta’minotchi qarzdorligi',
+              : option === 'SUPPLIER'
+                ? isRu ? 'Задолженность поставщику' : 'Ta’minotchi qarzdorligi'
+                : option === 'ADVANCE_IN'
+                  ? isRu ? 'Предоплата (аванс от клиента)' : 'Oldindan to‘lov (mijozdan avans)'
+                  : isRu ? 'Предоплата (аванс поставщику)' : 'Oldindan to‘lov (ta’minotchiga avans)',
           }))}
         />
 
