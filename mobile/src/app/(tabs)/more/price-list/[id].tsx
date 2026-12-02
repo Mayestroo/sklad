@@ -6,7 +6,7 @@ import { localized } from '@/lib/api-url';
 import { listPriceOf, priceDiff } from '@/lib/price-list-math';
 import { useSession } from '@/lib/session';
 import { useDebounced } from '@/lib/useDebounced';
-import { useProducts, usePriceLists } from '@/features/queries';
+import { usePriceList, useProducts } from '@/features/queries';
 import { EmptyState, ErrorState, Loading, money } from '@/ui/Bits';
 import { GroupedList } from '@/ui/GroupedList';
 import { icons } from '@/ui/Icon';
@@ -24,14 +24,14 @@ export default function PriceListDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
   const { t, locale, can } = useSession();
-  const lists = usePriceLists();
+  const lists = usePriceList(id);
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
-  const products = useProducts(q);
+  const products = useProducts(q, true);
   const [show, setShow] = useState<Show>('all');
   const canEdit = can('sales:create');
 
-  const pl = (lists.data ?? []).find((x) => x.id === id);
+  const pl = lists.data;
 
   if (lists.isPending) return <Loading />;
   if (lists.isError) return <ErrorState error={lists.error} onRetry={() => void lists.refetch()} />;

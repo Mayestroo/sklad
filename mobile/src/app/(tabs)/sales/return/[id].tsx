@@ -40,7 +40,7 @@ export default function SalesReturnDetail() {
         : api(`/sales/returns/${encodeURIComponent(id)}/${kind}`, { method: 'POST' }),
     onSuccess: (_d, kind) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      void qc.invalidateQueries({ queryKey: keys.returns });
+      void qc.invalidateQueries({ queryKey: ['sales-returns'] });
       if (kind === 'delete') {
         qc.removeQueries({ queryKey: keys.salesReturn(id) });
         router.back();

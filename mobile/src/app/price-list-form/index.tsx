@@ -7,7 +7,7 @@ import { Text } from '@/ui/Text';
 import { api } from '@/lib/api';
 import { localized } from '@/lib/api-url';
 import { errorText, useSession } from '@/lib/session';
-import { keys, usePriceLists, type PriceList } from '@/features/queries';
+import { keys, usePriceList, type PriceList } from '@/features/queries';
 import { CURRENCIES, type Currency } from '@/features/sale-draft';
 import { showAlert } from '@/ui/Dialog';
 import { ErrorState, FieldRow, FormKeyboardToolbar, IosSwitch, Loading } from '@/ui/Bits';
@@ -24,8 +24,8 @@ export default function PriceListForm() {
   const qc = useQueryClient();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const isEdit = !!id;
-  const lists = usePriceLists(isEdit);
-  const pl = isEdit ? (lists.data ?? []).find((x) => x.id === id) : undefined;
+  const lists = usePriceList(id ?? '');
+  const pl = isEdit ? lists.data : undefined;
 
   const [nameUz, setNameUz] = useState('');
   const [nameRu, setNameRu] = useState('');

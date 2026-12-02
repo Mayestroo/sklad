@@ -27,18 +27,9 @@ export default function Sales() {
 
   const invoices = useInvoices(q, status);
   const orders = useOrders(q, tab === 'orders');
-  const returns = useSalesReturns(tab === 'returns');
+  const returns = useSalesReturns(q, status, tab === 'returns');
   const active = tab === 'invoices' ? invoices : tab === 'orders' ? orders : returns;
-  // The returns endpoint has no filters: search and status apply here.
-  const needle = q.toLowerCase();
-  const returnList = (returns.data ?? []).filter(
-    (r) =>
-      (status === 'ALL' || r.status === status) &&
-      (!needle ||
-        r.returnNumber.toLowerCase().includes(needle) ||
-        (r.counterparty?.name ?? '').toLowerCase().includes(needle) ||
-        (r.invoice?.invoiceNumber ?? '').toLowerCase().includes(needle)),
-  );
+  const returnList = returns.data ?? [];
 
   const header = (
     <View style={styles.header}>

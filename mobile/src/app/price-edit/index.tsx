@@ -9,25 +9,28 @@ import { localized } from '@/lib/api-url';
 import { listPriceOf } from '@/lib/price-list-math';
 import { parseDecimal } from '@/lib/sale-draft-math';
 import { errorText, useSession } from '@/lib/session';
-import { keys, usePriceLists, useProduct } from '@/features/queries';
+import { keys, usePriceList, useProduct } from '@/features/queries';
 import { showAlert } from '@/ui/Dialog';
 import { ErrorState, FormKeyboardToolbar, Loading, money } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { radius, type, useColors } from '@/ui/theme';
 
-/** Sets one product's price in a price list (POST /sales/price-lists/:id/items). */
+/**
+ * Sets one product's price in a price list (POST /sales/price-lists/:id/items)
+ * or removes it (DELETE /sales/price-lists/:id/prices/:productId).
+ */
 export default function PriceEdit() {
   const c = useColors();
   const { t, locale } = useSession();
   const qc = useQueryClient();
   const { priceListId, productId } = useLocalSearchParams<{ priceListId: string; productId: string }>();
-  const lists = usePriceLists();
+  const lists = usePriceList(priceListId);
   const product = useProduct(productId);
   // null until the operator types: the saved price is shown, nothing is guessed when there is none.
   const [typed, setPriceText] = useState<string | null>(null);
 
-  const pl = (lists.data ?? []).find((x) => x.id === priceListId);
+  const pl = lists.data;
   const p = product.data;
   const current = pl ? listPriceOf(pl.prices, productId) : null;
   // The base price can be copied only when it is in the list's currency (ADR 0023).
@@ -46,6 +49,22 @@ export default function PriceEdit() {
     onSuccess: async () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // Reload before closing, so the list never flashes the old price.
+      await qc.invalidateQueries({ queryKey: keys.priceLists });
+      router.back();
+    },
+    onError: (e) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      showAlert(t('common.error'), errorText(e, t));
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () =>
+      api(`/sales/price-lists/${encodeURIComponent(priceListId)}/prices/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: async () => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await qc.invalidateQueries({ queryKey: keys.priceLists });
       router.back();
     },
@@ -89,7 +108,7 @@ export default function PriceEdit() {
         <Stack.Screen
           options={{
             headerLeft: () => headerButton(t('common.cancel'), () => router.back()),
-            headerRight: () => headerButton(t('common.save'), submit, true, save.isPending),
+            headerRight: () => headerButton(t('common.save'), submit, true, save.isPending || remove.isPending),
           }}
         />
 
@@ -121,6 +140,21 @@ export default function PriceEdit() {
         {base !== null ? (
           <Section>
             <Row icon={icons.arrowDown} iconColor={c.tint} tint title={t('prices.useBase')} onPress={() => setPriceText(String(base))} />
+          </Section>
+        ) : null}
+
+        {current !== null ? (
+          <Section footer={t('prices.removeHint')}>
+            <Row
+              destructive
+              title={t('prices.remove')}
+              onPress={() =>
+                showAlert(t('prices.remove'), t('prices.removeConfirm', { name: localized(p.name, locale) }), [
+                  { text: t('common.cancel'), style: 'cancel' },
+                  { text: t('prices.remove'), style: 'destructive', onPress: () => remove.mutate() },
+                ])
+              }
+            />
           </Section>
         ) : null}
       </GroupedScreen>

@@ -60,4 +60,7 @@ export const icons = {
   packageCheck: { ios: 'shippingbox.and.arrow.backward.fill', android: 'inventory' },
   xCircle: { ios: 'xmark.circle', android: 'cancel' },
   tag: { ios: 'tag.fill', android: 'sell' },
+  boxIn: { ios: 'tray.and.arrow.down.fill', android: 'move_to_inbox' },
+  boxOut: { ios: 'tray.and.arrow.up.fill', android: 'outbox' },
+  checklist: { ios: 'checklist', android: 'checklist' },
 } satisfies Record<string, IconName>;

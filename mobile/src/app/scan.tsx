@@ -9,7 +9,10 @@ import { api, ApiError } from '@/lib/api';
 import { localized } from '@/lib/api-url';
 import { errorText, useSession } from '@/lib/session';
 import { isPurchasable } from '@/lib/purchase-draft-math';
+import { isStockable } from '@/lib/stock-doc-math';
+import { productDraft } from '@/features/product-draft';
 import { purchaseDraft } from '@/features/purchase-draft';
+import { stockDraft } from '@/features/stock-draft';
 import { addProductToDraft } from '@/features/sale-actions';
 import { EmptyState } from '@/ui/Bits';
 import { Spinner } from '@/ui/Spinner';
@@ -17,13 +20,16 @@ import { Icon, icons } from '@/ui/Icon';
 import { type, useColors } from '@/ui/theme';
 
 /**
- * Barcode scanner. `mode=sale` / `mode=purchase` adds the product to the
- * sale or purchase receipt being composed; otherwise it opens the product card.
+ * Barcode scanner. `mode=sale` / `purchase` / `stock` adds the product to
+ * the sale, purchase receipt or warehouse document being composed;
+ * `mode=barcode` writes the code into the new product form; otherwise it
+ * opens the product card, or offers to create one for an unknown code.
  */
 export default function Scan() {
   const c = useColors();
-  const { t, locale } = useSession();
-  const { mode } = useLocalSearchParams<{ mode?: 'sale' | 'purchase' }>();
+  const { t, locale, can } = useSession();
+  const { mode } = useLocalSearchParams<{ mode?: 'sale' | 'purchase' | 'stock' | 'barcode' }>();
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,9 +39,24 @@ export default function Scan() {
     // The camera reports the same code many times per second.
     if (busy || data === lastCode.current) return;
     lastCode.current = data;
+    if (mode === 'barcode') {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      productDraft.set({ barcode: data });
+      router.back();
+      return;
+    }
     setBusy(true);
+    setUnknownCode(null);
     try {
       const product = await api<Product>(`/inventory/products/barcode/${encodeURIComponent(data)}`);
+      if (mode === 'stock' && !isStockable(product)) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        setMessage(t('stock.notStockable', { name: localized(product.name, locale) }));
+        setTimeout(() => {
+          lastCode.current = null;
+        }, 1500);
+        return;
+      }
       if (mode === 'purchase' && !isPurchasable(product)) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         setMessage(t('purchases.notPurchasable', { name: localized(product.name, locale) }));
@@ -48,6 +69,9 @@ export default function Scan() {
       if (mode === 'purchase') {
         purchaseDraft.addProduct(product, locale);
         router.back();
+      } else if (mode === 'stock') {
+        await stockDraft.addProduct(product, locale);
+        router.back();
       } else if (mode === 'sale') {
         await addProductToDraft(product, locale);
         setMessage(`✓ ${localized(product.name, locale)}`);
@@ -58,7 +82,10 @@ export default function Scan() {
       }
     } catch (e) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setMessage(e instanceof ApiError && e.status === 404 ? t('products.notFound', { code: data }) : errorText(e, t));
+      const notFound = e instanceof ApiError && e.status === 404;
+      setMessage(notFound ? t('products.notFound', { code: data }) : errorText(e, t));
+      // Browsing: an unknown code can become a new product card.
+      if (notFound && !mode && can('inventory:create')) setUnknownCode(data);
       // Allow scanning the same code again after a short pause.
       setTimeout(() => {
         lastCode.current = null;
@@ -103,8 +130,21 @@ export default function Scan() {
       <View style={styles.overlay} pointerEvents="none">
         <View style={styles.frame} />
       </View>
-      <View style={styles.bottom} pointerEvents="none">
-        <View style={styles.hintPill}>
+      <View style={styles.bottom} pointerEvents="box-none">
+        {unknownCode ? (
+          <Pressable
+            onPress={() => {
+              router.back();
+              router.push({ pathname: '/product-new', params: { barcode: unknownCode } });
+            }}
+            accessibilityRole="button"
+            style={[styles.hintPill, styles.createPill, { backgroundColor: c.tint }]}
+          >
+            <Icon name={icons.plus} size={18} color="#FFFFFF" />
+            <Text style={[type.subhead, { color: '#FFFFFF', fontWeight: '600' }]}>{t('productNew.createWithCode')}</Text>
+          </Pressable>
+        ) : null}
+        <View style={styles.hintPill} pointerEvents="none">
           {busy ? <Spinner color="#FFFFFF" /> : <Icon name={icons.scan} size={18} color="#FFFFFF" />}
           <Text style={[type.subhead, { color: '#FFFFFF', flexShrink: 1 }]} accessibilityLiveRegion="polite">
             {message ?? t('scan.hint')}
@@ -120,5 +160,6 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   frame: { width: '78%', aspectRatio: 1.6, borderRadius: 28, borderCurve: 'continuous', borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 56, alignItems: 'center', paddingHorizontal: 24 },
+  createPill: { marginBottom: 12 },
   hintPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 },
 });

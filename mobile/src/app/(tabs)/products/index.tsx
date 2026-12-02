@@ -17,7 +17,7 @@ import { useColors } from '@/ui/theme';
 
 export default function Products() {
   const c = useColors();
-  const { t, locale } = useSession();
+  const { t, locale, can } = useSession();
   const [search, setSearch] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
   const q = useDebounced(search.trim());
@@ -45,15 +45,28 @@ export default function Products() {
             hideWhenScrolling: false,
           },
           headerRight: () => (
-            <Pressable
-              onPress={() => router.push('/scan')}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.scan')}
-              hitSlop={10}
-              style={{ paddingHorizontal: 6 }}
-            >
-              <Icon name={icons.scan} size={22} color={c.tint} />
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <Pressable
+                onPress={() => router.push('/scan')}
+                accessibilityRole="button"
+                accessibilityLabel={t('home.scan')}
+                hitSlop={10}
+                style={{ paddingHorizontal: 6 }}
+              >
+                <Icon name={icons.scan} size={22} color={c.tint} />
+              </Pressable>
+              {can('inventory:create') ? (
+                <Pressable
+                  onPress={() => router.push('/product-new')}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('productNew.title')}
+                  hitSlop={10}
+                  style={{ paddingHorizontal: 6 }}
+                >
+                  <Icon name={icons.plus} size={22} color={c.tint} weight="semibold" />
+                </Pressable>
+              ) : null}
+            </View>
           ),
         }}
       />

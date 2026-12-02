@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { FullDashboard } from '@shared/types/dashboard';
 import type { CashAccount, FinanceTransaction } from '@shared/types/finance';
-import type { Product } from '@shared/types/inventory';
+import type { Category, InventoryDocument, Product, StockTransfer } from '@shared/types/inventory';
 import type { PurchaseReceipt } from '@shared/types/purchases';
 import type { Counterparty, SalesInvoice, SalesReturn } from '@shared/types/sales';
 import type { ReturnableItem } from '@/lib/sales-return-math';
@@ -58,9 +58,15 @@ export interface SalesOrder {
   }[];
 }
 
+/**
+ * Lists load the newest page only; older documents are reached by search
+ * (`?limit` is honoured by the API, the web app still gets whole lists).
+ */
+export const LIST_PAGE = 100;
+
 export const keys = {
   dashboard: (from: string, to: string) => ['dashboard', from, to] as const,
-  products: (search: string) => ['products', search] as const,
+  products: (search: string, all = false) => ['products', search, all] as const,
   product: (id: string) => ['product', id] as const,
   lowStock: ['products', 'low'] as const,
   invoices: (search: string, status: string, counterpartyId = '') => ['invoices', search, status, counterpartyId] as const,
@@ -74,10 +80,16 @@ export const keys = {
   warehouses: ['warehouses'] as const,
   purchases: (search: string, status: string, counterpartyId = '') => ['purchases', search, status, counterpartyId] as const,
   purchase: (id: string) => ['purchase', id] as const,
-  returns: ['sales-returns'] as const,
+  returns: (search = '', status = 'ALL') => ['sales-returns', search, status] as const,
   salesReturn: (id: string) => ['sales-return', id] as const,
   returnable: (invoiceId: string) => ['returnable', invoiceId] as const,
   priceLists: ['price-lists'] as const,
+  priceList: (id: string) => ['price-lists', id] as const,
+  transfers: (status: string, search = '') => ['transfers', status, search] as const,
+  transfer: (id: string) => ['transfer', id] as const,
+  inventoryDocs: (type: string) => ['inventory-docs', type] as const,
+  inventoryDoc: (id: string) => ['inventory-doc', id] as const,
+  categories: ['categories'] as const,
 };
 
 export function useDashboard(from: string, to: string, enabled = true) {
@@ -88,10 +100,16 @@ export function useDashboard(from: string, to: string, enabled = true) {
   });
 }
 
-export function useProducts(search: string) {
+/** `all`: the whole catalogue (price-list editing filters priced / unpriced on the phone). */
+export function useProducts(search: string, all = false) {
   return useQuery({
-    queryKey: keys.products(search),
-    queryFn: async () => listOf(await api<Product[] | { data: Product[] }>('/inventory/products', { query: { search } })),
+    queryKey: keys.products(search, all),
+    queryFn: async () =>
+      listOf(
+        await api<Product[] | { data: Product[] }>('/inventory/products', {
+          query: { search: search || undefined, limit: all ? undefined : LIST_PAGE },
+        }),
+      ),
     placeholderData: (prev) => prev,
   });
 }
@@ -117,7 +135,12 @@ export function useInvoices(search: string, status: string, counterpartyId = '')
     queryFn: async () =>
       listOf(
         await api<SalesInvoice[] | { data: SalesInvoice[] }>('/sales/invoices', {
-          query: { search, status: status === 'ALL' ? undefined : status, counterpartyId: counterpartyId || undefined },
+          query: {
+            search: search || undefined,
+            status: status === 'ALL' ? undefined : status,
+            counterpartyId: counterpartyId || undefined,
+            limit: LIST_PAGE,
+          },
         }),
       ),
     placeholderData: (prev) => prev,
@@ -205,7 +228,12 @@ export function usePurchases(search: string, status: string, counterpartyId = ''
     queryFn: async () =>
       listOf(
         await api<PurchaseReceipt[] | { data: PurchaseReceipt[] }>('/purchases/receipts', {
-          query: { search, status: status === 'ALL' ? undefined : status, counterpartyId: counterpartyId || undefined },
+          query: {
+            search: search || undefined,
+            status: status === 'ALL' ? undefined : status,
+            counterpartyId: counterpartyId || undefined,
+            limit: LIST_PAGE,
+          },
         }),
       ),
     placeholderData: (prev) => prev,
@@ -219,11 +247,17 @@ export function usePurchase(id: string) {
   });
 }
 
-/** The endpoint has no filters; search and status are applied on the phone. */
-export function useSalesReturns(enabled = true) {
+/** Search matches the return number, the customer and the invoice number (server side). */
+export function useSalesReturns(search: string, status: string, enabled = true) {
   return useQuery({
-    queryKey: keys.returns,
-    queryFn: async () => listOf(await api<SalesReturn[] | { data: SalesReturn[] }>('/sales/returns')),
+    queryKey: keys.returns(search, status),
+    queryFn: async () =>
+      listOf(
+        await api<SalesReturn[] | { data: SalesReturn[] }>('/sales/returns', {
+          query: { search: search || undefined, status: status === 'ALL' ? undefined : status, limit: LIST_PAGE },
+        }),
+      ),
+    placeholderData: (prev) => prev,
     enabled,
   });
 }
@@ -258,5 +292,64 @@ export function usePriceLists(enabled = true) {
     queryKey: keys.priceLists,
     queryFn: async () => listOf(await api<PriceList[] | { data: PriceList[] }>('/sales/price-lists')),
     enabled,
+  });
+}
+
+/** Search matches the transfer number or the comment (server side). */
+export function useTransfers(status: string, search = '') {
+  return useQuery({
+    queryKey: keys.transfers(status, search),
+    queryFn: async () =>
+      listOf(
+        await api<StockTransfer[] | { data: StockTransfer[] }>('/inventory/transfers', {
+          query: { status, search: search || undefined, limit: LIST_PAGE },
+        }),
+      ),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useTransfer(id: string) {
+  return useQuery({
+    queryKey: keys.transfer(id),
+    queryFn: () => api<StockTransfer>(`/inventory/transfers/${encodeURIComponent(id)}`),
+  });
+}
+
+export function useInventoryDocs(type: string) {
+  return useQuery({
+    queryKey: keys.inventoryDocs(type),
+    queryFn: async () =>
+      listOf(
+        await api<InventoryDocument[] | { data: InventoryDocument[] }>('/inventory/documents', {
+          query: { type: type === 'ALL' ? undefined : type, limit: LIST_PAGE },
+        }),
+      ),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useInventoryDoc(id: string) {
+  return useQuery({
+    queryKey: keys.inventoryDoc(id),
+    queryFn: () => api<InventoryDocument>(`/inventory/documents/${encodeURIComponent(id)}`),
+  });
+}
+
+export function useCategories(enabled = true) {
+  return useQuery({
+    queryKey: keys.categories,
+    queryFn: async () => listOf(await api<Category[] | { data: Category[] }>('/inventory/categories')),
+    staleTime: 5 * 60_000,
+    enabled,
+  });
+}
+
+/** One price list with light prices (GET /sales/price-lists/:id). */
+export function usePriceList(id: string) {
+  return useQuery({
+    queryKey: keys.priceList(id),
+    queryFn: () => api<PriceList>(`/sales/price-lists/${encodeURIComponent(id)}`),
+    enabled: !!id,
   });
 }
