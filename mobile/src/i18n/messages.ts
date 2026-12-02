@@ -404,6 +404,22 @@ const uz = {
   'productNew.problem.badVat': "QQS 0 dan 100 gacha bo'lishi kerak",
   'productNew.problem.badMinStock': "Minimal qoldiq noto'g'ri",
 
+  'sessions.title': "Qurilmalar",
+  'sessions.thisDevice': "Shu qurilma",
+  'sessions.otherDevices': "Boshqa qurilmalar",
+  'sessions.platform.ios': "iPhone",
+  'sessions.platform.android': "Android",
+  'sessions.platform.web': "Brauzer",
+  'sessions.platform.unknown': "Noma'lum qurilma",
+  'sessions.lastUsed': "oxirgi: {date}",
+  'sessions.impersonated': "super-admin kirishi",
+  'sessions.revoke': "Chiqarish",
+  'sessions.revokeConfirm': "«{device}» tizimdan chiqariladi. U yerda qaytadan kirish kerak bo'ladi.",
+  'sessions.revokeOthers': "Boshqa barcha qurilmalardan chiqish",
+  'sessions.revokeOthersConfirm': "{n} ta qurilma tizimdan chiqariladi. Shu qurilma qoladi.",
+  'sessions.tapToRevoke': "Qurilmani bosib, uni tizimdan chiqaring. Telefon yo'qolsa shu yerdan chiqaring.",
+  'sessions.noOthers': "Boshqa qurilmada kirilmagan.",
+  'sessions.oldToken': "Shu qurilma eski usulda kirgan: keyingi yangilanishda ro'yxatga qo'shiladi.",
 } as const;
 
 export type MessageKey = keyof typeof uz;
@@ -813,6 +829,22 @@ const ru: Record<MessageKey, string> = {
   'productNew.problem.badVat': "НДС должен быть от 0 до 100",
   'productNew.problem.badMinStock': "Неверный минимальный остаток",
 
+  'sessions.title': "Устройства",
+  'sessions.thisDevice': "Это устройство",
+  'sessions.otherDevices': "Другие устройства",
+  'sessions.platform.ios': "iPhone",
+  'sessions.platform.android': "Android",
+  'sessions.platform.web': "Браузер",
+  'sessions.platform.unknown': "Неизвестное устройство",
+  'sessions.lastUsed': "последний вход: {date}",
+  'sessions.impersonated': "вход супер-админа",
+  'sessions.revoke': "Выйти",
+  'sessions.revokeConfirm': "«{device}» будет отключено. Там придётся войти заново.",
+  'sessions.revokeOthers': "Выйти на всех других устройствах",
+  'sessions.revokeOthersConfirm': "Будет отключено устройств: {n}. Это устройство останется.",
+  'sessions.tapToRevoke': "Нажмите на устройство, чтобы отключить его. Если телефон потерян, отключите его здесь.",
+  'sessions.noOthers': "На других устройствах вход не выполнен.",
+  'sessions.oldToken': "Это устройство вошло по-старому: оно появится в списке после следующего обновления.",
 };
 
 export type Locale = 'uz' | 'ru';

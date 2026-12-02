@@ -1,4 +1,6 @@
+import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { getLocales } from 'expo-localization';
 import {
   createContext,
@@ -38,7 +40,7 @@ interface SessionValue {
   locale: Locale;
   setLocale(locale: Locale): void;
   signIn(email: string, password: string): Promise<void>;
-  signOut(): Promise<void>;
+  signOut(revoke?: boolean): Promise<void>;
   can(permission: Permission): boolean;
   t(key: MessageKey, vars?: Record<string, string | number>): string;
 }
@@ -70,17 +72,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     else await SecureStore.deleteItemAsync(KEY_SESSION);
   }, []);
 
-  const signOut = useCallback(async () => {
-    await persist(null);
-    queryClient.clear();
-  }, [persist]);
+  /**
+   * `revoke`: also end the session on the server (the user tapped Sign out).
+   * Not when the server already refused the token: there is nothing to end.
+   */
+  const signOut = useCallback(
+    async (revoke = true) => {
+      const refreshToken = sessionRef.current?.refreshToken;
+      await persist(null);
+      queryClient.clear();
+      if (revoke && refreshToken) {
+        // Best effort: signing out on the phone must work offline too.
+        void api('/auth/logout', { method: 'POST', body: { refreshToken }, anonymous: true }).catch(() => {});
+      }
+    },
+    [persist],
+  );
 
   useEffect(() => {
     installSessionBridge({
       getAccessToken: () => sessionRef.current?.accessToken ?? null,
       getLocale: () => localeRef.current,
       onUnauthorized: () => {
-        void signOut();
+        void signOut(false);
       },
       refresh: () => {
         // Concurrent 401s share one refresh call.
@@ -89,14 +103,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             const current = sessionRef.current;
             if (!current) return null;
             try {
-              const res = await api<{ accessToken: string }>('/auth/refresh', {
+              // The refresh token rotates: the answer carries the next one.
+              const res = await api<{ accessToken: string; refreshToken: string }>('/auth/refresh', {
                 method: 'POST',
                 body: { refreshToken: current.refreshToken },
                 anonymous: true,
               });
-              await persist({ ...current, accessToken: res.accessToken });
+              await persist({ ...current, accessToken: res.accessToken, refreshToken: res.refreshToken });
               return res.accessToken;
-            } catch {
+            } catch (e) {
+              // Offline: keep the session, the caller sees "no connection".
+              if (e instanceof ApiError && e.status === 0) throw e;
               return null;
             } finally {
               refreshing.current = null;
@@ -135,7 +152,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const res = await api<AuthResponse>('/auth/login', {
         method: 'POST',
-        body: { email: email.trim(), password },
+        body: {
+          email: email.trim(),
+          password,
+          // Shown in the list of signed-in devices.
+          platform: Platform.OS === 'ios' ? 'ios' : 'android',
+          deviceName: Constants.deviceName?.slice(0, 80) || undefined,
+        },
         anonymous: true,
       });
       // Tenant data needs a tenant; super-admins pick one in the web panel.

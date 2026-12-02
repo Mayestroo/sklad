@@ -12,6 +12,8 @@ export interface AuthenticatedUser {
   roles: string[];
   permissions: string[];
   company: Company | null;
+  /** Sign-in session of the access token (absent on tokens issued before sessions). */
+  sessionId?: string;
 }
 
 /**

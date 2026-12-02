@@ -33,6 +33,12 @@ describe('AuthService.login does not reveal accounts', () => {
       }),
       { logAction: jest.fn() } as any,
       { send: jest.fn() },
+      {
+        create: jest.fn().mockResolvedValue({
+          session: { id: 'session-1' },
+          refreshToken: 'opaque-refresh-token',
+        }),
+      } as any,
     );
     logged = [];
     const capture = (...args: unknown[]) => {

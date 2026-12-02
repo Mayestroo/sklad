@@ -10,6 +10,8 @@ export interface JwtPayload {
   locale: SupportedLocale;
   isImpersonated?: boolean;
   impersonatedBy?: string;
+  /** Sign-in session (device) this access token belongs to; revoking it signs the device out. */
+  sid?: string;
 }
 
 export interface AuthTokens {

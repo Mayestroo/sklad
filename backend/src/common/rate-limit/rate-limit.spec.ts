@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import { AuthController } from '../../modules/auth/auth.controller';
 import { AuthService } from '../../modules/auth/auth.service';
+import { AuthSessionsService } from '../../modules/auth/auth-sessions.service';
 import { BillingController } from '../../modules/billing/billing.controller';
 import { BillingService } from '../../modules/billing/billing.service';
 import { ClickWebhookService } from '../../modules/billing/webhooks/click-webhook.service';
@@ -34,6 +35,7 @@ describe('rate limiting (global ThrottlerGuard)', () => {
       controllers: [AuthController, BillingController],
       providers: [
         { provide: AuthService, useValue: authService },
+        { provide: AuthSessionsService, useValue: {} },
         { provide: BillingService, useValue: { getPlans: () => [] } },
         ClickWebhookService,
         PaymeWebhookService,

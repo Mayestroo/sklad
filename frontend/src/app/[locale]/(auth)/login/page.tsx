@@ -57,7 +57,8 @@ export default function LoginPage() {
       const response = await apiFetch<AuthResponse>('/auth/login', {
         method: 'POST',
         locale,
-        body: JSON.stringify({ email: signInEmail, password }),
+        // platform: shown in the user's list of signed-in devices.
+        body: JSON.stringify({ email: signInEmail, password, platform: 'web' }),
       });
       remember(REMEMBERED_EMAIL, keepEmail ? signInEmail : '');
       login(response);

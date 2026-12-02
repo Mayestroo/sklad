@@ -32,6 +32,20 @@ interface Allowed {
 
 const ALLOWED: Allowed[] = [
   {
+    file: 'src/modules/auth/auth-sessions.service.ts',
+    scope: '*',
+    query: '*',
+    reason:
+      'Sign-in sessions belong to a user, not a tenant: every query is by the caller’s user id from a verified token, by a session id together with that user id, or by the hash of the refresh token the caller holds.',
+  },
+  {
+    file: 'src/common/guards/jwt.strategy.ts',
+    scope: 'JwtStrategy.validate',
+    query: 'AuthSession.findFirst',
+    reason:
+      'Checks the session of a verified access token by its id and the token’s own user id.',
+  },
+  {
     file: 'src/common/guards/jwt.strategy.ts',
     scope: 'JwtStrategy.validate',
     query: 'User.findUnique',

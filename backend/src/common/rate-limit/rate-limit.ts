@@ -24,6 +24,8 @@ export const DEFAULT_RATE_LIMIT = { ttl: MINUTE, limit: 300 };
 /** Stricter limits for routes that are brute-force or abuse targets. */
 export const STRICT_RATE_LIMITS = {
   login: { ttl: MINUTE, limit: 5 },
+  /** Token refresh and logout: a phone refreshes about once a day. */
+  refresh: { ttl: MINUTE, limit: 30 },
   register: { ttl: HOUR, limit: 5 },
   /** The emailed sign-up link (one-time, 256-bit token). */
   registerConfirm: { ttl: MINUTE, limit: 10 },

@@ -13,6 +13,7 @@ export default function MoreStack() {
       <Stack.Screen name="purchase/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="price-lists" options={{ title: t('prices.title') }} />
       <Stack.Screen name="transfers" options={{ title: t('stock.transfers') }} />
+      <Stack.Screen name="sessions" options={{ title: t('sessions.title') }} />
       <Stack.Screen name="transfer/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="inventory-docs" options={{ title: t('stock.docs') }} />
       <Stack.Screen name="inventory-doc/[id]" options={{ title: '', headerLargeTitle: false }} />

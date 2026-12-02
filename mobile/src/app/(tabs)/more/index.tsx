@@ -53,6 +53,10 @@ export default function More() {
         </Section>
       ) : null}
 
+      <Section>
+        <Row icon={icons.lock} iconColor={c.gray} title={t('sessions.title')} onPress={() => router.push('/more/sessions')} />
+      </Section>
+
       <Section title={t('more.language')}>
         <Row title="O'zbekcha" selected={locale === 'uz'} onPress={() => setLocale('uz')} />
         <Row title="Русский" selected={locale === 'ru'} onPress={() => setLocale('ru')} />

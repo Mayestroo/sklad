@@ -23,6 +23,7 @@ import {
   MAIL_TRANSPORT,
   type MailTransport,
 } from '../../common/mail/mail-transport';
+import { AuthSessionsService, type SessionMeta } from './auth-sessions.service';
 import {
   accountExistsEmail,
   confirmRegistrationEmail,
@@ -56,6 +57,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly auditService: AuditService,
     @Inject(MAIL_TRANSPORT) private readonly mail: MailTransport,
+    private readonly sessions: AuthSessionsService,
   ) {}
 
   /**
@@ -120,7 +122,10 @@ export class AuthService {
    * one transaction and signs the admin in. The link works once; every
    * pending sign-up for the same email is used up.
    */
-  async confirmRegistration(token: string): Promise<AuthResponse> {
+  async confirmRegistration(
+    token: string,
+    meta: SessionMeta = {},
+  ): Promise<AuthResponse> {
     const pending = await this.prisma.pendingRegistration.findUnique({
       where: { tokenHash: hashToken(token) },
     });
@@ -221,6 +226,7 @@ export class AuthService {
       result.company,
       ['company_admin'],
       ['*'],
+      meta,
     );
   }
 
@@ -257,7 +263,11 @@ export class AuthService {
   /**
    * User Login with Email & Password
    */
-  async login(dto: LoginDto, ipAddress?: string): Promise<AuthResponse> {
+  async login(
+    dto: LoginDto,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<AuthResponse> {
     const cleanEmail = dto.email.trim().toLowerCase();
     const user = await this.prisma.user.findFirst({
       where: { email: cleanEmail },
@@ -332,74 +342,118 @@ export class AuthService {
       user.company,
       roleSlugs,
       Array.from(permissionSlugs),
+      {
+        platform: dto.platform ?? 'unknown',
+        deviceName: dto.deviceName,
+        userAgent,
+        ipAddress,
+      },
     );
   }
 
   /**
-   * Refresh Token Flow
+   * Refresh: exchanges the device's refresh token for a new access token and
+   * a new refresh token (rotation). A refresh token issued before sessions
+   * existed (a JWT) is accepted once and turned into a session, so nobody is
+   * signed out by the upgrade.
    */
   async refreshToken(
     dto: RefreshTokenDto,
-  ): Promise<{ accessToken: string; expiresIn: number }> {
-    try {
-      const payload = this.jwtService.verify<JwtPayload>(dto.refreshToken, {
-        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      });
+    meta: Pick<SessionMeta, 'ipAddress' | 'userAgent'> = {},
+  ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    const legacy = dto.refreshToken.split('.').length === 3;
+    const { session, refreshToken } = legacy
+      ? await this.sessionFromLegacyToken(dto.refreshToken, meta)
+      : await this.sessions.rotate(dto.refreshToken, meta);
 
-      const user = await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        include: {
-          userRoles: {
-            include: {
-              role: {
-                include: {
-                  rolePermissions: {
-                    include: { permission: true },
-                  },
+    const user = await this.prisma.user.findUnique({
+      where: { id: session.userId },
+      include: {
+        company: true,
+        userRoles: {
+          include: {
+            role: {
+              include: {
+                rolePermissions: {
+                  include: { permission: true },
                 },
               },
             },
           },
         },
-      });
-
-      if (!user || !user.isActive) {
-        throw new UnauthorizedException('Invalid refresh token');
-      }
-
-      const roleSlugs = user.userRoles.map((ur) => ur.role.slug);
-      const permissionSlugs = new Set<string>();
-
-      user.userRoles.forEach((ur) => {
-        ur.role.rolePermissions.forEach((rp) => {
-          permissionSlugs.add(rp.permission.slug);
-        });
-      });
-
-      const newPayload: JwtPayload = {
-        sub: user.id,
-        tenantId: user.tenantId,
-        email: user.email,
-        roles: roleSlugs,
-        permissions: Array.from(permissionSlugs),
-        locale: user.preferredLanguage,
-      };
-
-      const jwtExpiration = this.configService.get<string>(
-        'JWT_EXPIRATION',
-        '1d',
+      },
+    });
+    if (!user || !user.isActive || user.company?.status === 'BLOCKED') {
+      await this.sessions.revoke(
+        session.userId,
+        session.id,
+        'USER_DEACTIVATED',
       );
-      const accessToken = this.jwtService.sign(newPayload, {
-        expiresIn: jwtExpiration as JwtSignOptions['expiresIn'],
-      });
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
 
-      return {
-        accessToken,
-        expiresIn: 86400, // 1 day in seconds
-      };
+    const roles = user.userRoles.map((ur) => ur.role.slug);
+    const permissions = new Set<string>();
+    user.userRoles.forEach((ur) =>
+      ur.role.rolePermissions.forEach((rp) =>
+        permissions.add(rp.permission.slug),
+      ),
+    );
+
+    const accessToken = this.signAccessToken({
+      sub: user.id,
+      tenantId: user.tenantId,
+      email: user.email,
+      roles,
+      permissions: Array.from(permissions),
+      locale: user.preferredLanguage,
+      sid: session.id,
+      // An impersonation session stays one after a refresh.
+      ...(session.impersonatedBy
+        ? { isImpersonated: true, impersonatedBy: session.impersonatedBy }
+        : {}),
+    });
+
+    return { accessToken, refreshToken, expiresIn: 86400 };
+  }
+
+  /** Logout of this device. Always succeeds, so it reveals nothing about tokens. */
+  async logout(dto: RefreshTokenDto): Promise<{ success: true }> {
+    if (dto.refreshToken.split('.').length !== 3) {
+      await this.sessions.revokeByToken(dto.refreshToken);
+    }
+    return { success: true };
+  }
+
+  private async sessionFromLegacyToken(
+    token: string,
+    meta: Pick<SessionMeta, 'ipAddress' | 'userAgent'>,
+  ) {
+    let payload: JwtPayload;
+    try {
+      payload = this.jwtService.verify<JwtPayload>(token, {
+        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
+      });
     } catch {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
+    return this.sessions.create(payload.sub, {
+      ...meta,
+      impersonatedBy: payload.isImpersonated
+        ? (payload.impersonatedBy ?? null)
+        : null,
+    });
+  }
+
+  /** Access token (short-lived JWT); `sid` ties it to a revocable session. */
+  signAccessToken(payload: JwtPayload): string {
+    const jwtExpiration = this.configService.get<string>(
+      'JWT_EXPIRATION',
+      '1d',
+    );
+    return this.jwtService.sign(payload, {
+      expiresIn: jwtExpiration as JwtSignOptions['expiresIn'],
+    });
   }
 
   /**
@@ -461,32 +515,22 @@ export class AuthService {
     };
   }
 
-  private buildAuthResponse(
+  private async buildAuthResponse(
     user: User,
     company: Company | null,
     roles: string[],
     permissions: string[],
-  ): AuthResponse {
-    const payload: JwtPayload = {
+    meta: SessionMeta,
+  ): Promise<AuthResponse> {
+    const { session, refreshToken } = await this.sessions.create(user.id, meta);
+    const accessToken = this.signAccessToken({
       sub: user.id,
       tenantId: company ? company.id : null,
       email: user.email,
       roles,
       permissions,
       locale: user.preferredLanguage || 'uz',
-    };
-
-    const jwtExpiration = this.configService.get<string>(
-      'JWT_EXPIRATION',
-      '1d',
-    );
-    const accessToken = this.jwtService.sign(payload, {
-      expiresIn: jwtExpiration as JwtSignOptions['expiresIn'],
-    });
-
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      expiresIn: '7d',
+      sid: session.id,
     });
 
     return {
