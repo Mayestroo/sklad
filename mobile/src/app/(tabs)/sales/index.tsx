@@ -4,8 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { formatDate } from '@/lib/dates';
 import { useSession } from '@/lib/session';
 import { useDebounced } from '@/lib/useDebounced';
-import { useInvoices, useOrders, type SalesOrder } from '@/features/queries';
-import { InvoiceRow } from '@/features/rows';
+import { useInvoices, useOrders, useSalesReturns, type SalesOrder } from '@/features/queries';
+import { InvoiceRow, ReturnRow } from '@/features/rows';
 import { orderStatusLabel } from '@/i18n/order-status';
 import { EmptyState, ErrorState, Loading, money } from '@/ui/Bits';
 import { GroupedList } from '@/ui/GroupedList';
@@ -14,7 +14,7 @@ import { Row } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { useColors } from '@/ui/theme';
 
-type Tab = 'invoices' | 'orders';
+type Tab = 'invoices' | 'orders' | 'returns';
 type Status = 'ALL' | 'DRAFT' | 'POSTED';
 
 export default function Sales() {
@@ -27,7 +27,18 @@ export default function Sales() {
 
   const invoices = useInvoices(q, status);
   const orders = useOrders(q, tab === 'orders');
-  const active = tab === 'invoices' ? invoices : orders;
+  const returns = useSalesReturns(tab === 'returns');
+  const active = tab === 'invoices' ? invoices : tab === 'orders' ? orders : returns;
+  // The returns endpoint has no filters: search and status apply here.
+  const needle = q.toLowerCase();
+  const returnList = (returns.data ?? []).filter(
+    (r) =>
+      (status === 'ALL' || r.status === status) &&
+      (!needle ||
+        r.returnNumber.toLowerCase().includes(needle) ||
+        (r.counterparty?.name ?? '').toLowerCase().includes(needle) ||
+        (r.invoice?.invoiceNumber ?? '').toLowerCase().includes(needle)),
+  );
 
   const header = (
     <View style={styles.header}>
@@ -35,11 +46,12 @@ export default function Sales() {
         options={[
           { value: 'invoices', label: t('sales.invoices') },
           { value: 'orders', label: t('sales.orders') },
+          { value: 'returns', label: t('returns.title') },
         ]}
         value={tab}
         onChange={setTab}
       />
-      {tab === 'invoices' ? (
+      {tab !== 'orders' ? (
         <Segmented
           options={[
             { value: 'ALL', label: t('common.all') },
@@ -53,6 +65,14 @@ export default function Sales() {
     </View>
   );
 
+  // The + button creates what the segment lists; returns start from a posted invoice.
+  const create =
+    tab === 'invoices'
+      ? { label: t('sales.new'), onPress: () => router.push('/sale-new') }
+      : tab === 'orders'
+        ? { label: t('orders.new'), onPress: () => router.push({ pathname: '/sale-new', params: { kind: 'order' } }) }
+        : undefined;
+
   const empty = active.isPending ? (
     <Loading />
   ) : active.isError ? (
@@ -61,7 +81,7 @@ export default function Sales() {
     <EmptyState
       icon={icons.tray}
       title={t('common.empty')}
-      action={can('sales:create') && tab === 'invoices' ? { label: t('sales.new'), onPress: () => router.push('/sale-new') } : undefined}
+      action={can('sales:create') ? create : undefined}
     />
   );
 
@@ -73,12 +93,12 @@ export default function Sales() {
             placeholder: t('sales.search'),
             onChangeText: (e) => setSearch(e.nativeEvent.text),
           },
-          headerRight: can('sales:create')
+          headerRight: can('sales:create') && create
             ? () => (
                 <Pressable
-                  onPress={() => router.push('/sale-new')}
+                  onPress={create.onPress}
                   accessibilityRole="button"
-                  accessibilityLabel={t('sales.new')}
+                  accessibilityLabel={create.label}
                   hitSlop={10}
                   style={{ paddingHorizontal: 6 }}
                 >
@@ -97,6 +117,16 @@ export default function Sales() {
           refreshing={invoices.isRefetching}
           onRefresh={() => void invoices.refetch()}
           renderItem={(inv) => <InvoiceRow inv={inv} onPress={() => router.push(`/sales/invoice/${inv.id}`)} />}
+        />
+      ) : tab === 'returns' ? (
+        <GroupedList
+          data={returnList}
+          keyExtractor={(r) => r.id}
+          header={header}
+          empty={empty}
+          refreshing={returns.isRefetching}
+          onRefresh={() => void returns.refetch()}
+          renderItem={(r) => <ReturnRow r={r} onPress={() => router.push(`/sales/return/${r.id}`)} />}
         />
       ) : (
         <GroupedList

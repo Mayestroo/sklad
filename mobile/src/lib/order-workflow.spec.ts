@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { orderActions, orderRequest, unshippedLines } from './order-workflow.ts';
+import { buildDispatch, isOrderEditable, lineRemaining, orderActions, orderRequest, unshippedLines } from './order-workflow.ts';
 
 const keys = (status: string) => orderActions(status).map((a) => a.key);
 
@@ -55,5 +55,40 @@ describe('orderRequest', () => {
 describe('unshippedLines', () => {
   it('counts lines with quantity left to ship', () => {
     assert.equal(unshippedLines([{ quantity: 5, shippedQty: 5 }, { quantity: '3', shippedQty: '1' }, { quantity: 2 }]), 2);
+  });
+});
+
+describe('buildDispatch', () => {
+  const items = [
+    { id: 'a', quantity: 5, shippedQty: 2 },
+    { id: 'b', quantity: '4', shippedQty: null },
+  ];
+
+  it('ships what was typed and skips zero lines', () => {
+    assert.deepEqual(buildDispatch(items, { a: 3, b: 0 }), { items: [{ orderItemId: 'a', quantity: 3 }], problems: [] });
+  });
+
+  it('refuses more than the remaining quantity', () => {
+    assert.deepEqual(buildDispatch(items, { a: 4, b: 1 }).problems, ['overShip']);
+  });
+
+  it('reports unparsable input and an empty dispatch', () => {
+    assert.deepEqual(buildDispatch(items, { a: null }).problems, ['badQuantity']);
+    assert.deepEqual(buildDispatch(items, { a: 0, b: 0 }).problems, ['noLines']);
+  });
+
+  it('remaining never goes negative', () => {
+    assert.equal(lineRemaining({ quantity: 2, shippedQty: 3 }), 0);
+    assert.equal(lineRemaining({ quantity: '2.5' }), 2.5);
+  });
+});
+
+describe('isOrderEditable', () => {
+  it('allows editing only before approval, as the backend does', () => {
+    assert.equal(isOrderEditable('NEW'), true);
+    assert.equal(isOrderEditable('PENDING_APPROVAL'), true);
+    for (const s of ['APPROVED', 'IN_PRODUCTION', 'PROCESSING', 'PARTIALLY_SHIPPED', 'COMPLETED', 'CANCELLED']) {
+      assert.equal(isOrderEditable(s), false, s);
+    }
   });
 });

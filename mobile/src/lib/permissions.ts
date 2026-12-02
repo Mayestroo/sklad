@@ -13,6 +13,7 @@ export type Permission =
   | 'sales:view'
   | 'sales:create'
   | 'sales:edit'
+  | 'sales:delete'
   | 'finance:view'
   | 'finance:create';
 

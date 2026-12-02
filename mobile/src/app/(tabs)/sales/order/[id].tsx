@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { formatQuantity } from '@shared/format/money';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
 import { localized } from '@/lib/api-url';
-import { orderActions, orderRequest, unshippedLines, type OrderActionKey } from '@/lib/order-workflow';
+import { isOrderEditable, orderActions, orderRequest, type OrderActionKey } from '@/lib/order-workflow';
 import { errorText, useSession } from '@/lib/session';
 import { orderStatusLabel } from '@/i18n/order-status';
 import { keys, useOrder, type SalesOrder } from '@/features/queries';
@@ -32,7 +32,9 @@ const ACTION_ICON: Record<OrderActionKey, IconName> = {
 
 /**
  * Sales order card with the same workflow buttons as the web order form.
- * Editing lines and partial shipments stay in the web app.
+ * Dispatch opens a sheet where the operator ships all or part of the
+ * remainder. Before approval, Edit opens the order in the new-order sheet
+ * (lines, header, delivery date).
  */
 export default function OrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -81,11 +83,12 @@ export default function OrderDetail() {
       showAlert(t('common.error'), t('sales.order.noWarehouse'));
       return;
     }
+    if (key === 'dispatch') {
+      router.push({ pathname: '/order-dispatch', params: { orderId: o.id } });
+      return;
+    }
     const label = t(`sales.order.action.${key}` as const);
-    const message =
-      key === 'dispatch'
-        ? t('sales.order.confirm.dispatch', { warehouse: warehouseName || '—', lines: unshippedLines(o.items ?? []) })
-        : t(`sales.order.confirm.${key}` as const);
+    const message = t(`sales.order.confirm.${key}` as const);
     showAlert(label, message, [
       { text: t('common.cancel'), style: 'cancel' },
       { text: label, style: destructive ? 'destructive' : 'default', onPress: () => action.mutate(key) },
@@ -94,7 +97,24 @@ export default function OrderDetail() {
 
   return (
     <GroupedScreen refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
-      <Stack.Screen options={{ title: o.orderNumber }} />
+      <Stack.Screen
+        options={{
+          title: o.orderNumber,
+          headerRight:
+            isOrderEditable(o.status) && can('sales:create')
+              ? () => (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/sale-new', params: { kind: 'order', orderId: o.id } })}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('common.edit')}
+                  >
+                    <Text style={[type.body, { color: c.tint }]}>{t('common.edit')}</Text>
+                  </Pressable>
+                )
+              : undefined,
+        }}
+      />
       <View style={styles.hero}>
         <Text style={[type.subhead, { color: c.secondaryLabel }]}>{o.counterparty?.name}</Text>
         <Text style={[type.largeTitle, { color: c.label, fontVariant: ['tabular-nums'] }]} adjustsFontSizeToFit numberOfLines={1}>

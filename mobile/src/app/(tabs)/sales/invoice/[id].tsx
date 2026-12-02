@@ -86,6 +86,9 @@ export default function InvoiceDetail() {
         {inv.currency !== 'UZS' ? (
           <Row title={t('sales.currency')} value={`1 ${inv.currency} = ${formatQuantity(inv.exchangeRate)} UZS`} />
         ) : null}
+        {inv.returnStatus && inv.returnStatus !== 'NONE' ? (
+          <Row title={t('purchases.returns')} value={t(`purchases.return.${inv.returnStatus}` as const)} valueColor={c.orange} />
+        ) : null}
       </Section>
 
       <Section title={t('sales.items')}>
@@ -138,6 +141,14 @@ export default function InvoiceDetail() {
         ) : null}
         {inv.status === 'DRAFT' && can('sales:edit') ? (
           <PillButton large prominent icon={icons.checkCircle} label={t('sales.post')} loading={action.isPending} onPress={() => confirm('post')} />
+        ) : null}
+        {inv.status === 'POSTED' && inv.returnStatus !== 'FULLY_RETURNED' && can('sales:create') ? (
+          <PillButton
+            large
+            icon={icons.packageCheck}
+            label={t('returns.new')}
+            onPress={() => router.push({ pathname: '/return-new', params: { invoiceId: inv.id } })}
+          />
         ) : null}
         {inv.status === 'POSTED' && can('sales:edit') ? (
           <PillButton large destructive label={t('sales.unpost')} loading={action.isPending} onPress={() => confirm('unpost')} />

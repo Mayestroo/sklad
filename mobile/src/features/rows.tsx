@@ -1,5 +1,5 @@
 import type { FinanceTransaction } from '@shared/types/finance';
-import type { Counterparty, SalesInvoice } from '@shared/types/sales';
+import type { Counterparty, SalesInvoice, SalesReturn } from '@shared/types/sales';
 import { formatDate } from '@/lib/dates';
 import { localized } from '@/lib/api-url';
 import { useSession } from '@/lib/session';
@@ -88,6 +88,29 @@ export function CounterpartyRow({ cp, onPress, selected }: { cp: Counterparty; o
       detail={lines.length > 1 ? `+${lines.length - 1}` : first ? (first.owesUs ? t('cp.owesUs') : t('cp.weOwe')) : null}
       onPress={onPress}
       selected={selected}
+    />
+  );
+}
+
+export function returnStatusColor(status: string, c: ReturnType<typeof useColors>) {
+  if (status === 'POSTED') return c.orange;
+  if (status === 'CANCELLED') return c.red;
+  return c.gray;
+}
+
+export function ReturnRow({ r, onPress }: { r: SalesReturn; onPress: () => void }) {
+  const c = useColors();
+  const { t } = useSession();
+  return (
+    <Row
+      icon={icons.packageCheck}
+      iconColor={returnStatusColor(r.status, c)}
+      title={r.counterparty?.name ?? r.returnNumber}
+      subtitle={[r.returnNumber, formatDate(r.returnDate), r.invoice?.invoiceNumber].filter(Boolean).join(' · ')}
+      value={`−${money(r.totalAmount, r.currency)}`}
+      valueColor={c.label}
+      detail={t(`returns.status.${r.status}` as const)}
+      onPress={onPress}
     />
   );
 }

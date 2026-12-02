@@ -11,6 +11,8 @@ export default function MoreStack() {
       <Stack.Screen name="counterparty/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="purchases" options={{ title: t('purchases.title') }} />
       <Stack.Screen name="purchase/[id]" options={{ title: '', headerLargeTitle: false }} />
+      <Stack.Screen name="price-lists" options={{ title: t('prices.title') }} />
+      <Stack.Screen name="price-list/[id]" options={{ title: '', headerLargeTitle: false }} />
     </Stack>
   );
 }

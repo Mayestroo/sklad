@@ -301,6 +301,43 @@ describe('SalesOrdersService', () => {
       ]);
     });
 
+    it('clears the delivery date on update when it is sent as null, keeps it when omitted', async () => {
+      prisma.salesOrder.findFirst.mockResolvedValue({
+        id: 'order-draft',
+        tenantId: 'tenant-1',
+        status: 'NEW',
+        currency: 'UZS',
+        exchangeRate: 1,
+        additionalChargeAmount: 0,
+        additionalChargeVatRate: 12,
+        warehouseId: 'wh-1',
+        items: [],
+      });
+      prisma.product.findMany.mockResolvedValue([]);
+      prisma.salesOrder.update.mockImplementation(({ data }: any) => ({
+        id: 'order-draft',
+        ...data,
+        items: [],
+        payments: [],
+        salesInvoices: [],
+      }));
+
+      await service.update('tenant-1', 'user-1', 'order-draft', {
+        deliveryDate: null,
+      });
+      await service.update('tenant-1', 'user-1', 'order-draft', {
+        comment: 'x',
+      });
+      await service.update('tenant-1', 'user-1', 'order-draft', {
+        deliveryDate: '2026-12-05',
+      });
+
+      const calls = prisma.salesOrder.update.mock.calls;
+      expect(calls[0][0].data.deliveryDate).toBeNull();
+      expect(calls[1][0].data.deliveryDate).toBeUndefined();
+      expect(calls[2][0].data.deliveryDate).toEqual(new Date('2026-12-05'));
+    });
+
     it('should throw Error if items list is empty or invalid', async () => {
       await expect(
         service.create('tenant-1', 'user-1', ['SELLER'], {

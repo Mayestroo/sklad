@@ -16,22 +16,42 @@ export interface SaleLine {
   vatRate: number;
 }
 
+/** What the sheet creates: a sales invoice, or a sales order (same lines and pricing). */
+export type SaleKind = 'invoice' | 'order';
+export const PAYMENT_CONDITIONS = ['PREPAID_100', 'PARTIAL', 'CREDIT'] as const;
+export type PaymentCondition = (typeof PAYMENT_CONDITIONS)[number];
+
 export interface SaleDraft {
+  kind: SaleKind;
   counterparty: { id: string; name: string } | null;
   warehouseId: string | null;
   currency: Currency;
   rateText: string;
   comment: string;
   lines: SaleLine[];
+  /** Orders only. */
+  paymentCondition: PaymentCondition;
+  /** Orders with PARTIAL prepayment: percent typed by the operator. */
+  percentText: string;
+  /** Orders only: YYYY-MM-DD, or null when not set. */
+  deliveryDate: string | null;
+  /** Set when the sheet edits an existing order instead of creating one. */
+  orderId: string | null;
 }
 
-const empty = (): SaleDraft => ({
+const empty = (kind: SaleKind = 'invoice'): SaleDraft => ({
+  kind,
   counterparty: null,
   warehouseId: null,
   currency: 'UZS',
   rateText: '',
   comment: '',
   lines: [],
+  // Same defaults as the web order form, shown on screen before saving.
+  paymentCondition: 'PREPAID_100',
+  percentText: '50',
+  deliveryDate: null,
+  orderId: null,
 });
 
 /**
@@ -49,12 +69,39 @@ function set(next: Partial<SaleDraft>) {
 
 export const saleDraft = {
   get: () => state,
-  reset: () => set(empty()),
+  reset: (kind: SaleKind = 'invoice') => set(empty(kind)),
+  setPaymentCondition: (paymentCondition: PaymentCondition) => set({ paymentCondition }),
+  setPercent: (percentText: string) => set({ percentText }),
   setCustomer: (counterparty: SaleDraft['counterparty']) => set({ counterparty }),
   setWarehouse: (warehouseId: string) => set({ warehouseId }),
   setCurrency: (currency: Currency) => set({ currency }),
   setRate: (rateText: string) => set({ rateText }),
   setComment: (comment: string) => set({ comment }),
+  setDeliveryDate: (deliveryDate: string | null) => set({ deliveryDate }),
+  /** Fills the sheet from an order being edited; prices are kept as saved, not looked up again. */
+  loadOrder: (o: OrderToEdit) =>
+    set({
+      ...empty('order'),
+      orderId: o.id,
+      counterparty: o.counterparty,
+      warehouseId: o.warehouseId,
+      currency: o.currency,
+      rateText: o.currency !== 'UZS' && o.exchangeRate ? String(o.exchangeRate) : '',
+      comment: o.comment ?? '',
+      paymentCondition: o.paymentCondition,
+      percentText: o.requiredPaymentPercent ? String(o.requiredPaymentPercent) : '50',
+      deliveryDate: o.deliveryDate,
+      lines: o.lines.map((l) => ({
+        key: `l${++seq}`,
+        productId: l.productId,
+        name: l.name,
+        unit: l.unit,
+        qtyText: String(l.quantity),
+        priceText: String(l.unitPrice),
+        discountText: l.discount ? String(l.discount) : '',
+        vatRate: l.vatRate,
+      })),
+    }),
   /** Adds a product, or one more unit of it when it is already on the sale. */
   addProduct(p: { id: string; name: string; unit: string; vatRate: number }, price: number | null) {
     const existing = state.lines.find((l) => l.productId === p.id);
@@ -84,6 +131,20 @@ export const saleDraft = {
     set({ lines: state.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }),
   removeLine: (key: string) => set({ lines: state.lines.filter((l) => l.key !== key) }),
 };
+
+/** What `loadOrder` needs, already mapped from the API order (see `orderToEdit`). */
+export interface OrderToEdit {
+  id: string;
+  counterparty: { id: string; name: string } | null;
+  warehouseId: string | null;
+  currency: Currency;
+  exchangeRate: number | null;
+  comment: string | null;
+  paymentCondition: PaymentCondition;
+  requiredPaymentPercent: number | null;
+  deliveryDate: string | null;
+  lines: { productId: string; name: string; unit: string; quantity: number; unitPrice: number; discount: number; vatRate: number }[];
+}
 
 export function useSaleDraft(): SaleDraft {
   return useSyncExternalStore(

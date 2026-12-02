@@ -114,3 +114,47 @@ export function orderRequest(key: OrderActionKey, warehouseId: string | null | u
 export function unshippedLines(items: { quantity: number | string; shippedQty?: number | string | null }[]): number {
   return items.filter((i) => Number(i.quantity) - Number(i.shippedQty ?? 0) > 0).length;
 }
+
+/** What is still to ship on one order line; never negative. */
+export function lineRemaining(item: { quantity: number | string; shippedQty?: number | string | null }): number {
+  return Math.max(0, Number(item.quantity) - Number(item.shippedQty ?? 0));
+}
+
+export type DispatchProblem = 'noLines' | 'badQuantity' | 'overShip';
+
+/**
+ * Builds a (partial) dispatch from what the operator typed per line.
+ * Empty or zero lines are not shipped; more than the remaining quantity is
+ * refused, as the backend does.
+ */
+export function buildDispatch(
+  items: { id: string; quantity: number | string; shippedQty?: number | string | null }[],
+  typed: Record<string, number | null>,
+): { items: { orderItemId: string; quantity: number }[]; problems: DispatchProblem[] } {
+  const problems: DispatchProblem[] = [];
+  const out: { orderItemId: string; quantity: number }[] = [];
+  for (const item of items) {
+    if (!(item.id in typed)) continue;
+    const qty = typed[item.id];
+    if (qty === null || !Number.isFinite(qty) || qty < 0) {
+      if (!problems.includes('badQuantity')) problems.push('badQuantity');
+      continue;
+    }
+    if (qty === 0) continue;
+    if (qty > lineRemaining(item) + 0.0001) {
+      if (!problems.includes('overShip')) problems.push('overShip');
+      continue;
+    }
+    out.push({ orderItemId: item.id, quantity: qty });
+  }
+  if (out.length === 0 && problems.length === 0) problems.push('noLines');
+  return { items: out, problems };
+}
+
+/**
+ * Lines, header and delivery date can be changed only before approval
+ * (backend sales-orders.service.ts assertOrderEditable).
+ */
+export function isOrderEditable(status: string): boolean {
+  return status === 'NEW' || status === 'PENDING_APPROVAL';
+}

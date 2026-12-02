@@ -9,6 +9,7 @@ export default function SalesStack() {
       <Stack.Screen name="index" options={{ title: t('sales.title') }} />
       <Stack.Screen name="invoice/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="order/[id]" options={{ title: '', headerLargeTitle: false }} />
+      <Stack.Screen name="return/[id]" options={{ title: '', headerLargeTitle: false }} />
     </Stack>
   );
 }

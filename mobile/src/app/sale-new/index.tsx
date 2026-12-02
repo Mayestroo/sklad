@@ -1,20 +1,21 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
 import type { SalesInvoice } from '@shared/types/sales';
 import { api } from '@/lib/api';
 import { localized } from '@/lib/api-url';
-import { draftProblems, draftTotals, lineAmounts, parseDecimal } from '@/lib/sale-draft-math';
+import { draftProblems, draftTotals, lineAmounts, parseDecimal, type DraftProblem } from '@/lib/sale-draft-math';
 import { errorText, useSession } from '@/lib/session';
 import { unitLabel } from '@/i18n/units';
-import { useWarehouses } from '@/features/queries';
-import { repriceDraft } from '@/features/sale-actions';
-import { CURRENCIES, saleDraft, toDraftLines, useSaleDraft, type SaleLine } from '@/features/sale-draft';
+import { keys, useOrder, useWarehouses, type SalesOrder } from '@/features/queries';
+import { orderToEdit, repriceDraft } from '@/features/sale-actions';
+import { CURRENCIES, PAYMENT_CONDITIONS, saleDraft, toDraftLines, useSaleDraft, type SaleLine } from '@/features/sale-draft';
 import { showAlert } from '@/ui/Dialog';
-import { FieldRow, FloatingBar, FormKeyboardToolbar, money, PillButton } from '@/ui/Bits';
+import { EmptyState, ErrorState, FieldRow, FloatingBar, FormKeyboardToolbar, Loading, money, PillButton } from '@/ui/Bits';
+import { DateField } from '@/ui/DateField';
 import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
@@ -25,17 +26,31 @@ export default function NewSale() {
   const { t, locale, can } = useSession();
   const qc = useQueryClient();
   const d = useSaleDraft();
+  // `kind=order` creates a sales order from the same form (no posting; the order workflow takes over).
+  // `orderId` edits that order (lines, header, delivery date) with the same form.
+  const { kind, orderId } = useLocalSearchParams<{ kind?: 'order'; orderId?: string }>();
+  const isEdit = !!orderId;
+  const isOrder = kind === 'order' || isEdit;
   const warehouses = useWarehouses();
   const activeWarehouses = (warehouses.data ?? []).filter((w) => w.isActive !== false);
+  const editing = useOrder(orderId ?? '', isEdit);
 
-  // A fresh sheet starts from a clean draft.
+  // A fresh sheet starts from a clean draft; an edit starts from the saved order.
   const started = useRef(false);
   useEffect(() => {
-    if (!started.current) {
+    if (started.current) return;
+    if (!isEdit) {
       started.current = true;
-      saleDraft.reset();
+      saleDraft.reset(isOrder ? 'order' : 'invoice');
+      return;
     }
-  }, []);
+    if (!editing.data) return;
+    started.current = true;
+    const draft = orderToEdit(editing.data, locale);
+    if (draft) saleDraft.loadOrder(draft);
+  }, [isOrder, isEdit, editing.data, locale]);
+  const unsupported = isEdit && !!editing.data && orderToEdit(editing.data, locale) === null;
+  const loaded = !isEdit || d.orderId === orderId;
 
   // One warehouse: nothing to choose.
   useEffect(() => {
@@ -44,16 +59,77 @@ export default function NewSale() {
 
   const lines = toDraftLines(d.lines);
   const rate = parseDecimal(d.rateText);
-  const problems = draftProblems({
+  const percent = parseDecimal(d.percentText);
+  const problems: (DraftProblem | 'badPercent')[] = draftProblems({
     counterpartyId: d.counterparty?.id ?? null,
     warehouseId: d.warehouseId,
     currency: d.currency,
     exchangeRate: rate,
     lines,
   });
+  if (isOrder && d.paymentCondition === 'PARTIAL' && !(percent !== null && percent >= 1 && percent <= 100)) {
+    problems.push('badPercent');
+  }
   const totals = problems.some((p) => p === 'badQuantity' || p === 'badPrice' || p === 'badDiscount')
     ? null
     : draftTotals(lines);
+
+  const items = () =>
+    d.lines.map((l, i) => ({
+      productId: l.productId,
+      quantity: lines[i].quantity,
+      unitPrice: lines[i].unitPrice,
+      discount: lines[i].discount,
+      vatRate: l.vatRate,
+    }));
+
+  const saveOrder = useMutation({
+    mutationFn: () => {
+      const header = {
+        counterpartyId: d.counterparty!.id,
+        warehouseId: d.warehouseId!,
+        currency: d.currency,
+        ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
+        paymentCondition: d.paymentCondition,
+        ...(d.paymentCondition === 'PARTIAL' ? { requiredPaymentPercent: percent! } : {}),
+        items: items(),
+      };
+      if (d.orderId) {
+        // An edit sends the comment and date even when emptied, so they are cleared.
+        return api<SalesOrder>(`/sales/orders/${encodeURIComponent(d.orderId)}`, {
+          method: 'PATCH',
+          body: { ...header, comment: d.comment.trim(), deliveryDate: d.deliveryDate },
+        });
+      }
+      return api<SalesOrder>('/sales/orders', {
+        method: 'POST',
+        body: {
+          ...header,
+          comment: d.comment.trim() || undefined,
+          ...(d.deliveryDate ? { deliveryDate: d.deliveryDate } : {}),
+        },
+      });
+    },
+    onSuccess: (order) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void qc.invalidateQueries({ queryKey: ['orders'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+      const wasEdit = !!d.orderId;
+      saleDraft.reset();
+      if (wasEdit) {
+        // The PATCH response has no product names; the card reloads the full order.
+        void qc.invalidateQueries({ queryKey: keys.order(order.id) });
+        router.back();
+        return;
+      }
+      router.dismissAll();
+      router.push(`/sales/order/${order.id}`);
+    },
+    onError: (e) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      showAlert(t('common.error'), errorText(e, t));
+    },
+  });
 
   const save = useMutation({
     mutationFn: (post: boolean) =>
@@ -66,13 +142,7 @@ export default function NewSale() {
           ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
           comment: d.comment.trim() || undefined,
           postImmediately: post,
-          items: d.lines.map((l, i) => ({
-            productId: l.productId,
-            quantity: lines[i].quantity,
-            unitPrice: lines[i].unitPrice,
-            discount: lines[i].discount,
-            vatRate: l.vatRate,
-          })),
+          items: items(),
         },
       }),
     onSuccess: (inv, post) => {
@@ -93,10 +163,16 @@ export default function NewSale() {
     },
   });
 
+  const busy = save.isPending || saveOrder.isPending;
+
   const submit = (post: boolean) => {
     if (problems.length) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       showAlert(t('common.error'), problems.map((p) => `• ${t(`sales.problem.${p}` as const)}`).join('\n'));
+      return;
+    }
+    if (isOrder) {
+      saveOrder.mutate();
       return;
     }
     if (post) {
@@ -112,10 +188,27 @@ export default function NewSale() {
     router.back();
   };
 
+  const title = isEdit ? t('orders.edit') : isOrder ? t('orders.new') : t('sales.new');
+  if (!loaded || unsupported) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Stack.Screen options={{ title }} />
+        {editing.isError ? (
+          <ErrorState error={editing.error} onRetry={() => void editing.refetch()} />
+        ) : unsupported ? (
+          <EmptyState icon={icons.warning} title={t('common.error')} message={t('orders.editUnsupported')} />
+        ) : (
+          <Loading />
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen
         options={{
+          title,
           headerLeft: () => (
             <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.cancel')}>
               <Text style={[type.body, { color: c.tint }]}>{t('common.cancel')}</Text>
@@ -171,6 +264,40 @@ export default function NewSale() {
           ) : null}
         </Section>
 
+        {isOrder ? (
+          <Section title={t('orders.paymentCondition')}>
+            <View style={{ padding: 10 }}>
+              <Segmented
+                options={PAYMENT_CONDITIONS.map((pc) => ({ value: pc, label: t(`orders.pc.${pc}` as const) }))}
+                value={d.paymentCondition}
+                onChange={saleDraft.setPaymentCondition}
+              />
+            </View>
+            {d.paymentCondition === 'PARTIAL' ? (
+              <FieldRow
+                label={t('orders.prepayPercent')}
+                value={d.percentText}
+                onChangeText={saleDraft.setPercent}
+                keyboardType="decimal-pad"
+                placeholder="50"
+              />
+            ) : null}
+          </Section>
+        ) : null}
+
+        {isOrder ? (
+          <Section>
+            <DateField
+              label={t('sales.order.delivery')}
+              value={d.deliveryDate}
+              onChange={saleDraft.setDeliveryDate}
+              locale={locale}
+              placeholder={t('orders.delivery.none')}
+              clearLabel={t('orders.delivery.clear')}
+            />
+          </Section>
+        ) : null}
+
         <Section title={t('sales.items')}>
           {d.lines.map((l, i) => (
             <LineEditor key={l.key} line={l} currency={d.currency} total={Number.isFinite(lines[i].unitPrice) && lines[i].quantity > 0 ? lineAmounts(lines[i]).total : null} />
@@ -203,10 +330,16 @@ export default function NewSale() {
           </Text>
         </View>
         <View style={styles.buttons}>
-          <View style={{ flex: 1 }}>
-            <PillButton large label={t('sales.saveDraft')} onPress={() => submit(false)} disabled={save.isPending} />
-          </View>
-          {can('sales:edit') ? (
+          {isOrder ? (
+            <View style={{ flex: 1 }}>
+              <PillButton large prominent label={isEdit ? t('orders.saveChanges') : t('orders.create')} onPress={() => submit(false)} loading={busy} />
+            </View>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <PillButton large label={t('sales.saveDraft')} onPress={() => submit(false)} disabled={busy} />
+            </View>
+          )}
+          {!isOrder && can('sales:edit') ? (
             <View style={{ flex: 1.6 }}>
               <PillButton large prominent label={t('sales.saveAndPost')} onPress={() => submit(true)} loading={save.isPending} />
             </View>

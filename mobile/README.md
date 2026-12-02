@@ -20,9 +20,9 @@ iOS 26 style throughout:
 |---|---|---|
 | Asosiy | KPIs per currency (sales, gross profit, receivables, payables), cash balances, low stock, top debtors, recent transactions, quick actions | `analytics:view` |
 | Tovarlar | Search, stock per warehouse, low stock filter, barcode scanner | `inventory:view` |
-| Savdo | Sales invoices and orders, invoice detail with post/unpost, **order workflow** (submit, approve / reject, to production, warehouse accept → picking → ready, ship the whole remainder from the order warehouse, complete, cancel; same buttons as the web form, role checks stay on the server; editing lines and partial shipments stay on the web), **new sale** (customer, warehouse, UZS/USD + rate, items by search or scan, backend price resolver) | `sales:view` / `sales:create` / `sales:edit` / `inventory:create` (ship) |
+| Savdo | Sales invoices and orders, invoice detail with post/unpost, **order workflow** (submit, approve / reject, to production, warehouse accept → picking → ready, **ship all or part of the remainder** from the order warehouse, complete, cancel; same buttons as the web form, role checks stay on the server; **edit an order** before approval — lines, customer, warehouse, currency, payment condition, delivery date — in the same sheet as a new order), **new sale** and **new order** from the same form (customer, warehouse, UZS/USD + rate, items by search or scan, backend price resolver; orders add the payment condition and an optional delivery date), **returns** (list, detail, confirm / cancel / delete; a new return starts from a posted invoice: quantity per line up to what is returnable, defective lines go to the defect warehouse) | `sales:view` / `sales:create` / `sales:edit` / `sales:delete` / `inventory:create` (ship) |
 | Moliya | Cash accounts, transactions, **new income/expense** (counterparty, advance) | `finance:view` / `finance:create` |
-| Ko'proq | **Purchases** (receipts list by status, detail, post / unpost, delete a draft, **pay the supplier** from a cash account in the receipt currency, **new purchase**: supplier, warehouse, UZS/USD + rate, items by search or scan, price from the card cost converted to the document currency, discount as an amount; editing drafts, returns and additional expenses stay on the web); counterparties with per-currency balances, call, receive a payment; language; sign out | `inventory:view` / `inventory:create` / `inventory:edit` (post, pay) / `inventory:delete`; `sales:view` |
+| Ko'proq | **Purchases** (receipts list by status, detail, post / unpost, delete a draft, **pay the supplier** from a cash account in the receipt currency, **new purchase**: supplier, warehouse, UZS/USD + rate, items by search or scan, price from the card cost converted to the document currency, discount as an amount; editing drafts, returns and additional expenses stay on the web); counterparties with per-currency balances, call, receive a payment; **price lists** (create, rename, currency, default, delete; per product: price in the list next to the base price with the discount / markup, filter priced / unpriced, set a price or copy the base one); language; sign out | `inventory:view` / `inventory:create` / `inventory:edit` (post, pay) / `inventory:delete`; `sales:view` / `sales:create` (edit order, prices) / `sales:delete` (price list) |
 
 Tabs and actions are hidden when the user lacks the permission (same rule as the web `hasPermission`). Super-admins without a tenant are refused at sign-in.
 
@@ -33,10 +33,14 @@ The project rules apply here too: amounts are never summed across currencies (AD
 ```
 src/app/            routes (Expo Router)
   (tabs)/           native tabs; each tab has its own Stack
-  sale-new/         new sale sheet (form, pick-customer, pick-product)
+  sale-new/         new sale or order sheet (form, pick-customer, pick-product; ?kind=order, ?orderId= edits an order)
   payment-new/      new payment sheet
   purchase-new/     new purchase receipt sheet (form, pick-supplier, pick-product)
   purchase-pay/     pay a posted receipt
+  return-new/       sales return from a posted invoice
+  order-dispatch/   ship all or part of an order
+  price-list-form/  new / edit price list
+  price-edit/       set one product's price in a list
   scan.tsx          barcode scanner (full screen modal)
   sign-in.tsx
 src/features/       React Query hooks, list rows, draft stores
