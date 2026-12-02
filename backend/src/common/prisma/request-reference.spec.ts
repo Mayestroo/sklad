@@ -66,6 +66,7 @@ const ALLOWLIST: Record<string, string> = {
   'PurchasesService.findAllReturns': READ_FILTER,
   'SalesInvoicesService.findAll': READ_FILTER,
   'SalesInvoicesService.findAllReturns': READ_FILTER,
+  'CrmService.findDeals': READ_FILTER,
   'InventoryDocumentsService.findAllByTenant': READ_FILTER,
   'SalesInvoicesService.executePostReturn': INTERNAL,
   'SalesInvoicesService.bulkSetPrices':

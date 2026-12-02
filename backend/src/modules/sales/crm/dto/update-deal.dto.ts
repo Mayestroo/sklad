@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -13,6 +14,24 @@ import {
   SUPPORTED_CURRENCIES,
   type SupportedCurrency,
 } from '../../../../common/validators/currency.validator';
+import { ListPageDto } from '../../../../common/http/list-page.dto';
+
+/** GET /api/sales/deals query. */
+export class FilterDealsDto extends ListPageDto {
+  @IsOptional()
+  @IsEnum(DealStageSlug)
+  stage?: DealStageSlug;
+
+  @IsOptional()
+  @IsString()
+  counterpartyId?: string;
+
+  /** Matches the deal title or the customer name, case-insensitively. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
 
 export class UpdateDealStageDto {
   @IsEnum(DealStageSlug)

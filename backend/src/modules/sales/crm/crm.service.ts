@@ -5,7 +5,23 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../common/prisma';
 import { CreateDealDto } from '../dto';
-import { DealStageSlug } from '@prisma/client';
+import { DealStageSlug, type Prisma } from '@prisma/client';
+import { pageArgs } from '../../../common/http/list-page';
+import type { FilterDealsDto } from './dto/update-deal.dto';
+
+const DEAL_INCLUDE = {
+  counterparty: true,
+  assignedUser: { select: { id: true, firstName: true, lastName: true } },
+} satisfies Prisma.DealInclude;
+
+export const DEAL_STAGES: DealStageSlug[] = [
+  DealStageSlug.LEAD,
+  DealStageSlug.QUALIFICATION,
+  DealStageSlug.PROPOSAL,
+  DealStageSlug.NEGOTIATION,
+  DealStageSlug.WON,
+  DealStageSlug.LOST,
+];
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 
 /** ADR 0022: a nonzero deal amount without a currency is refused. */
@@ -45,6 +61,63 @@ export class CrmService {
         counterparty: true,
         assignedUser: { select: { id: true, firstName: true, lastName: true } },
       },
+    });
+  }
+
+  /** Deals of the tenant, newest first, filtered by stage, customer and search. */
+  async findDeals(tenantId: string, filters: FilterDealsDto = {}) {
+    const where: Prisma.DealWhereInput = { tenantId };
+    if (filters.stage) where.stage = filters.stage;
+    if (filters.counterpartyId) where.counterpartyId = filters.counterpartyId;
+    const search = filters.search?.trim();
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { counterparty: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+    return this.prisma.deal.findMany({
+      where,
+      ...pageArgs(filters),
+      include: DEAL_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findDeal(tenantId: string, dealId: string) {
+    const deal = await this.prisma.deal.findFirst({
+      where: { id: dealId, tenantId },
+      include: DEAL_INCLUDE,
+    });
+    if (!deal) throw new NotFoundException('Deal not found');
+    return deal;
+  }
+
+  /**
+   * Per stage: how many deals and their amounts per currency (ADR 0023:
+   * never summed across currencies; deals without a currency are counted
+   * but carry no amount).
+   */
+  async summary(tenantId: string) {
+    const rows = await this.prisma.deal.groupBy({
+      by: ['stage', 'currency'],
+      where: { tenantId },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
+    return DEAL_STAGES.map((stage) => {
+      const mine = rows.filter((r) => r.stage === stage);
+      return {
+        stage,
+        count: mine.reduce((n, r) => n + r._count._all, 0),
+        totals: mine
+          .filter((r) => r.currency && Number(r._sum.amount ?? 0) > 0)
+          .map((r) => ({
+            currency: r.currency as string,
+            amount: Number(r._sum.amount),
+          }))
+          .sort((a, b) => a.currency.localeCompare(b.currency)),
+      };
     });
   }
 
