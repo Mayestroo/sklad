@@ -8,6 +8,7 @@ import { BACKUPS_MANAGED_BY_NEON_MESSAGE } from '../../../../shared/types';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { SuperAdminService } from './super-admin.service';
+import { AuthSessionsService } from '../auth/auth-sessions.service';
 import { PrismaService } from '../../common/prisma';
 import * as bcrypt from 'bcrypt';
 
@@ -67,6 +68,15 @@ describe('SuperAdminService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
+        {
+          provide: AuthSessionsService,
+          useValue: {
+            create: jest.fn().mockResolvedValue({
+              session: { id: 'session-1' },
+              refreshToken: 'opaque-refresh-token',
+            }),
+          },
+        },
       ],
     }).compile();
 

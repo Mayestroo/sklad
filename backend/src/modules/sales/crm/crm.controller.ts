@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { CrmService } from './crm.service';
@@ -15,7 +16,11 @@ import { TenantGuard } from '../../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../../common/decorators/require-permissions.decorator';
 import { CurrentTenant } from '../../../common/decorators/current-tenant.decorator';
-import { UpdateDealDto, UpdateDealStageDto } from './dto/update-deal.dto';
+import {
+  FilterDealsDto,
+  UpdateDealDto,
+  UpdateDealStageDto,
+} from './dto/update-deal.dto';
 
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/sales/deals')
@@ -28,10 +33,28 @@ export class CrmController {
     return this.crmService.createDeal(tenantId, dto);
   }
 
+  @Get()
+  @RequirePermissions('sales:view')
+  findAll(@CurrentTenant() tenantId: string, @Query() filters: FilterDealsDto) {
+    return this.crmService.findDeals(tenantId, filters);
+  }
+
+  @Get('summary')
+  @RequirePermissions('sales:view')
+  summary(@CurrentTenant() tenantId: string) {
+    return this.crmService.summary(tenantId);
+  }
+
   @Get('kanban')
   @RequirePermissions('sales:view')
   getKanban(@CurrentTenant() tenantId: string) {
     return this.crmService.findKanbanBoard(tenantId);
+  }
+
+  @Get(':id')
+  @RequirePermissions('sales:view')
+  findOne(@CurrentTenant() tenantId: string, @Param('id') dealId: string) {
+    return this.crmService.findDeal(tenantId, dealId);
   }
 
   @Patch(':id/stage')

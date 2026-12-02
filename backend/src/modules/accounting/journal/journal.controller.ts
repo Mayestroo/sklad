@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JournalService } from './journal.service';
 import { JournalQueryDto, ManualJournalEntryDto } from '../dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -17,6 +25,12 @@ export class JournalController {
   @RequirePermissions('accounting:view')
   findAll(@CurrentTenant() tenantId: string, @Query() query: JournalQueryDto) {
     return this.journalService.findEntries(tenantId, query);
+  }
+
+  @Get(':id')
+  @RequirePermissions('accounting:view')
+  findOne(@CurrentTenant() tenantId: string, @Param('id') id: string) {
+    return this.journalService.findEntry(tenantId, id);
   }
 
   /** A manual entry (accountant only: accounting:create). */

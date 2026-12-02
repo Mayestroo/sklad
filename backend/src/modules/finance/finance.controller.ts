@@ -25,11 +25,15 @@ import { CreateTransferDto } from './dto/create-transfer.dto';
 import { FilterTransactionsDto } from './dto/filter-transactions.dto';
 import { CancelTransactionDto } from './dto/cancel-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
+import { PushService } from '../notifications/push.service';
 
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/finance')
 export class FinanceController {
-  constructor(private readonly financeService: FinanceService) {}
+  constructor(
+    private readonly financeService: FinanceService,
+    private readonly push: PushService,
+  ) {}
 
   // ─── Dashboard Metrics ───────────────────────────────────────
 
@@ -101,7 +105,13 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateIncomeDto,
   ) {
-    return this.financeService.createIncome(tenantId, dto, user?.id);
+    const income = await this.financeService.createIncome(
+      tenantId,
+      dto,
+      user?.id,
+    );
+    void this.push.notifyIncome(tenantId, income.id, user?.id);
+    return income;
   }
 
   // ─── Expense ─────────────────────────────────────────────────

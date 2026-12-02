@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
 import { PaymentsService } from './payments.service';
+import { PushService } from '../../notifications/push.service';
 import { CreatePaymentDto } from '../dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../../common/guards/tenant.guard';
@@ -11,16 +12,25 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/sales/payments')
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly push: PushService,
+  ) {}
 
   @Post()
   @RequirePermissions('sales:create')
-  register(
+  async register(
     @CurrentTenant() tenantId: string,
     @CurrentUser('id') userId: string,
     @Body() dto: CreatePaymentDto,
   ) {
-    return this.paymentsService.registerPayment(tenantId, dto, userId);
+    const payment = await this.paymentsService.registerPayment(
+      tenantId,
+      dto,
+      userId,
+    );
+    void this.push.notifyCustomerPayment(tenantId, payment.id, userId);
+    return payment;
   }
 
   @Get()

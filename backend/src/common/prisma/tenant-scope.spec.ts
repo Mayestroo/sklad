@@ -32,6 +32,34 @@ interface Allowed {
 
 const ALLOWED: Allowed[] = [
   {
+    file: 'src/modules/notifications/push.service.ts',
+    scope: 'PushService.register',
+    query: 'PushDevice.upsert',
+    reason:
+      'An Expo push token identifies one phone across tenants: re-registering after signing in to another company moves the row to the caller’s tenant, user and session.',
+  },
+  {
+    file: 'src/modules/notifications/push.service.ts',
+    scope: 'PushService.unregister',
+    query: 'PushDevice.deleteMany',
+    reason:
+      'Deletes only the caller’s own device row: by the user id of the verified token and the phone’s token.',
+  },
+  {
+    file: 'src/modules/auth/auth-sessions.service.ts',
+    scope: '*',
+    query: '*',
+    reason:
+      'Sign-in sessions belong to a user, not a tenant: every query is by the caller’s user id from a verified token, by a session id together with that user id, or by the hash of the refresh token the caller holds.',
+  },
+  {
+    file: 'src/common/guards/jwt.strategy.ts',
+    scope: 'JwtStrategy.validate',
+    query: 'AuthSession.findFirst',
+    reason:
+      'Checks the session of a verified access token by its id and the token’s own user id.',
+  },
+  {
     file: 'src/common/guards/jwt.strategy.ts',
     scope: 'JwtStrategy.validate',
     query: 'User.findUnique',

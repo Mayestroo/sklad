@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { InventoryDocumentsService } from './inventory-documents.service';
-import { CreateInventoryDocDto } from '../dto';
+import { CreateInventoryDocDto, FilterInventoryDocsDto } from '../dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
@@ -33,8 +33,11 @@ export class InventoryDocumentsController {
 
   @Get()
   @RequirePermissions('inventory:view')
-  findAll(@CurrentTenant() tenantId: string, @Query('type') docType?: string) {
-    return this.docsService.findAllByTenant(tenantId, docType);
+  findAll(
+    @CurrentTenant() tenantId: string,
+    @Query() filters: FilterInventoryDocsDto,
+  ) {
+    return this.docsService.findAllByTenant(tenantId, filters);
   }
 
   @Get(':id')

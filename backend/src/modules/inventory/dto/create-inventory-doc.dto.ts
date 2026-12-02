@@ -15,8 +15,12 @@ export class InventoryDocItemDto {
   @IsNotEmpty()
   productId: string;
 
+  /**
+   * Inbound / write-off: the moved quantity (> 0, checked by the service).
+   * Stocktake: the counted quantity, which may be 0 (everything is gone).
+   */
   @IsNumber()
-  @Min(0.001)
+  @Min(0)
   quantity: number;
 
   @IsNumber()

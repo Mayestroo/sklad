@@ -186,6 +186,7 @@ describe('tenant isolation', () => {
     const service = new UsersService(
       prisma as never,
       { logAction: jest.fn() } as never,
+      { revokeAll: jest.fn().mockResolvedValue(0) } as never,
     );
 
     await expect(service.deleteUser('A', 'user-b', 'admin-a')).rejects.toThrow(

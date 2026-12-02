@@ -13,7 +13,9 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
-import { Plus, Trash2, AlertCircle, FileText } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, FileText, CheckCircle2, UserPlus } from 'lucide-react';
+import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
+import { toast } from '@/context/ToastContext';
 import type { ServiceActDetail } from '@/lib/service-act';
 import type { Counterparty, Product } from '@shared/types';
 import { localIsoDate } from '@/lib/date-range';
@@ -44,7 +46,7 @@ const UNIT_OPTIONS = [
   { value: 'trip', label: 'reys / рейс' },
   { value: 'month', label: 'oy / месяц' },
   { value: 'sq_m', label: 'm² / кв.м' },
-  { value: 'service', label: 'xizmat / услуga' },
+  { value: 'service', label: 'xizmat / услуга' },
 ];
 
 export function ServiceActDrawer({
@@ -81,8 +83,11 @@ export function ServiceActDrawer({
 
   const [counterparties, setCounterparties] = useState<Counterparty[]>([]);
   const [servicesCatalog, setServicesCatalog] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<false | 'draft' | 'post'>(false);
   const [error, setError] = useState<string | null>(null);
+  const [createCounterpartyOpen, setCreateCounterpartyOpen] = useState(false);
+  /** Set once the act exists: a post that fails after saving must not create it a second time. */
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -158,6 +163,7 @@ export function ServiceActDrawer({
       ]);
     }
     setError(null);
+    setSavedId(initialData?.id ?? null);
   }, [isOpen, initialData, defaultType]);
 
   const formRef = useRef<HTMLFormElement>(null);
@@ -222,8 +228,11 @@ export function ServiceActDrawer({
   const totalVat = calculatedRows.reduce((s, r) => s + r.vatAmount, 0);
   const grandTotal = calculatedRows.reduce((s, r) => s + r.total, 0);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // The footer button that submitted says what to do; Ctrl+Enter (no button) saves and posts.
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+    const mode: 'draft' | 'post' = submitter?.dataset.mode === 'draft' ? 'draft' : 'post';
     const built = buildServiceActPayload(
       { type, counterpartyId, actDate, currency, exchangeRate, externalNumber, externalDate, notes, items },
       locale,
@@ -234,36 +243,55 @@ export function ServiceActDrawer({
     }
     const payload = built.payload;
 
-    setLoading(true);
+    setLoading(mode);
     setError(null);
 
-
+    const request = { token: token || undefined, tenantId: company?.id, locale };
+    let id = savedId;
     try {
-      if (initialData?.id) {
-        await apiFetch(`/services/${initialData.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-          token: token || undefined,
-          tenantId: company?.id,
-          locale,
-        });
+      if (id) {
+        await apiFetch(`/services/${id}`, { ...request, method: 'PUT', body: JSON.stringify(payload) });
       } else {
-        await apiFetch('/services', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-          token: token || undefined,
-          tenantId: company?.id,
-          locale,
-        });
+        const created = await apiFetch<{ id: string }>('/services', { ...request, method: 'POST', body: JSON.stringify(payload) });
+        id = created.id;
+        setSavedId(id);
       }
-      onSuccess();
-      onClose();
     } catch (err) {
       setError(errorMessage(err) || (isRu ? 'Не удалось сохранить акт' : 'Aktni saqlab bo‘lmadi'));
-    } finally {
       setLoading(false);
+      return;
     }
+
+    if (mode === 'post') {
+      try {
+        await apiFetch(`/services/${id}/post`, { ...request, method: 'POST' });
+      } catch (err) {
+        // Saved as a draft but not posted: say so and keep the form open to fix it.
+        onSuccess();
+        setError(
+          (isRu ? 'Акт сохранён черновиком, но не проведён: ' : 'Akt qoralama sifatida saqlandi, lekin tasdiqlanmadi: ') +
+            (errorMessage(err) || (isRu ? 'ошибка проведения' : 'tasdiqlashda xatolik')),
+        );
+        setLoading(false);
+        return;
+      }
+      toast.success(isRu ? 'Акт проведён' : 'Akt tasdiqlandi');
+    } else {
+      toast.success(isRu ? 'Черновик сохранён' : 'Qoralama saqlandi');
+    }
+    setLoading(false);
+    onSuccess();
+    onClose();
   };
+
+  const handleCounterpartyCreated = (created: { id: string; name: string; type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH' }) => {
+    setCounterparties((prev) => [created as Counterparty, ...prev.filter((c) => c.id !== created.id)]);
+    setCounterpartyId(created.id);
+  };
+
+  const addCounterpartyLabel = type === 'PROVIDED'
+    ? isRu ? 'Добавить клиента' : 'Mijoz qo‘shish'
+    : isRu ? 'Добавить поставщика' : 'Yetkazib beruvchi qo‘shish';
 
   const counterpartyOptions = counterparties.map((c) => ({
     value: c.id,
@@ -282,6 +310,7 @@ export function ServiceActDrawer({
   const money = (n: number) => (currency ? formatCurrency(n, locale, currency) : '—');
 
   return (
+    <>
     <Drawer icon={<FileText size={20} />}
       isOpen={isOpen}
       onClose={onClose}
@@ -295,9 +324,9 @@ export function ServiceActDrawer({
             : isRu ? 'Новый акт полученных услуг' : 'Yangi olingan xizmat akti'
       }
       description={
-        initialData?.id
-          ? isRu ? 'Изменения сохраняются в черновике; проведите акт из карточки.' : 'O‘zgarishlar qoralamada saqlanadi; aktni kartochkadan tasdiqlang.'
-          : isRu ? 'Сохраняется черновиком. Долг и проводки появятся после проведения.' : 'Qoralama sifatida saqlanadi. Qarz va provodkalar tasdiqlangandan keyin paydo bo‘ladi.'
+        isRu
+          ? '«Сохранить и провести» сразу создаёт долг и проводки. Черновик можно дописать позже.'
+          : '«Saqlash va tasdiqlash» qarz va provodkalarni darhol yaratadi. Qoralamani keyin davom ettirish mumkin.'
       }
       size="lg"
       onSubmitShortcut={() => formRef.current?.requestSubmit()}
@@ -308,11 +337,30 @@ export function ServiceActDrawer({
             <strong className="tabular-nums" style={{ color: 'var(--color-text-primary)' }}>{money(grandTotal)}</strong>
           </span>
           <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-            <Button data-dialog-cancel type="button" variant="outline" onClick={onClose} disabled={loading}>
+            <Button data-dialog-cancel type="button" variant="outline" onClick={onClose} disabled={Boolean(loading)}>
               {isRu ? 'Отмена' : 'Bekor qilish'}
             </Button>
-            <Button type="submit" form="service-act-form" variant="primary" loading={loading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}>
-              {initialData?.id ? (isRu ? 'Сохранить' : 'Saqlash') : isRu ? 'Сохранить черновик' : 'Qoralamani saqlash'}
+            <Button
+              type="submit"
+              form="service-act-form"
+              variant="secondary"
+              data-mode="draft"
+              disabled={loading === 'post'}
+              loading={loading === 'draft'}
+              loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}
+            >
+              {isRu ? 'Сохранить черновик' : 'Qoralama sifatida saqlash'}
+            </Button>
+            <Button
+              type="submit"
+              form="service-act-form"
+              variant="primary"
+              data-mode="post"
+              disabled={loading === 'draft'}
+              loading={loading === 'post'}
+              loadingText={isRu ? 'Проведение…' : 'Tasdiqlanmoqda…'}
+            >
+              <CheckCircle2 size={16} aria-hidden /> {isRu ? 'Сохранить и провести' : 'Saqlash va tasdiqlash'}
             </Button>
           </div>
         </div>
@@ -356,6 +404,7 @@ export function ServiceActDrawer({
         )}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 'var(--space-4)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <Select
             label={type === 'PROVIDED' ? (isRu ? 'Клиент *' : 'Mijoz *') : isRu ? 'Поставщик *' : 'Yetkazib beruvchi *'}
             options={counterpartyOptions}
@@ -363,7 +412,17 @@ export function ServiceActDrawer({
             searchable
             onChange={(val) => setCounterpartyId(val)}
             placeholder={type === 'PROVIDED' ? (isRu ? 'Выберите клиента' : 'Mijozni tanlang') : isRu ? 'Выберите поставщика' : 'Yetkazib beruvchini tanlang'}
+            onCreateNew={() => setCreateCounterpartyOpen(true)}
+            createNewLabel={addCounterpartyLabel}
           />
+          <button
+            type="button"
+            onClick={() => setCreateCounterpartyOpen(true)}
+            style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 28, padding: 0, border: 'none', background: 'transparent', color: 'var(--color-primary-600)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
+          >
+            <UserPlus size={14} aria-hidden /> {addCounterpartyLabel}
+          </button>
+          </div>
           <DatePicker label={isRu ? 'Дата акта *' : 'Akt sanasi *'} value={actDate} onChange={setActDate} />
           <Select
             label={isRu ? 'Валюта *' : 'Valyuta *'}
@@ -497,5 +556,12 @@ export function ServiceActDrawer({
         </dl>
       </form>
     </Drawer>
+    <CreateCounterpartyDrawer
+      isOpen={createCounterpartyOpen}
+      onClose={() => setCreateCounterpartyOpen(false)}
+      onSuccess={handleCounterpartyCreated}
+      defaultType={type === 'PROVIDED' ? 'CUSTOMER' : 'SUPPLIER'}
+    />
+    </>
   );
 }

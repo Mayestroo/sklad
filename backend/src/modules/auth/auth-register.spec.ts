@@ -68,6 +68,12 @@ describe('AuthService sign-up by email confirmation (D3)', () => {
       }),
       audit as any,
       mail,
+      {
+        create: jest.fn().mockResolvedValue({
+          session: { id: 'session-1' },
+          refreshToken: 'opaque-refresh-token',
+        }),
+      } as any,
     );
   });
 

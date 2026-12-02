@@ -5,10 +5,11 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { StockTransfersService } from './stock-transfers.service';
-import { CreateStockTransferDto } from '../dto';
+import { CreateStockTransferDto, FilterStockTransfersDto } from '../dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
@@ -23,8 +24,17 @@ export class StockTransfersController {
 
   @Get()
   @RequirePermissions('inventory:view')
-  findAll(@CurrentTenant() tenantId: string) {
-    return this.transfersService.findAllByTenant(tenantId);
+  findAll(
+    @CurrentTenant() tenantId: string,
+    @Query() filters: FilterStockTransfersDto,
+  ) {
+    return this.transfersService.findAllByTenant(tenantId, filters);
+  }
+
+  @Get(':id')
+  @RequirePermissions('inventory:view')
+  findOne(@CurrentTenant() tenantId: string, @Param('id') id: string) {
+    return this.transfersService.findById(tenantId, id);
   }
 
   @Post()

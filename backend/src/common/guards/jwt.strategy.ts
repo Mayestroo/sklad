@@ -46,6 +46,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('User account is inactive or blocked');
     }
 
+    // A token tied to a session dies with it (logout, revoked device).
+    // Tokens issued before sessions carry no sid and simply expire.
+    if (payload.sid) {
+      const session = await this.prisma.authSession.findFirst({
+        where: {
+          id: payload.sid,
+          userId: user.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true },
+      });
+      if (!session) throw new UnauthorizedException('Session has ended');
+    }
+
     const roleSlugs = user.userRoles.map((ur) => ur.role.slug);
     const permissionSlugs = new Set<string>();
 
@@ -65,6 +80,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       roles: roleSlugs,
       permissions: Array.from(permissionSlugs),
       company: user.company,
+      ...(payload.sid ? { sessionId: payload.sid } : {}),
     };
   }
 }

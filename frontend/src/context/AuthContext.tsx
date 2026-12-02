@@ -3,6 +3,20 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { AuthResponse, TranslatableField } from '../../../shared/types';
+import { apiFetch } from '@/lib/api';
+
+/**
+ * Ends this browser's sign-in session on the server (best effort: signing
+ * out must also work offline). The server revokes the session the refresh
+ * token belongs to, so access tokens of this session stop working at once.
+ */
+function revokeSession(refreshToken: string | null) {
+  if (!refreshToken) return;
+  void apiFetch('/auth/logout', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  }).catch(() => {});
+}
 
 interface AuthUser {
   id: string;
@@ -119,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Back up current superadmin session
     const backupSession = {
       token,
+      refreshToken: localStorage.getItem('crm_refresh_token'),
       user,
       company,
     };
@@ -143,12 +158,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (backupStr) {
       try {
         const backup = JSON.parse(backupStr);
+        // The impersonation has its own session: end it.
+        revokeSession(localStorage.getItem('crm_refresh_token'));
         setToken(backup.token);
         setUser(backup.user);
         setCompany(backup.company);
         setIsImpersonated(false);
 
         localStorage.setItem('crm_access_token', backup.token);
+        if (backup.refreshToken) localStorage.setItem('crm_refresh_token', backup.refreshToken);
+        else localStorage.removeItem('crm_refresh_token');
         localStorage.setItem('crm_user', JSON.stringify(backup.user));
         if (backup.company) {
           localStorage.setItem('crm_company', JSON.stringify(backup.company));
@@ -167,6 +186,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    revokeSession(localStorage.getItem('crm_refresh_token'));
+    // A super-admin signing out during an impersonation ends both sessions.
+    try {
+      const backup = JSON.parse(localStorage.getItem('crm_superadmin_backup') || 'null');
+      revokeSession(backup?.refreshToken ?? null);
+    } catch {
+      // corrupt backup: nothing to revoke
+    }
     setToken(null);
     setUser(null);
     setCompany(null);

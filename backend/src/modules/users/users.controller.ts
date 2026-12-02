@@ -66,6 +66,23 @@ export class UsersController {
     return this.usersService.findById(tenantId, userId);
   }
 
+  @Get(':id/sessions')
+  @RequirePermissions('users:view')
+  listSessions(@CurrentTenant() tenantId: string, @Param('id') userId: string) {
+    return this.usersService.listSessions(tenantId, userId);
+  }
+
+  /** Signs the user out of every device. */
+  @Delete(':id/sessions')
+  @RequirePermissions('users:edit')
+  revokeSessions(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('id') actorUserId: string,
+    @Param('id') userId: string,
+  ) {
+    return this.usersService.revokeSessions(tenantId, userId, actorUserId);
+  }
+
   @Patch(':id/status')
   @RequirePermissions('users:edit')
   updateUserStatus(

@@ -13,6 +13,7 @@ import { SalesInvoicesService } from './sales-invoices.service';
 import { CreateSalesInvoiceDto } from '../dto/create-sales-invoice.dto';
 import { FilterSalesInvoicesDto } from '../dto/filter-sales-invoices.dto';
 import { CreateSalesReturnDto } from '../dto/create-sales-return.dto';
+import { FilterSalesReturnsDto } from '../dto/filter-sales-returns.dto';
 import { CreatePriceListDto } from '../dto/create-price-list.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../../common/guards/tenant.guard';
@@ -119,8 +120,11 @@ export class SalesInvoicesController {
 
   @Get('returns')
   @RequirePermissions('sales:view')
-  findAllReturns(@CurrentTenant() tenantId: string) {
-    return this.service.findAllReturns(tenantId);
+  findAllReturns(
+    @CurrentTenant() tenantId: string,
+    @Query() filters: FilterSalesReturnsDto,
+  ) {
+    return this.service.findAllReturns(tenantId, filters);
   }
 
   @Get('returns/:id')
@@ -175,6 +179,12 @@ export class SalesInvoicesController {
   @RequirePermissions('sales:view')
   findAllPriceLists(@CurrentTenant() tenantId: string) {
     return this.service.findAllPriceLists(tenantId);
+  }
+
+  @Get('price-lists/:id')
+  @RequirePermissions('sales:view')
+  findPriceList(@CurrentTenant() tenantId: string, @Param('id') id: string) {
+    return this.service.findPriceList(tenantId, id);
   }
 
   @Post('price-lists')
@@ -234,6 +244,16 @@ export class SalesInvoicesController {
       productId,
       body.price,
     );
+  }
+
+  @Delete('price-lists/:priceListId/prices/:productId')
+  @RequirePermissions('sales:create')
+  removeProductPrice(
+    @CurrentTenant() tenantId: string,
+    @Param('priceListId') priceListId: string,
+    @Param('productId') productId: string,
+  ) {
+    return this.service.removeProductPrice(tenantId, priceListId, productId);
   }
 
   @Get('products/:productId/price')

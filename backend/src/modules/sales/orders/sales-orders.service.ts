@@ -732,7 +732,13 @@ export class SalesOrdersService {
             : dto.paymentCondition
               ? null
               : undefined,
-        deliveryDate: dto.deliveryDate ? new Date(dto.deliveryDate) : undefined,
+        // null clears the date; undefined leaves it as it is.
+        deliveryDate:
+          dto.deliveryDate === null
+            ? null
+            : dto.deliveryDate
+              ? new Date(dto.deliveryDate)
+              : undefined,
         deliveryAddress: dto.deliveryAddress,
         comment: dto.comment,
         priceListId:

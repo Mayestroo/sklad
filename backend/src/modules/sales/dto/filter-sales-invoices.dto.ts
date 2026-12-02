@@ -1,7 +1,8 @@
 import { IsOptional, IsString, IsNumber, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ListPageDto } from '../../../common/http/list-page.dto';
 
-export class FilterSalesInvoicesDto {
+export class FilterSalesInvoicesDto extends ListPageDto {
   @IsOptional()
   @IsString()
   search?: string;

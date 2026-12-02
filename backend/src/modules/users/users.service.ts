@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma';
 import { AuditService } from '../audit/audit.service';
+import { AuthSessionsService } from '../auth/auth-sessions.service';
 import { CreateUserDto, UpdateUserDto } from './dto';
 
 @Injectable()
@@ -15,7 +16,37 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly sessions: AuthSessionsService,
   ) {}
+
+  /** Signed-in devices of a staff member of this tenant. */
+  async listSessions(tenantId: string, userId: string) {
+    await this.requireTenantUser(tenantId, userId);
+    return this.sessions.listActive(userId);
+  }
+
+  /** Signs a staff member out of every device (lost phone, left the company). */
+  async revokeSessions(tenantId: string, userId: string, actorUserId: string) {
+    await this.requireTenantUser(tenantId, userId);
+    const revoked = await this.sessions.revokeAll(userId, 'REVOKED_BY_ADMIN');
+    await this.auditService.logAction({
+      tenantId,
+      userId: actorUserId,
+      entityType: 'User',
+      entityId: userId,
+      action: 'UPDATE',
+      newValue: { sessionsRevoked: revoked },
+    });
+    return { revoked };
+  }
+
+  private async requireTenantUser(tenantId: string, userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, tenantId },
+      select: { id: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+  }
 
   /**
    * Create staff user within tenant
@@ -178,6 +209,11 @@ export class UsersService {
       },
     });
 
+    // A deactivated user is signed out of every device at once.
+    if (dto.isActive === false) {
+      await this.sessions.revokeAll(userId, 'USER_DEACTIVATED');
+    }
+
     await this.auditService.logAction({
       tenantId,
       userId: actorUserId,
@@ -263,6 +299,7 @@ export class UsersService {
         where: { tenantId, id: userId },
         data: { isActive: false },
       });
+      await this.sessions.revokeAll(userId, 'USER_DEACTIVATED');
 
       return {
         success: true,

@@ -1309,7 +1309,8 @@ function FinanceTransactionDrawer({
   // F8 / ADR 0022: the currency is the chosen cash account's (or the settlement's), never a tenant-level guess.
   const [currency, setCurrency] = useState(prefilledSettlement?.currency || initialFromAccount?.currency || '');
   const [counterpartyId, setCounterpartyId] = useState(prefilledCounterpartyId || '');
-  const [settlementSide, setSettlementSide] = useState<'CUSTOMER' | 'SUPPLIER' | ''>(prefilledSettlement?.side || '');
+  // ADVANCE: money taken (income) or paid (expense) ahead; it stays on the counterparty instead of closing open documents.
+  const [settlementSide, setSettlementSide] = useState<'CUSTOMER' | 'SUPPLIER' | 'ADVANCE' | ''>(prefilledSettlement?.side || '');
   const [typeId, setTypeId] = useState('');
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1335,7 +1336,8 @@ function FinanceTransactionDrawer({
     : validAccounts.filter((account) => account.currency === prefilledSettlement.currency);
   const compatibleOpenDocuments = openDocuments.filter((document) => !fromAccount || document.currency === fromAccount.currency);
   const selectedSourceDocument = compatibleOpenDocuments.find((document) => document.id === sourceDocId);
-  const settlementSideOptions: Array<'CUSTOMER' | 'SUPPLIER'> = ['CUSTOMER', 'SUPPLIER'];
+  const settlementSideOptions: Array<'CUSTOMER' | 'SUPPLIER' | 'ADVANCE'> = ['CUSTOMER', 'SUPPLIER', 'ADVANCE'];
+  const isAdvance = settlementSide === 'ADVANCE';
   const isMultiCurrency = fromAccount && toAccount && fromAccount.currency !== toAccount.currency;
   const targetAmountAtRate = (
     sourceAmount: number,
@@ -1481,7 +1483,7 @@ function FinanceTransactionDrawer({
           ? '/finance/expense'
           : '/finance/transfer';
 
-      const body: Record<string, string | number | undefined> = {
+      const body: Record<string, string | number | boolean | undefined> = {
         amount: Number(amount),
         currency: fromAccount.currency,
         comment: comment.trim() || undefined,
@@ -1506,6 +1508,10 @@ function FinanceTransactionDrawer({
         if (sourceDocId) {
           body.sourceDocType = mode === 'income' ? 'SalesInvoice' : 'PurchaseReceipt';
           body.sourceDocId = sourceDocId;
+        } else if (counterpartyId && isAdvance) {
+          // An advance settles the side this direction belongs to and links no document.
+          body.settlementSide = mode === 'income' ? 'CUSTOMER' : 'SUPPLIER';
+          body.isAdvance = true;
         } else if (counterpartyId) {
           body.settlementSide = settlementSide;
         }
@@ -1779,15 +1785,26 @@ function FinanceTransactionDrawer({
                   value: side,
                   label: side === 'CUSTOMER'
                     ? isRu ? 'Клиентская задолженность' : 'Mijoz qarzdorligi'
-                    : isRu ? 'Задолженность поставщику' : 'Ta’minotchi qarzdorligi',
+                    : side === 'SUPPLIER'
+                    ? isRu ? 'Задолженность поставщику' : 'Ta’minotchi qarzdorligi'
+                    : mode === 'income'
+                    ? isRu ? 'Предоплата (аванс от клиента)' : 'Oldindan to‘lov (mijozdan avans)'
+                    : isRu ? 'Предоплата (аванс поставщику)' : 'Oldindan to‘lov (ta’minotchiga avans)',
                 }))}
                 value={settlementSide}
-                onChange={(val) => setSettlementSide(val as 'CUSTOMER' | 'SUPPLIER' | '')}
+                onChange={(val) => setSettlementSide(val as 'CUSTOMER' | 'SUPPLIER' | 'ADVANCE' | '')}
               />
             )}
+            {counterpartyId && isAdvance && (
+              <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                {mode === 'income'
+                  ? isRu ? 'Сумма останется авансом клиента и закроет его будущие счета.' : 'Summa mijozning avansi bo‘lib qoladi va keyingi fakturalarini yopadi.'
+                  : isRu ? 'Сумма останется авансом у поставщика и закроет будущие поступления.' : 'Summa ta’minotchida avans bo‘lib qoladi va keyingi xaridlarni yopadi.'}
+              </p>
+            )}
 
-            {/* Bog'langan Hujjat */}
-            {counterpartyId && (
+            {/* Bog'langan Hujjat (not for an advance) */}
+            {counterpartyId && !isAdvance && (
               <Select
                 label={
                   mode === 'income'

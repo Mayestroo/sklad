@@ -67,9 +67,10 @@ export class CreateSalesOrderDto {
   @Max(100)
   requiredPaymentPercent?: number;
 
+  /** On update, null clears the date (IsOptional skips validation for null). */
   @IsOptional()
   @IsDateString()
-  deliveryDate?: string;
+  deliveryDate?: string | null;
 
   @IsOptional()
   @IsString()

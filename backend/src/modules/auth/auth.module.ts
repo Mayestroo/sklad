@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthSessionsService } from './auth-sessions.service';
 import { JwtStrategy } from '../../common/guards/jwt.strategy';
 import { MailModule } from '../../common/mail/mail.module';
 
@@ -26,7 +27,7 @@ import { MailModule } from '../../common/mail/mail.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService, JwtModule, PassportModule],
+  providers: [AuthService, AuthSessionsService, JwtStrategy],
+  exports: [AuthService, AuthSessionsService, JwtModule, PassportModule],
 })
 export class AuthModule {}

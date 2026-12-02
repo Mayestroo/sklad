@@ -19,6 +19,7 @@ import * as bcrypt from 'bcrypt';
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import type { CreateTenantDto } from './dto/super-admin.dto';
+import { AuthSessionsService } from '../auth/auth-sessions.service';
 
 @Injectable()
 export class SuperAdminService {
@@ -26,6 +27,7 @@ export class SuperAdminService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly sessions: AuthSessionsService,
   ) {}
 
   async impersonateTenant(superAdminUserId: string, companyId: string) {
@@ -88,13 +90,16 @@ export class SuperAdminService {
       'JWT_EXPIRATION',
       '1d',
     );
-    const accessToken = this.jwtService.sign(payload, {
-      expiresIn: jwtExpiration as JwtSignOptions['expiresIn'],
+    // Its own session, marked with the super-admin, so it can be revoked and
+    // stays an impersonation after a refresh.
+    const { session, refreshToken } = await this.sessions.create(adminUser.id, {
+      platform: 'web',
+      impersonatedBy: superAdminUserId,
     });
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      expiresIn: '7d',
-    });
+    const accessToken = this.jwtService.sign(
+      { ...payload, sid: session.id },
+      { expiresIn: jwtExpiration as JwtSignOptions['expiresIn'] },
+    );
 
     await this.prisma.auditLog.create({
       data: {
