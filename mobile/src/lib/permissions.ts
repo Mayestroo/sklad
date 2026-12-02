@@ -21,7 +21,8 @@ export type Permission =
   | 'production:edit'
   | 'production:delete'
   | 'production:complete'
-  | 'production:cancel';
+  | 'production:cancel'
+  | 'accounting:view';
 
 export function can(user: PermissionSubject | null | undefined, permission: Permission): boolean {
   if (!user) return false;

@@ -63,4 +63,9 @@ export const icons = {
   boxIn: { ios: 'tray.and.arrow.down.fill', android: 'move_to_inbox' },
   boxOut: { ios: 'tray.and.arrow.up.fill', android: 'outbox' },
   checklist: { ios: 'checklist', android: 'checklist' },
+  book: { ios: 'book.closed.fill', android: 'menu_book' },
+  scale: { ios: 'scalemass.fill', android: 'balance' },
+  pieChart: { ios: 'chart.pie.fill', android: 'pie_chart' },
+  shield: { ios: 'checkmark.shield.fill', android: 'verified_user' },
+  list: { ios: 'list.bullet.rectangle', android: 'list_alt' },
 } satisfies Record<string, IconName>;

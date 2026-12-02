@@ -67,6 +67,17 @@ export default function More() {
         </Section>
       ) : null}
 
+      {can('analytics:view') || can('accounting:view') ? (
+        <Section title={t('more.reports')}>
+          {can('analytics:view') ? (
+            <Row icon={icons.chart} iconColor={c.blue} title={t('an.title')} onPress={() => router.push('/more/analytics')} />
+          ) : null}
+          {can('accounting:view') ? (
+            <Row icon={icons.book} iconColor={c.indigo} title={t('acc.title')} onPress={() => router.push('/more/accounting')} />
+          ) : null}
+        </Section>
+      ) : null}
+
       <Section>
         <Row icon={icons.lock} iconColor={c.gray} title={t('sessions.title')} onPress={() => router.push('/more/sessions')} />
       </Section>

@@ -1,4 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import type {
+  AccountingReport,
+  AccountingReportType,
+  AccountingSummary,
+  JournalEntry,
+  JournalEntryPage,
+  TrialBalanceReport,
+} from '@shared/types/accounting';
+import type {
+  CategoryBreakdownItem,
+  FinancialRatios,
+  KpiSummary,
+  SalesTrendDataPoint,
+  TopClientItem,
+  TopProductItem,
+} from '@shared/types/analytics';
 import type { FullDashboard } from '@shared/types/dashboard';
 import type { CashAccount, FinanceTransaction } from '@shared/types/finance';
 import type { Category, InventoryDocument, Product, StockTransfer } from '@shared/types/inventory';
@@ -101,6 +117,12 @@ export const keys = {
   expense: (id: string) => ['purchase-expense', id] as const,
   recipes: ['production-recipes', 'active'] as const,
   recipePreview: (id: string, qty: number, warehouseId: string) => ['recipe-preview', id, qty, warehouseId] as const,
+  analytics: (what: string, range: string) => ['analytics', what, range] as const,
+  accountingSummary: (from: string, to: string) => ['accounting', 'summary', from, to] as const,
+  trialBalance: (from: string, to: string) => ['accounting', 'trial-balance', from, to] as const,
+  accountingReport: (type: string, from: string, to: string) => ['accounting', 'report', type, from, to] as const,
+  journal: (filter: JournalFilter) => ['accounting', 'journal', filter] as const,
+  journalEntry: (id: string) => ['accounting', 'entry', id] as const,
 };
 
 export function useDashboard(from: string, to: string, enabled = true) {
@@ -652,6 +674,98 @@ export function usePurchaseExpense(id: string) {
   return useQuery({
     queryKey: keys.expense(id),
     queryFn: () => api<PurchaseExpense>(`/purchases/additional-expenses/${encodeURIComponent(id)}`),
+    enabled: !!id,
+  });
+}
+
+// ── Reports (stage 5): read-only analytics and accounting ──────────────────
+
+/** Analytics of posted documents for a period; amounts are UZS at each document's rate. */
+export function useAnalytics(range: string) {
+  const q = { range };
+  return {
+    kpi: useQuery({ queryKey: keys.analytics('kpi', range), queryFn: () => api<KpiSummary>('/analytics/kpi', { query: q }) }),
+    trend: useQuery({
+      queryKey: keys.analytics('trend', range),
+      queryFn: () => api<SalesTrendDataPoint[]>('/analytics/sales-trend', { query: q }),
+    }),
+    products: useQuery({
+      queryKey: keys.analytics('products', range),
+      queryFn: () => api<TopProductItem[]>('/analytics/top-products', { query: { ...q, limit: 10 } }),
+    }),
+    clients: useQuery({
+      queryKey: keys.analytics('clients', range),
+      queryFn: () => api<TopClientItem[]>('/analytics/top-clients', { query: { ...q, limit: 10 } }),
+    }),
+    categories: useQuery({
+      queryKey: keys.analytics('categories', range),
+      queryFn: () => api<CategoryBreakdownItem[]>('/analytics/categories', { query: q }),
+    }),
+    ratios: useQuery({ queryKey: keys.analytics('ratios', 'year'), queryFn: () => api<FinancialRatios>('/analytics/ratios') }),
+  };
+}
+
+export function useAccountingSummary(from: string, to: string) {
+  return useQuery({
+    queryKey: keys.accountingSummary(from, to),
+    queryFn: () => api<AccountingSummary>('/accounting/summary', { query: { from, to } }),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useTrialBalance(from: string, to: string) {
+  return useQuery({
+    queryKey: keys.trialBalance(from, to),
+    queryFn: () => api<TrialBalanceReport>('/accounting/trial-balance', { query: { from, to } }),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useAccountingReport<T extends AccountingReport>(type: AccountingReportType, from: string, to: string) {
+  return useQuery({
+    queryKey: keys.accountingReport(type, from, to),
+    queryFn: () => api<T>(`/accounting/reports/${type}`, { query: { from, to } }),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export interface JournalFilter {
+  /** A source group (sales, purchases, …) or empty for all. */
+  source: string;
+  q: string;
+  /** One code or several, comma-separated (a card's accounts). */
+  accountCode: string;
+  from: string;
+  to: string;
+}
+
+export const JOURNAL_PAGE = 50;
+
+/** Movements, newest first, loaded page by page as the list scrolls. */
+export function useJournal(filter: JournalFilter) {
+  return useInfiniteQuery({
+    queryKey: keys.journal(filter),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      api<JournalEntryPage>('/accounting/journal', {
+        query: {
+          source: filter.source || undefined,
+          q: filter.q || undefined,
+          accountCode: filter.accountCode || undefined,
+          from: filter.from || undefined,
+          to: filter.to || undefined,
+          page: pageParam,
+          pageSize: JOURNAL_PAGE,
+        },
+      }),
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+  });
+}
+
+export function useJournalEntry(id: string) {
+  return useQuery({
+    queryKey: keys.journalEntry(id),
+    queryFn: () => api<JournalEntry>(`/accounting/journal/${encodeURIComponent(id)}`),
     enabled: !!id,
   });
 }
