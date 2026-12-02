@@ -74,7 +74,47 @@ npx expo run:android
 # or in the cloud: npx eas-cli@latest build --profile development
 ```
 
-API address: `EXPO_PUBLIC_API_URL` (must end in `/api`). Without it the app uses `http://localhost:3001/api` on iOS and `http://10.0.2.2:3001/api` on the Android emulator. A physical phone needs the computer's LAN IP or a deployed API, for example `EXPO_PUBLIC_API_URL=http://192.168.1.20:3001/api npx expo start`.
+API address: `EXPO_PUBLIC_API_URL` (must end in `/api`). Without it a development bundle uses `http://localhost:3001/api` on iOS and `http://10.0.2.2:3001/api` on the Android emulator. A physical phone needs the computer's LAN IP or a deployed API, for example `EXPO_PUBLIC_API_URL=http://192.168.1.20:3001/api npx expo start`. A **release** build never falls back: without an `https://…/api` address it opens on a "not configured" screen (`resolveApiBase` in `src/lib/api-url.ts`).
+
+## Release (EAS)
+
+Profiles in `eas.json`, each reading its own EAS environment:
+
+| Profile | What | Environment |
+|---|---|---|
+| `development` | dev client (`expo-dev-client`), internal install | `development` |
+| `preview` | release build for testers: Android APK, iOS ad hoc | `preview` |
+| `production` | store builds; build numbers kept by EAS and raised on every build (`appVersionSource: remote`) | `production` |
+
+One-time setup (needs the company's Expo, Apple Developer and Google Play accounts):
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest init                      # links the project, writes extra.eas.projectId to app.json — commit it
+npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value https://<api-host>/api --environment production --visibility plaintext
+npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value https://<staging-host>/api --environment preview --visibility plaintext
+npx eas-cli@latest build:version:set         # only if a version was already published by hand
+```
+
+`EXPO_PUBLIC_*` values are inlined into the bundle at build time and are public — never put secrets there. Changing the URL needs a new build.
+
+Build and submit:
+
+```bash
+npx eas-cli@latest build --profile preview --platform android    # APK link for testers
+npx eas-cli@latest build --profile production --platform all
+npx eas-cli@latest submit --profile production --platform ios      # App Store Connect → TestFlight
+npx eas-cli@latest submit --profile production --platform android  # Play Console (first upload by hand, then a service account key)
+```
+
+Before the first store release:
+
+- **Backend first:** apply `prisma/migrations/20261202000000_auth_sessions` (ADR 0028) to the production database and deploy the API before any build reaches users — sign-in and refresh rely on it. The API must be served over https. Native apps send no `Origin`, so `FRONTEND_URL` (CORS) needs no change.
+- **Store listings:** privacy policy URL, support URL, screenshots (6.9" iPhone, 13" iPad because `supportsTablet` is on, Android phone), description in uz/ru, App Store age rating, Play Data safety form (the app sends account and business data to your own server; the camera only reads barcodes on the device).
+- **Review account:** a demo tenant login for App Review / Play review, with sample data.
+- **Account deletion:** accounts are created on the web, not in the app. If sign-up is ever added to the app, Apple requires in-app account deletion.
+- **Export compliance:** `ios.config.usesNonExemptEncryption: false` (only standard HTTPS) is set, so no questionnaire per build.
+- **Icons:** generated from the web brand mark (Lucide "Package" on the primary indigo). Replace `assets/icon.png`, `assets/android-icon-*.png` and `assets/splash-icon.png` if a designed logo appears. The splash only shows in a release build, not in Expo Go or the dev client.
 
 ## Checks
 
