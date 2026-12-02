@@ -59,6 +59,9 @@ function RootNavigator() {
         <Stack.Screen name="deal-form" options={sheetScreen} />
         <Stack.Screen name="act-form" options={sheetScreen} />
         <Stack.Screen name="act-pay" options={sheetScreen} />
+        <Stack.Screen name="production-new" options={sheetScreen} />
+        <Stack.Screen name="production-finish" options={sheetScreen} />
+        <Stack.Screen name="production-cancel" options={sheetScreen} />
         <Stack.Screen
           name="scan"
           options={{ ...headerScreen, presentation: 'fullScreenModal', title: t('scan.title') }}

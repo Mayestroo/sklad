@@ -95,6 +95,10 @@ export const keys = {
   dealSummary: ['deals', 'summary'] as const,
   serviceActs: (type: string, status: string, search: string) => ['service-acts', type, status, search] as const,
   serviceAct: (id: string) => ['service-act', id] as const,
+  productionDocs: (statuses: string, search: string) => ['production-docs', statuses, search] as const,
+  productionDoc: (id: string) => ['production-doc', id] as const,
+  recipes: ['production-recipes', 'active'] as const,
+  recipePreview: (id: string, qty: number, warehouseId: string) => ['recipe-preview', id, qty, warehouseId] as const,
 };
 
 export function useDashboard(from: string, to: string, enabled = true) {
@@ -466,5 +470,110 @@ export function useServiceAct(id: string) {
     queryKey: keys.serviceAct(id),
     queryFn: () => api<ServiceAct>(`/services/${encodeURIComponent(id)}`),
     enabled: !!id,
+  });
+}
+
+type Named = { uz?: string; ru?: string } | string;
+
+export interface ProductionMaterialLine {
+  id: string;
+  productId: string;
+  product?: { id: string; name: Named; sku?: string; unitOfMeasure?: string } | null;
+  plannedQuantity: number;
+  actualQuantity: number | null;
+  unitCost: number;
+  totalCost: number;
+  unitOfMeasure: string | null;
+}
+
+export interface ProductionDoc {
+  id: string;
+  docNumber: string;
+  docDate: string;
+  status: string;
+  productId: string;
+  product?: { id: string; name: Named; sku?: string; unitOfMeasure?: string } | null;
+  warehouse?: { id: string; name: Named } | null;
+  outputWarehouse?: { id: string; name: Named } | null;
+  plannedQuantity: number;
+  producedQuantity: number | null;
+  productUnit: string | null;
+  plannedMaterialCost: number;
+  actualMaterialCost: number;
+  extraCost: number;
+  totalCost: number;
+  unitCost: number;
+  /** What the card shows as the cost for the current status (server-computed). */
+  displayCost?: number;
+  note: string | null;
+  cancelReason: string | null;
+  materials?: ProductionMaterialLine[];
+  extraCosts?: { id: string; costType: string; amount: number; comment: string | null }[];
+}
+
+export interface Recipe {
+  id: string;
+  productId: string;
+  product: { id: string; name: Named; sku?: string; unitOfMeasure?: string };
+  outputQuantity: number;
+  isActive: boolean;
+  items: { id: string; productId: string; quantity: number; unit?: string | null }[];
+}
+
+export interface RecipePreview {
+  outputQuantity: number;
+  plannedMaterialCost: number;
+  materials: {
+    productId: string;
+    product: { name: Named; unitOfMeasure?: string };
+    plannedQuantity: number;
+    unit?: string | null;
+    freeQuantity: number;
+    shortage: number;
+    estimatedTotalCost: number;
+    hasPrice: boolean;
+  }[];
+}
+
+/** `statuses`: comma-separated ManufacturingStatus values. Answer is { items, stats, ... }. */
+export function useProductionDocs(statuses: string, search: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.productionDocs(statuses, search),
+    queryFn: async () => {
+      const res = await api<{ items: ProductionDoc[] }>('/production/documents', {
+        query: { status: statuses, search: search || undefined, pageSize: LIST_PAGE },
+      });
+      return res.items ?? [];
+    },
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+}
+
+export function useProductionDoc(id: string) {
+  return useQuery({
+    queryKey: keys.productionDoc(id),
+    queryFn: () => api<ProductionDoc>(`/production/documents/${encodeURIComponent(id)}`),
+    enabled: !!id,
+  });
+}
+
+export function useActiveRecipes() {
+  return useQuery({
+    queryKey: keys.recipes,
+    queryFn: async () => listOf(await api<Recipe[] | { data: Recipe[] }>('/production/recipes', { query: { status: 'active' } })),
+  });
+}
+
+/** Materials needed for `qty` of the recipe's product from one warehouse, with shortages and cost estimate. */
+export function useRecipePreview(id: string, qty: number | null, warehouseId: string | null) {
+  return useQuery({
+    queryKey: keys.recipePreview(id, qty ?? 0, warehouseId ?? ''),
+    queryFn: () =>
+      api<RecipePreview>(`/production/recipes/${encodeURIComponent(id)}/preview`, {
+        query: { quantity: qty!, warehouseId: warehouseId! },
+      }),
+    enabled: !!id && !!warehouseId && qty !== null && qty > 0,
+    placeholderData: (prev) => prev,
   });
 }

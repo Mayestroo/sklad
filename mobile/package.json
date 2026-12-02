@@ -40,7 +40,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test": "node --test --experimental-strip-types src/lib/sale-draft-math.spec.ts src/lib/permissions.spec.ts src/lib/api-url.spec.ts src/lib/dates.spec.ts src/lib/dialog-queue.spec.ts src/lib/order-workflow.spec.ts src/lib/purchase-draft-math.spec.ts src/lib/sales-return-math.spec.ts src/lib/price-list-math.spec.ts src/lib/stock-doc-math.spec.ts src/lib/product-draft-math.spec.ts src/lib/deal-math.spec.ts src/lib/service-act-math.spec.ts"
+    "test": "node --test --experimental-strip-types src/lib/sale-draft-math.spec.ts src/lib/permissions.spec.ts src/lib/api-url.spec.ts src/lib/dates.spec.ts src/lib/dialog-queue.spec.ts src/lib/order-workflow.spec.ts src/lib/purchase-draft-math.spec.ts src/lib/sales-return-math.spec.ts src/lib/price-list-math.spec.ts src/lib/stock-doc-math.spec.ts src/lib/product-draft-math.spec.ts src/lib/deal-math.spec.ts src/lib/service-act-math.spec.ts src/lib/production-math.spec.ts"
   },
   "private": true
 }

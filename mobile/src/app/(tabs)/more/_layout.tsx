@@ -16,6 +16,8 @@ export default function MoreStack() {
       <Stack.Screen name="sessions" options={{ title: t('sessions.title') }} />
       <Stack.Screen name="deals" options={{ title: t('crm.title') }} />
       <Stack.Screen name="service-acts" options={{ title: t('acts.title') }} />
+      <Stack.Screen name="production" options={{ title: t('production.title') }} />
+      <Stack.Screen name="production-doc/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="service-act/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="deal/[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="transfer/[id]" options={{ title: '', headerLargeTitle: false }} />
