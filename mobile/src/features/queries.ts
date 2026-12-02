@@ -93,6 +93,8 @@ export const keys = {
   deals: (stage: string, search: string) => ['deals', stage, search] as const,
   deal: (id: string) => ['deal', id] as const,
   dealSummary: ['deals', 'summary'] as const,
+  serviceActs: (type: string, status: string, search: string) => ['service-acts', type, status, search] as const,
+  serviceAct: (id: string) => ['service-act', id] as const,
 };
 
 export function useDashboard(from: string, to: string, enabled = true) {
@@ -405,5 +407,64 @@ export function useDealSummary() {
   return useQuery({
     queryKey: keys.dealSummary,
     queryFn: () => api<DealStageSummary[]>('/sales/deals/summary'),
+  });
+}
+
+export type ServiceActType = 'PROVIDED' | 'RECEIVED';
+
+export interface ServiceActItem {
+  id: string;
+  productId: string | null;
+  serviceName: string;
+  description: string | null;
+  unit: string | null;
+  quantity: number;
+  unitPrice: number;
+  vatRate: number;
+  vatAmount?: number;
+  totalAmount?: number;
+}
+
+export interface ServiceAct {
+  id: string;
+  actNumber: string;
+  type: ServiceActType;
+  status: 'DRAFT' | 'POSTED' | 'CANCELLED';
+  paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+  actDate: string;
+  currency: string;
+  exchangeRate: number;
+  externalNumber: string | null;
+  notes: string | null;
+  subtotal: number;
+  vatAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  counterpartyId: string;
+  counterparty?: { id: string; name: string; type?: string } | null;
+  items?: ServiceActItem[];
+  /** Detail only: linked finance payments. */
+  payments?: { id: string; amount: number; currency: string; transactionDate: string; account?: { name: unknown } | null }[];
+}
+
+/** The endpoint answers { items, total, ... }; newest first. */
+export function useServiceActs(type: ServiceActType, status: string, search: string) {
+  return useQuery({
+    queryKey: keys.serviceActs(type, status, search),
+    queryFn: async () => {
+      const res = await api<{ items: ServiceAct[] }>('/services', {
+        query: { type, status: status === 'ALL' ? undefined : status, search: search || undefined, limit: LIST_PAGE },
+      });
+      return res.items ?? [];
+    },
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useServiceAct(id: string) {
+  return useQuery({
+    queryKey: keys.serviceAct(id),
+    queryFn: () => api<ServiceAct>(`/services/${encodeURIComponent(id)}`),
+    enabled: !!id,
   });
 }

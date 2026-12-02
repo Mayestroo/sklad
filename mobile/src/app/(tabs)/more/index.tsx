@@ -47,6 +47,12 @@ export default function More() {
       ) : null}
 
       {can('sales:view') ? (
+        <Section title={t('more.services')}>
+          <Row icon={icons.doc} iconColor={c.teal} title={t('acts.title')} onPress={() => router.push('/more/service-acts')} />
+        </Section>
+      ) : null}
+
+      {can('sales:view') ? (
         <Section title={t('more.reference')}>
           <Row icon={icons.people} iconColor={c.indigo} title={t('cp.title')} onPress={() => router.push('/more/counterparties')} />
           <Row icon={icons.tag} iconColor={c.teal} title={t('prices.title')} onPress={() => router.push('/more/price-lists')} />

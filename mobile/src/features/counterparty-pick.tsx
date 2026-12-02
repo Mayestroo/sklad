@@ -40,9 +40,21 @@ export function useCounterpartyPick(scope: string): PickedCounterparty {
  * Searchable counterparty list for a picker route. `only` keeps customers
  * (drops pure suppliers) or suppliers (drops pure customers).
  */
-export function CounterpartyPicker({ scope, only }: { scope: string; only?: 'customers' | 'suppliers' }) {
+export function CounterpartyPicker({
+  scope,
+  only,
+  selectedId,
+  onPick,
+}: {
+  scope: string;
+  only?: 'customers' | 'suppliers';
+  /** With onPick: the form keeps the choice itself instead of this store. */
+  selectedId?: string | null;
+  onPick?: (cp: { id: string; name: string }) => void;
+}) {
   const { t } = useSession();
-  const picked = useCounterpartyPick(scope);
+  const stored = useCounterpartyPick(scope);
+  const pickedId = onPick ? selectedId : stored?.id;
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
   const list = useCounterparties(q, 'all');
@@ -76,9 +88,10 @@ export function CounterpartyPicker({ scope, only }: { scope: string; only?: 'cus
         renderItem={(cp) => (
           <CounterpartyRow
             cp={cp}
-            selected={picked?.id === cp.id}
+            selected={pickedId === cp.id}
             onPress={() => {
-              counterpartyPick.set(scope, { id: cp.id, name: cp.name });
+              if (onPick) onPick({ id: cp.id, name: cp.name });
+              else counterpartyPick.set(scope, { id: cp.id, name: cp.name });
               router.back();
             }}
           />
