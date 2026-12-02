@@ -1,0 +1,63 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { useColorScheme } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { queryClient } from '@/lib/query';
+import { SessionProvider, useSession } from '@/lib/session';
+import { DialogHost } from '@/ui/Dialog';
+import { headerScreen, sheetScreen } from '@/ui/stack';
+
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const scheme = useColorScheme();
+  return (
+    <SafeAreaProvider>
+      {/* Edge-to-edge Android no longer resizes for the keyboard; this keeps focused fields visible. */}
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+              <RootNavigator />
+              <DialogHost />
+              <StatusBar style="auto" />
+            </ThemeProvider>
+          </SessionProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function RootNavigator() {
+  const { status, t } = useSession();
+
+  useEffect(() => {
+    if (status !== 'loading') void SplashScreen.hideAsync();
+  }, [status]);
+
+  if (status === 'loading') return null;
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={status === 'signedIn'}>
+        <Stack.Screen name="(tabs)" />
+        {/* Creation flows are sheets over the tabs, like Mail's compose. */}
+        <Stack.Screen name="sale-new" options={sheetScreen} />
+        <Stack.Screen name="payment-new" options={sheetScreen} />
+        <Stack.Screen name="purchase-new" options={sheetScreen} />
+        <Stack.Screen name="purchase-pay" options={sheetScreen} />
+        <Stack.Screen
+          name="scan"
+          options={{ ...headerScreen, presentation: 'fullScreenModal', title: t('scan.title') }}
+        />
+      </Stack.Protected>
+      <Stack.Protected guard={status === 'signedOut'}>
+        <Stack.Screen name="sign-in" />
+      </Stack.Protected>
+    </Stack>
+  );
+}

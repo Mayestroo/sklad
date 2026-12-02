@@ -1,0 +1,74 @@
+# Sklad mobile (iOS + Android)
+
+Expo SDK 58 / React Native 0.88 / Expo Router. One TypeScript codebase for both platforms, talking to the same NestJS API as the web app.
+
+## Design
+
+iOS 26 style throughout:
+
+- **Liquid Glass tab bar**: `expo-router/native-tabs` (the system `UITabBar`; it shrinks while scrolling). Android gets the Material bottom navigation.
+- **Large titles** and transparent glass headers (`headerLargeTitle`, the SDK 58 default on iOS 26), native header search bars.
+- **Inset-grouped lists** with 26 pt continuous corners, Settings-style icon tiles, and iOS system dynamic colours (`PlatformColor`), so light/dark mode and increased contrast follow the OS.
+- **Glass buttons** (`expo-glass-effect` `GlassView isInteractive`) and a floating glass bar on forms. They fall back to filled capsules on Android and older iOS.
+- SF Symbols (`expo-symbols`) paired with Material Symbols on Android, plus haptics on actions.
+- **Android looks like iOS too**: `src/ui/AndroidHeader.tsx` replaces the Material toolbar (chevron back, centred title, large title that collapses on scroll, iOS search field), `src/ui/AndroidTabBar.tsx` replaces the Material bottom navigation with a floating capsule, pushes use the `ios_from_right` transition and sheets slide up. Switches use `IosSwitch`; rows highlight instead of rippling. Alerts go through `showAlert` (`src/ui/Dialog.tsx`): the system alert on iOS, an iOS 26 style alert on Android (capsule buttons, Cancel left / bottom, back button presses Cancel). Loading uses `Spinner` (the iOS spoke wheel on Android); pull-to-refresh keeps the Material disc but in iOS greys. Do not call `Alert.alert` or `ActivityIndicator` directly. Android text is **Inter** (SF Pro is licensed for Apple platforms only), linked by the `expo-font` plugin in `app.json` as one XML family so `fontWeight` picks the right face; import `Text` / `TextInput` from `src/ui/Text.tsx`, not from `react-native`. Changing the fonts needs a new development build.
+- **Keyboard**: `react-native-keyboard-controller` (`KeyboardProvider` in the root layout). `GroupedScreen` is a `KeyboardAwareScrollView`, so the focused field is scrolled above the keyboard (edge-to-edge Android no longer resizes the window). Forms add `FormKeyboardToolbar` (prev / next / Done; numeric keyboards have no return key) and pass `bottomOffset={KEYBOARD_GAP_WITH_TOOLBAR}`.
+
+## Features (MVP)
+
+| Tab | What it does | Permission |
+|---|---|---|
+| Asosiy | KPIs per currency (sales, gross profit, receivables, payables), cash balances, low stock, top debtors, recent transactions, quick actions | `analytics:view` |
+| Tovarlar | Search, stock per warehouse, low stock filter, barcode scanner | `inventory:view` |
+| Savdo | Sales invoices and orders, invoice detail with post/unpost, **order workflow** (submit, approve / reject, to production, warehouse accept → picking → ready, ship the whole remainder from the order warehouse, complete, cancel; same buttons as the web form, role checks stay on the server; editing lines and partial shipments stay on the web), **new sale** (customer, warehouse, UZS/USD + rate, items by search or scan, backend price resolver) | `sales:view` / `sales:create` / `sales:edit` / `inventory:create` (ship) |
+| Moliya | Cash accounts, transactions, **new income/expense** (counterparty, advance) | `finance:view` / `finance:create` |
+| Ko'proq | **Purchases** (receipts list by status, detail, post / unpost, delete a draft, **pay the supplier** from a cash account in the receipt currency, **new purchase**: supplier, warehouse, UZS/USD + rate, items by search or scan, price from the card cost converted to the document currency, discount as an amount; editing drafts, returns and additional expenses stay on the web); counterparties with per-currency balances, call, receive a payment; language; sign out | `inventory:view` / `inventory:create` / `inventory:edit` (post, pay) / `inventory:delete`; `sales:view` |
+
+Tabs and actions are hidden when the user lacks the permission (same rule as the web `hasPermission`). Super-admins without a tenant are refused at sign-in.
+
+The project rules apply here too: amounts are never summed across currencies (ADR 0023), there are no silent fallbacks such as `exchangeRate || 1` (ADR 0022), `formatMoney` from `shared/` already appends the currency code (ADR 0010), and every string exists in uz and ru (`src/i18n/messages.ts`, typed so a missing `ru` key fails `tsc`).
+
+## Layout
+
+```
+src/app/            routes (Expo Router)
+  (tabs)/           native tabs; each tab has its own Stack
+  sale-new/         new sale sheet (form, pick-customer, pick-product)
+  payment-new/      new payment sheet
+  purchase-new/     new purchase receipt sheet (form, pick-supplier, pick-product)
+  purchase-pay/     pay a posted receipt
+  scan.tsx          barcode scanner (full screen modal)
+  sign-in.tsx
+src/features/       React Query hooks, list rows, draft stores
+src/lib/            API client (token refresh), session, pure helpers + *.spec.ts
+src/ui/             iOS-style components (List, Bits, Segmented, theme)
+src/i18n/           uz/ru strings
+../shared/          types and money formatter shared with backend and web (Metro watches it)
+```
+
+## Run
+
+```bash
+cd mobile
+npm install
+npx expo start            # press i / a; or scan the QR code
+```
+
+The app has native modules (camera, glass, symbols, secure store), so use a **development build**, not Expo Go:
+
+```bash
+npx expo run:ios          # macOS + Xcode 26 for Liquid Glass
+npx expo run:android
+# or in the cloud: npx eas-cli@latest build --profile development
+```
+
+API address: `EXPO_PUBLIC_API_URL` (must end in `/api`). Without it the app uses `http://localhost:3001/api` on iOS and `http://10.0.2.2:3001/api` on the Android emulator. A physical phone needs the computer's LAN IP or a deployed API, for example `EXPO_PUBLIC_API_URL=http://192.168.1.20:3001/api npx expo start`.
+
+## Checks
+
+```bash
+npm run typecheck   # tsc, including specs and typed routes
+npm run lint        # expo lint
+npm test            # node --test over the pure helpers (add new spec files to the script)
+npx expo-doctor
+```
