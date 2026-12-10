@@ -1527,5 +1527,12 @@
       "close": "Yopish",
       "loadError": "Yuklab bo‘lmadi"
     }
+  },
+  "screens": {
+    "notFound": {
+      "title": "Sahifa topilmadi",
+      "description": "Bu manzilda sahifa yo‘q. Havola eskirgan yoki manzil xato yozilgan bo‘lishi mumkin.",
+      "home": "Bosh sahifaga"
+    }
   }
 }
