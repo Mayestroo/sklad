@@ -151,6 +151,7 @@ export function useProduct(id: string) {
   return useQuery({
     queryKey: keys.product(id),
     queryFn: () => api<ProductDetail>(`/inventory/products/${encodeURIComponent(id)}`),
+    enabled: !!id,
   });
 }
 

@@ -55,6 +55,12 @@ export default function Home() {
         {can('finance:create') ? (
           <PillButton icon={icons.banknote} label={t('home.newPayment')} onPress={() => router.push('/payment-new')} />
         ) : null}
+        {can('sales:create') ? (
+          <PillButton icon={icons.person} label={t('cpForm.newCustomer')} onPress={() => router.push({ pathname: '/counterparty-form', params: { type: 'CUSTOMER' } })} />
+        ) : null}
+        {can('inventory:create') ? (
+          <PillButton icon={icons.box} label={t('productNew.title')} onPress={() => router.push('/product-new')} />
+        ) : null}
         {can('inventory:view') ? (
           <PillButton icon={icons.scan} label={t('home.scan')} onPress={() => router.push('/scan')} />
         ) : null}

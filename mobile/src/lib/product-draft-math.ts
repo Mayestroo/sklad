@@ -65,6 +65,68 @@ export function productProblems(d: ProductDraftInput): ProductProblem[] {
   return problems;
 }
 
+/** What an existing product card holds, as the edit form starts from it. */
+export interface ProductLike {
+  name: { uz?: string; ru?: string } | string | null;
+  type: string;
+  unitOfMeasure: string;
+  barcode: string | null;
+  sku: string;
+  categoryId: string | null;
+  salePrice: number | string;
+  salePriceCurrency: Money | null;
+  costPrice: number | string;
+  costPriceCurrency: Money;
+  costPriceExchangeRate: number | string;
+  vatRate: number | string;
+  minStockAlert: number | string;
+}
+
+/** Finished products and bundles carry a recipe or components: they are edited on the web. */
+export function isEditableOnPhone(type: string): type is NewProductType {
+  return (PRODUCT_TYPES as readonly string[]).includes(type);
+}
+
+const amountText = (n: number | string): string => (Number(n) ? String(Number(n)) : '');
+
+export function productDraftFrom(p: ProductLike): ProductDraftInput {
+  const name = typeof p.name === 'string' ? { uz: p.name, ru: p.name } : (p.name ?? {});
+  const cost = Number(p.costPrice);
+  return {
+    nameUz: name.uz ?? '',
+    nameRu: name.ru ?? '',
+    type: isEditableOnPhone(p.type) ? p.type : 'PRODUCT',
+    unit: (UNITS as readonly string[]).includes(p.unitOfMeasure) ? (p.unitOfMeasure as NewProductUnit) : 'piece',
+    barcode: p.barcode ?? '',
+    sku: p.sku ?? '',
+    categoryId: p.categoryId,
+    salePriceText: amountText(p.salePrice),
+    saleCurrency: p.salePriceCurrency,
+    costPriceText: amountText(p.costPrice),
+    costCurrency: cost > 0 ? p.costPriceCurrency : null,
+    costRateText: p.costPriceCurrency === 'USD' && Number(p.costPriceExchangeRate) > 0 ? String(Number(p.costPriceExchangeRate)) : '',
+    vatText: String(Number(p.vatRate)),
+    minStockText: String(Number(p.minStockAlert)),
+  };
+}
+
+/**
+ * PUT /inventory/products/:id body; call only when productProblems() is empty.
+ * An emptied barcode or category goes out as null (clear); an emptied SKU is
+ * left out (the API keeps the old one); the type only when it changed, since
+ * the API refuses a type change once the product has movements.
+ */
+export function productUpdateBody(d: ProductDraftInput, originalType: string) {
+  const { type, sku, barcode, categoryId, ...rest } = productBody(d);
+  return {
+    ...rest,
+    ...(type !== originalType ? { type } : {}),
+    ...(sku ? { sku } : {}),
+    barcode: barcode ?? null,
+    categoryId: categoryId ?? null,
+  };
+}
+
 /** Request body; call only when productProblems() is empty. */
 export function productBody(d: ProductDraftInput) {
   const uz = d.nameUz.trim();

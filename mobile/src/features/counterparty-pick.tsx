@@ -6,6 +6,8 @@ import { useDebounced } from '@/lib/useDebounced';
 import { EmptyState, ErrorState, Loading } from '@/ui/Bits';
 import { GroupedList } from '@/ui/GroupedList';
 import { icons } from '@/ui/Icon';
+import { newCounterpartyHeader } from './add-new';
+import { useCreatedPick } from './created-pick';
 import { useCounterparties } from './queries';
 import { CounterpartyRow } from './rows';
 
@@ -52,12 +54,18 @@ export function CounterpartyPicker({
   selectedId?: string | null;
   onPick?: (cp: { id: string; name: string }) => void;
 }) {
-  const { t } = useSession();
+  const { t, can } = useSession();
   const stored = useCounterpartyPick(scope);
   const pickedId = onPick ? selectedId : stored?.id;
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
   const list = useCounterparties(q, 'all');
+  const pick = (cp: { id: string; name: string }) => {
+    if (onPick) onPick(cp);
+    else counterpartyPick.set(scope, cp);
+    router.back();
+  };
+  useCreatedPick(`${scope}:created`, pick);
   const rows = (list.data ?? []).filter((cp: Counterparty) =>
     only === 'customers' ? cp.type !== 'SUPPLIER' : only === 'suppliers' ? cp.type !== 'CUSTOMER' : true,
   );
@@ -71,6 +79,9 @@ export function CounterpartyPicker({
             onChangeText: (e) => setSearch(e.nativeEvent.text),
             hideWhenScrolling: false,
           },
+          ...(only === 'suppliers'
+            ? newCounterpartyHeader(can, t('cpForm.newSupplier'), `${scope}:created`, 'SUPPLIER')
+            : newCounterpartyHeader(can, t('cpForm.newCustomer'), `${scope}:created`, 'CUSTOMER')),
         }}
       />
       <GroupedList
@@ -89,11 +100,7 @@ export function CounterpartyPicker({
           <CounterpartyRow
             cp={cp}
             selected={pickedId === cp.id}
-            onPress={() => {
-              if (onPick) onPick({ id: cp.id, name: cp.name });
-              else counterpartyPick.set(scope, { id: cp.id, name: cp.name });
-              router.back();
-            }}
+            onPress={() => pick({ id: cp.id, name: cp.name })}
           />
         )}
       />

@@ -5,6 +5,7 @@ import { useSession } from '@/lib/session';
 import { useDebounced } from '@/lib/useDebounced';
 import { useCounterparties } from '@/features/queries';
 import { CounterpartyRow } from '@/features/rows';
+import { HeaderAddButton } from '@/features/add-new';
 import { EmptyState, ErrorState, Loading } from '@/ui/Bits';
 import { GroupedList } from '@/ui/GroupedList';
 import { icons } from '@/ui/Icon';
@@ -13,7 +14,7 @@ import { Segmented } from '@/ui/Segmented';
 type Filter = 'all' | 'receivables' | 'payables';
 
 export default function Counterparties() {
-  const { t } = useSession();
+  const { t, can } = useSession();
   const params = useLocalSearchParams<{ filter?: Filter }>();
   const [filter, setFilter] = useState<Filter>(params.filter ?? 'all');
   const [seenParam, setSeenParam] = useState(params.filter);
@@ -33,6 +34,9 @@ export default function Counterparties() {
             placeholder: t('cp.search'),
             onChangeText: (e) => setSearch(e.nativeEvent.text),
           },
+          headerRight: can('sales:create')
+            ? () => <HeaderAddButton label={t('cpForm.title')} onPress={() => router.push('/counterparty-form')} />
+            : undefined,
         }}
       />
       <GroupedList
