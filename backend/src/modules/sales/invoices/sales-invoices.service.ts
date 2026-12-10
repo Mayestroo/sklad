@@ -1,4 +1,4 @@
-import { pageArgs } from '../../../common/http/list-page';
+import { findListPage, pageArgs } from '../../../common/http/list-page';
 import {
   Injectable,
   NotFoundException,
@@ -104,20 +104,27 @@ export class SalesInvoicesService {
       if (maxAmount !== undefined) where.totalAmount.lte = maxAmount;
     }
 
-    return this.prisma.salesInvoice.findMany({
-      where,
-      ...pageArgs(filters),
-      include: {
-        counterparty: true,
-        priceList: true,
-        warehouse: true,
-        createdBy: { select: { id: true, firstName: true, lastName: true } },
-        postedBy: { select: { id: true, firstName: true, lastName: true } },
-        items: { include: { product: true } },
-        returns: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    return findListPage(
+      filters,
+      (paging) =>
+        this.prisma.salesInvoice.findMany({
+          where,
+          ...paging,
+          include: {
+            counterparty: true,
+            priceList: true,
+            warehouse: true,
+            createdBy: {
+              select: { id: true, firstName: true, lastName: true },
+            },
+            postedBy: { select: { id: true, firstName: true, lastName: true } },
+            items: { include: { product: true } },
+            returns: true,
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      () => this.prisma.salesInvoice.count({ where }),
+    );
   }
 
   async findOne(tenantId: string, id: string) {

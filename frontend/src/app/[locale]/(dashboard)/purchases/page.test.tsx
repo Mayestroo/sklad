@@ -37,9 +37,14 @@ const receipt = (docNumber: string) => ({
   items: [],
 });
 
+/** The API's server-paged answer (`?page&limit`). */
+const paged = <T,>(data: T[], total: number, page = 1, limit = 50) => ({ data, total, page, limit });
+
 function respond(endpoint: string): unknown {
-  if (endpoint === '/purchases/receipts?search=PR-9') return [receipt('PR-0009')];
-  if (endpoint.startsWith('/purchases/receipts')) return [receipt('PR-0001')];
+  if (endpoint === '/purchases/receipts?search=PR-9&page=1&limit=50') return paged([receipt('PR-0009')], 1);
+  if (endpoint === '/purchases/receipts?status=DRAFT&page=1&limit=1') return paged([receipt('PR-0001')], 4, 1);
+  if (endpoint === '/purchases/receipts?page=2&limit=50') return paged([receipt('PAGE-2')], 51, 2);
+  if (endpoint.startsWith('/purchases/receipts')) return paged([receipt('PR-0001')], 51);
   if (endpoint === '/purchases/summary') return { monthlyPurchasesTotal: 0, monthlyPurchasesCount: 0 };
   return [];
 }
@@ -59,10 +64,10 @@ describe('Purchases page', () => {
     renderPage(<PurchasesPage />);
 
     expect(await screen.findByText('PR-0001')).toBeTruthy();
-    expect(receiptCalls().filter((e) => e !== '/purchases/receipts?status=DRAFT')).toEqual(['/purchases/receipts?']);
+    expect(receiptCalls().filter((e) => !e.includes('status=DRAFT'))).toEqual(['/purchases/receipts?page=1&limit=50']);
     expect(apiFetch.mock.calls.map((c) => c[0]).sort()).toEqual([
-      '/purchases/receipts?',
-      '/purchases/receipts?status=DRAFT',
+      '/purchases/receipts?page=1&limit=50',
+      '/purchases/receipts?status=DRAFT&page=1&limit=1',
       '/purchases/summary',
       '/sales/counterparties',
       '/tenants/warehouses',
@@ -70,7 +75,7 @@ describe('Purchases page', () => {
 
     fireEvent.change(screen.getByPlaceholderText('searchPh'), { target: { value: 'PR-9' } });
     expect(await screen.findByText('PR-0009', {}, { timeout: 2000 })).toBeTruthy();
-    expect(receiptCalls().filter((e) => e !== '/purchases/receipts?status=DRAFT')).toEqual(['/purchases/receipts?', '/purchases/receipts?search=PR-9']);
+    expect(receiptCalls().filter((e) => !e.includes('status=DRAFT'))).toEqual(['/purchases/receipts?page=1&limit=50', '/purchases/receipts?search=PR-9&page=1&limit=50']);
   });
 
   it('shows the error and reloads on retry', async () => {
@@ -87,6 +92,20 @@ describe('Purchases page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Qayta urinish' }));
 
     expect(await screen.findByText('PR-0001')).toBeTruthy();
-    await waitFor(() => expect(receiptCalls().filter((e) => e === '/purchases/receipts?')).toHaveLength(2));
+    await waitFor(() => expect(receiptCalls().filter((e) => e === '/purchases/receipts?page=1&limit=50')).toHaveLength(2));
+  });
+
+  it('pages on the server: shows the total, opens the next page and the draft count from the total', async () => {
+    apiFetch.mockImplementation(async (endpoint: string) => respond(endpoint));
+    renderPage(<PurchasesPage />);
+
+    expect(await screen.findByText('PR-0001')).toBeTruthy();
+    expect(screen.getByText('pagerRange')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pagerNext' }));
+
+    expect(await screen.findByText('PAGE-2')).toBeTruthy();
+    expect(receiptCalls()).toContain('/purchases/receipts?page=2&limit=50');
   });
 });

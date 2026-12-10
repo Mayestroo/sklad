@@ -1,4 +1,4 @@
-import { pageArgs } from '../../../common/http/list-page';
+import { findListPage } from '../../../common/http/list-page';
 import {
   Injectable,
   BadRequestException,
@@ -338,12 +338,17 @@ export class StockTransfersService {
         { comment: { contains: search, mode: 'insensitive' } },
       ];
     }
-    return this.prisma.stockTransfer.findMany({
-      where,
-      ...pageArgs(filters),
-      include: StockTransfersService.INCLUDE,
-      orderBy: { createdAt: 'desc' },
-    });
+    return findListPage(
+      filters,
+      (paging) =>
+        this.prisma.stockTransfer.findMany({
+          where,
+          ...paging,
+          include: StockTransfersService.INCLUDE,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      () => this.prisma.stockTransfer.count({ where }),
+    );
   }
 
   async findById(tenantId: string, id: string) {

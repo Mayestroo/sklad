@@ -23,6 +23,8 @@ import { CurrencyTotals } from '@/components/ui/list/ListKit';
 import { ColumnChooser, FilterBar, periodRange, useFilterState, type FilterDef } from '@/components/ui/filters';
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
 import { DataTable, type Column, type SortState } from '@/components/ui/list/DataTable';
+import { Pager } from '@/components/ui/list/Pager';
+import { DOCUMENT_PAGE_SIZE, pageFor, withPage, type ListPage } from '@/lib/paged-list';
 import { Facts, PaidProgress, PreviewHead, SectionTitle } from '@/components/ui/list/Preview';
 import { CreditCard, Plus, RotateCcw, Truck, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { PurchaseReceipt, PurchaseSummaryStats } from '@shared/types';
@@ -101,13 +103,18 @@ export default function PurchasesPage() {
       }),
     [debouncedSearch, filters.status, filters.paymentStatus, filters.currency, filters.counterpartyId, filters.warehouseId, range.from, range.to],
   );
-  const invoicesQuery = useApiQuery<InvoiceRow[]>(invoicesEndpoint, { keepPrevious: true });
-  const invoices = useMemo(() => invoicesQuery.data ?? [], [invoicesQuery.data]);
+  // Paged on the server: a page number belongs to the filters it was chosen for.
+  const [pageState, setPageState] = useState({ filters: invoicesEndpoint, page: 1 });
+  const page = pageFor(pageState, invoicesEndpoint);
+  const invoicesQuery = useApiQuery<ListPage<InvoiceRow>>(withPage(invoicesEndpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
+  const invoices = useMemo(() => invoicesQuery.data?.data ?? [], [invoicesQuery.data]);
+  const invoiceTotal = invoicesQuery.data?.total ?? 0;
   // Summary tiles and dropdown lists are optional: a failure leaves them empty.
   const statsQuery = useApiQuery<PurchaseSummaryStats>('/purchases/summary');
   const stats = statsQuery.data ?? null;
-  const draftsQuery = useApiQuery<InvoiceRow[]>('/purchases/receipts?status=DRAFT');
-  const draftCount = draftsQuery.data?.length ?? 0;
+  // Only the count is needed: one row and the total.
+  const draftsQuery = useApiQuery<ListPage<InvoiceRow>>(withPage('/purchases/receipts?status=DRAFT', 1, 1));
+  const draftCount = draftsQuery.data?.total ?? 0;
   const counterpartiesQuery = useApiQuery<ListResponse<CounterpartyItem>>('/sales/counterparties');
   const warehousesQuery = useApiQuery<ListResponse<WarehouseItem>>('/tenants/warehouses');
   const counterparties = useMemo(() => (counterpartiesQuery.data ? listOf(counterpartiesQuery.data) : []), [counterpartiesQuery.data]);
@@ -278,7 +285,7 @@ export default function PurchasesPage() {
         state={lf}
         defs={filterDefs}
         searchPlaceholder={ts('searchPh')}
-        resultCount={invoicesQuery.isPending ? null : invoices.length}
+        resultCount={invoicesQuery.isPending ? null : invoiceTotal}
         columns={<ColumnChooser columns={columns.map((col) => ({ key: col.key, label: col.label, locked: col.locked }))} hidden={hiddenCols} onChange={setHiddenCols} />}
       />
 
@@ -286,34 +293,44 @@ export default function PurchasesPage() {
         {invoicesQuery.isError ? (
           <LoadError error={invoicesQuery.error} onRetry={() => void invoicesQuery.refetch()} retrying={invoicesQuery.isFetching} />
         ) : (
-          <DataTable
-            rows={invoices}
-            columns={columns}
-            rowKey={(r) => r.id}
-            hidden={hiddenCols}
-            sort={sort}
-            onSortChange={setSort}
-            onRowClick={(r) => setPreviewId(r.id)}
-            selectedKey={previewId}
-            loading={invoicesQuery.isPending}
-            caption={tl('clickRowHint')}
-            empty={
-              anyFilter ? (
-                <EmptyState icon={Truck} title={tl('nothingFound')} description={tl('nothingFoundHint')} action={<Button variant="secondary" onClick={clearAll}>{tl('clearFilters')}</Button>} />
-              ) : (
-                <EmptyState
-                  icon={Truck}
-                  title={ts('noSalesYet')}
-                  description={ts('noSalesHint')}
-                  action={
-                    <Link href="/purchases/new" style={buttonStyle('primary')}>
-                      <Plus size={16} aria-hidden /> {ts('newSale')}
-                    </Link>
-                  }
-                />
-              )
-            }
-          />
+          <>
+            <DataTable
+              rows={invoices}
+              columns={columns}
+              rowKey={(r) => r.id}
+              hidden={hiddenCols}
+              sort={sort}
+              onSortChange={setSort}
+              onRowClick={(r) => setPreviewId(r.id)}
+              selectedKey={previewId}
+              loading={invoicesQuery.isPending}
+              caption={tl('clickRowHint')}
+              empty={
+                anyFilter ? (
+                  <EmptyState icon={Truck} title={tl('nothingFound')} description={tl('nothingFoundHint')} action={<Button variant="secondary" onClick={clearAll}>{tl('clearFilters')}</Button>} />
+                ) : (
+                  <EmptyState
+                    icon={Truck}
+                    title={ts('noSalesYet')}
+                    description={ts('noSalesHint')}
+                    action={
+                      <Link href="/purchases/new" style={buttonStyle('primary')}>
+                        <Plus size={16} aria-hidden /> {ts('newSale')}
+                      </Link>
+                    }
+                  />
+                )
+              }
+            />
+            <Pager
+              total={invoiceTotal}
+              page={page}
+              limit={DOCUMENT_PAGE_SIZE}
+              shown={invoices.length}
+              loading={invoicesQuery.isFetching}
+              onPage={(next) => setPageState({ filters: invoicesEndpoint, page: next })}
+            />
+          </>
         )}
       </div>
 

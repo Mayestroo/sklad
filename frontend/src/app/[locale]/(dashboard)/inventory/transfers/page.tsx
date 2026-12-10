@@ -11,6 +11,8 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
+import { Pager } from '@/components/ui/list/Pager';
+import { DOCUMENT_PAGE_SIZE, withPage, type ListPage } from '@/lib/paged-list';
 import { formatDate, errorMessage } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -28,11 +30,19 @@ export default function StockTransfersPage() {
   const { token, company } = useAuth();
   const confirm = useConfirm();
 
-  const transfersQuery = useApiQuery<StockTransfer[]>('/inventory/transfers');
+  // Each board column is its own server-paged list: received transfers grow
+  // without bound, the open ones stay few.
+  const [columnPages, setColumnPages] = useState<Record<string, number>>({});
+  const columnEndpoint = (status: string) =>
+    withPage(`/inventory/transfers?status=${status}`, columnPages[status] ?? 1, DOCUMENT_PAGE_SIZE);
+  const draftQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('DRAFT'), { keepPrevious: true });
+  const transitQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('IN_TRANSIT'), { keepPrevious: true });
+  const receivedQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('RECEIVED'), { keepPrevious: true });
+  const columnQueries: Record<string, typeof draftQuery> = { DRAFT: draftQuery, IN_TRANSIT: transitQuery, RECEIVED: receivedQuery };
   const warehousesQuery = useApiQuery<WarehouseRow[]>('/tenants/warehouses');
   const productsQuery = useApiQuery<Product[]>('/inventory/products');
-  const pageQueries = [transfersQuery, warehousesQuery, productsQuery];
-  const transfers = transfersQuery.data ?? [];
+  const pageQueries = [draftQuery, transitQuery, receivedQuery, warehousesQuery, productsQuery];
+  const transferTotal = [draftQuery, transitQuery, receivedQuery].reduce((sum, q) => sum + (q.data?.total ?? 0), 0);
   const warehouses = warehousesQuery.data ?? [];
   const products = productsQuery.data ?? [];
   const loading = pageQueries.some((q) => q.isPending);
@@ -219,7 +229,7 @@ export default function StockTransfersPage() {
         />
       ) : loading ? (
         <SkeletonRows rows={4} columns={3} />
-      ) : transfers.length === 0 ? (
+      ) : transferTotal === 0 ? (
         <div className="rd-table-card">
           <EmptyState
             icon={ArrowRightLeft}
@@ -232,11 +242,14 @@ export default function StockTransfersPage() {
         /* Workflow board: created → on the way → received; the next step is on each card */
         <div className="tr-board">
           {columnsDef.map((col) => {
-            const list = transfers.filter((t) => t.status === col.status);
+            const columnQuery = columnQueries[col.status];
+            const list = columnQuery.data?.data ?? [];
+            const columnTotal = columnQuery.data?.total ?? 0;
+            const columnPage = columnPages[col.status] ?? 1;
             return (
               <section key={col.status} className={`tr-col rd-tone-${col.tone}`} aria-labelledby={`tr-${col.status}`}>
                 <header>
-                  <h2 id={`tr-${col.status}`}>{col.title} <span className="rd-chip-count">{list.length}</span></h2>
+                  <h2 id={`tr-${col.status}`}>{col.title} <span className="rd-chip-count">{columnTotal}</span></h2>
                   <p>{col.hint}</p>
                 </header>
                 {list.length === 0 ? (
@@ -286,6 +299,14 @@ export default function StockTransfersPage() {
                     ))}
                   </ul>
                 )}
+                <Pager
+                  total={columnTotal}
+                  page={columnPage}
+                  limit={DOCUMENT_PAGE_SIZE}
+                  shown={list.length}
+                  loading={columnQuery.isFetching}
+                  onPage={(next) => setColumnPages((pages) => ({ ...pages, [col.status]: next }))}
+                />
               </section>
             );
           })}

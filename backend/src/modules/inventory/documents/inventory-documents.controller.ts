@@ -40,6 +40,13 @@ export class InventoryDocumentsController {
     return this.docsService.findAllByTenant(tenantId, filters);
   }
 
+  /** Documents per type over the whole list (the list itself is paged). */
+  @Get('counts')
+  @RequirePermissions('inventory:view')
+  countByType(@CurrentTenant() tenantId: string) {
+    return this.docsService.countByType(tenantId);
+  }
+
   @Get(':id')
   @RequirePermissions('inventory:view')
   findById(@CurrentTenant() tenantId: string, @Param('id') id: string) {

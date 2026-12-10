@@ -19,6 +19,8 @@ import { Modal } from '@/components/ui/Modal';
 import { usePersistentState } from '@/lib/usePersistentState';
 import { FilterBar, SegmentedFilter, useFilterState } from '@/components/ui/filters';
 import { DataTable, type Column, type SortState } from '@/components/ui/list/DataTable';
+import { Pager } from '@/components/ui/list/Pager';
+import { DOCUMENT_PAGE_SIZE, pageFor, withPage, type ListPage } from '@/lib/paged-list';
 import {
   FileText,
   PackagePlus,
@@ -41,11 +43,20 @@ export default function InventoryDocumentsPage() {
   const tIn = useTranslations('rd.inline');
   const { token, company } = useAuth();
 
-  const documentsQuery = useApiQuery<InventoryDocument[]>('/inventory/documents');
+  // The type filter lives in the URL and is remembered per user.
+  const lf = useFilterState('invdocs.list', FILTER_DEFAULTS);
+  const typeFilter = lf.values.type;
+  // Paged and filtered on the server; the type tabs count the whole list.
+  const documentsEndpoint = typeFilter ? `/inventory/documents?type=${encodeURIComponent(typeFilter)}` : '/inventory/documents';
+  const [pageState, setPageState] = useState({ filters: documentsEndpoint, page: 1 });
+  const page = pageFor(pageState, documentsEndpoint);
+  const documentsQuery = useApiQuery<ListPage<InventoryDocument>>(withPage(documentsEndpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
+  const countsQuery = useApiQuery<Record<string, number>>('/inventory/documents/counts');
   const productsQuery = useApiQuery<Product[]>('/inventory/products');
   const warehousesQuery = useApiQuery<Warehouse[]>('/tenants/warehouses');
-  const pageQueries = [documentsQuery, productsQuery, warehousesQuery];
-  const documents = documentsQuery.data ?? [];
+  const pageQueries = [documentsQuery, countsQuery, productsQuery, warehousesQuery];
+  const documents = documentsQuery.data?.data ?? [];
+  const documentTotal = documentsQuery.data?.total ?? 0;
   const products = productsQuery.data ?? [];
   const warehouses = warehousesQuery.data ?? [];
   const loading = pageQueries.some((q) => q.isPending);
@@ -169,17 +180,14 @@ export default function InventoryDocumentsPage() {
   }));
 
   const tl = useTranslations('rd.list');
-  // The type filter lives in the URL and is remembered per user.
-  const lf = useFilterState('invdocs.list', FILTER_DEFAULTS);
-  const typeFilter = lf.values.type;
   const [sort, setSort] = usePersistentState<SortState | null>('invdocs.sort', null);
   const startDocument = (type: 'INBOUND' | 'OUTBOUND' | 'STOCKTAKING') => {
     setDocType(type);
     setCreateError(null);
     setShowModal(true);
   };
-  const shownDocs = typeFilter ? documents.filter((d) => d.docType === typeFilter) : documents;
-  const countOf = (type: string) => documents.filter((d) => d.docType === type).length;
+  const shownDocs = documents;
+  const countOf = (type: string) => countsQuery.data?.[type] ?? 0;
   const tasks = [
     { type: 'INBOUND' as const, Icon: PackagePlus, title: tdoc('inTitle'), hint: tdoc('inHint') },
     { type: 'OUTBOUND' as const, Icon: PackageMinus, title: tdoc('outTitle'), hint: tdoc('outHint') },
@@ -261,7 +269,7 @@ export default function InventoryDocumentsPage() {
             ],
           },
         ]}
-        resultCount={shownDocs.length}
+        resultCount={documentTotal}
       />
 
       <div className="rd-table-card">
@@ -272,22 +280,32 @@ export default function InventoryDocumentsPage() {
             retrying={pageQueries.some((q) => q.isFetching)}
           />
         ) : (
-          <DataTable
-            rows={shownDocs}
-            columns={columns}
-            rowKey={(d) => d.id}
-            sort={sort}
-            onSortChange={setSort}
-            onRowClick={(d) => setPrintDoc(d)}
-            loading={loading}
-            empty={
-              <EmptyState
-                icon={FileText}
-                title={isRu ? 'Складских документов пока нет' : 'Hozircha ombor hujjatlari yo‘q'}
-                description={tIn('yuqoridan_vazifani_tanlang_ortiq')}
-              />
-            }
-          />
+          <>
+            <DataTable
+              rows={shownDocs}
+              columns={columns}
+              rowKey={(d) => d.id}
+              sort={sort}
+              onSortChange={setSort}
+              onRowClick={(d) => setPrintDoc(d)}
+              loading={loading}
+              empty={
+                <EmptyState
+                  icon={FileText}
+                  title={isRu ? 'Складских документов пока нет' : 'Hozircha ombor hujjatlari yo‘q'}
+                  description={tIn('yuqoridan_vazifani_tanlang_ortiq')}
+                />
+              }
+            />
+            <Pager
+              total={documentTotal}
+              page={page}
+              limit={DOCUMENT_PAGE_SIZE}
+              shown={shownDocs.length}
+              loading={documentsQuery.isFetching}
+              onPage={(next) => setPageState({ filters: documentsEndpoint, page: next })}
+            />
+          </>
         )}
       </div>
 

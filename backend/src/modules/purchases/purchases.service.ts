@@ -1,4 +1,4 @@
-import { pageArgs } from '../../common/http/list-page';
+import { findListPage } from '../../common/http/list-page';
 import { catalogCostFromUzs } from '../inventory/products/catalog-cost';
 import {
   Injectable,
@@ -129,6 +129,7 @@ export class PurchasesService {
       counterpartyId,
       warehouseId,
       status,
+      paymentStatus,
       currency,
       dateFrom,
       dateTo,
@@ -152,6 +153,7 @@ export class PurchasesService {
     if (counterpartyId) where.counterpartyId = counterpartyId;
     if (warehouseId) where.warehouseId = warehouseId;
     if (status) where.status = status as PurchaseDocStatus;
+    if (paymentStatus) where.paymentStatus = paymentStatus;
     if (currency) where.currency = currency;
 
     if (dateFrom || dateTo) {
@@ -166,28 +168,43 @@ export class PurchasesService {
       if (maxAmount !== undefined) where.totalAmount.lte = maxAmount;
     }
 
-    return this.prisma.purchaseReceipt.findMany({
-      where,
-      ...pageArgs(filters),
-      include: {
-        counterparty: true,
-        warehouse: true,
-        createdBy: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-        postedBy: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-        items: {
+    return findListPage(
+      filters,
+      (paging) =>
+        this.prisma.purchaseReceipt.findMany({
+          where,
+          ...paging,
           include: {
-            product: true,
+            counterparty: true,
+            warehouse: true,
+            createdBy: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
+            postedBy: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
+            items: {
+              include: {
+                product: true,
+              },
+            },
+            expenses: true,
+            returns: true,
           },
-        },
-        expenses: true,
-        returns: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      () => this.prisma.purchaseReceipt.count({ where }),
+    );
   }
 
   async findOneReceipt(tenantId: string, id: string) {

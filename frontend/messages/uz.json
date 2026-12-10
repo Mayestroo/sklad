@@ -621,7 +621,12 @@
       "allCounterparties": "Barcha kontragentlar"
     },
     "table": {
-      "sortBy": "«{name}» bo‘yicha saralash"
+      "sortBy": "«{name}» bo‘yicha saralash",
+      "pager": "Sahifalar",
+      "pagerRange": "{from}–{to} / {total}",
+      "pagerPrev": "Oldingi sahifa",
+      "pagerNext": "Keyingi sahifa",
+      "pagerPage": "{page} / {pageCount}"
     },
     "doc": {
       "draft": "Qoralama",

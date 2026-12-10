@@ -31,8 +31,12 @@ const documents = [
   },
 ];
 
+const FIRST_PAGE = '/inventory/documents?page=1&limit=50';
+
 function respond(endpoint: string): unknown {
-  if (endpoint === '/inventory/documents') return documents;
+  if (endpoint === FIRST_PAGE) return { data: documents, total: 1, page: 1, limit: 50 };
+  if (endpoint === '/inventory/documents?type=OUTBOUND&page=1&limit=50') return { data: [], total: 0, page: 1, limit: 50 };
+  if (endpoint === '/inventory/documents/counts') return { INBOUND: 120, OUTBOUND: 7, STOCKTAKING: 2, TRANSFER: 0 };
   return [];
 }
 const calls = () => apiFetch.mock.calls.map((c) => c[0] as string);
@@ -50,13 +54,18 @@ describe('Inventory documents page', () => {
     renderPage(<InventoryDocumentsPage />);
 
     expect(await screen.findByText('INV-0001')).toBeTruthy();
-    expect(calls().sort()).toEqual(['/inventory/documents', '/inventory/products', '/tenants/warehouses']);
+    expect(calls().sort()).toEqual([
+      '/inventory/documents/counts',
+      FIRST_PAGE,
+      '/inventory/products',
+      '/tenants/warehouses',
+    ].sort());
   });
 
   it('shows the error and reloads on retry', async () => {
     let fail = true;
     apiFetch.mockImplementation(async (endpoint: string) => {
-      if (endpoint === '/inventory/documents' && fail) throw new Error('Server error');
+      if (endpoint === FIRST_PAGE && fail) throw new Error('Server error');
       return respond(endpoint);
     });
     renderPage(<InventoryDocumentsPage />);
@@ -67,6 +76,20 @@ describe('Inventory documents page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Qayta urinish' }));
 
     expect(await screen.findByText('INV-0001')).toBeTruthy();
-    await waitFor(() => expect(calls().filter((e) => e === '/inventory/documents')).toHaveLength(2));
+    await waitFor(() => expect(calls().filter((e) => e === FIRST_PAGE)).toHaveLength(2));
+  });
+
+  it('filters by type on the server and counts each type over the whole list', async () => {
+    apiFetch.mockImplementation(async (endpoint: string) => respond(endpoint));
+    renderPage(<InventoryDocumentsPage />);
+
+    expect(await screen.findByText('INV-0001')).toBeTruthy();
+    // Counts come from /counts (120 inbound), not from the one row on this page.
+    expect(screen.getAllByText(/120/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('radio', { name: /outTitle/ }));
+
+    await waitFor(() => expect(calls()).toContain('/inventory/documents?type=OUTBOUND&page=1&limit=50'));
+    await waitFor(() => expect(screen.queryByText('INV-0001')).toBeNull());
   });
 });

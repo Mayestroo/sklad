@@ -621,7 +621,12 @@
       "allCounterparties": "Все контрагенты"
     },
     "table": {
-      "sortBy": "Сортировать по «{name}»"
+      "sortBy": "Сортировать по «{name}»",
+      "pager": "Страницы",
+      "pagerRange": "{from}–{to} из {total}",
+      "pagerPrev": "Предыдущая страница",
+      "pagerNext": "Следующая страница",
+      "pagerPage": "{page} из {pageCount}"
     },
     "doc": {
       "draft": "Черновик",

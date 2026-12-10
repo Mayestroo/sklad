@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ProductsService } from './products.service';
+import { ProductsService, escapeLikePattern } from './products.service';
 import { PrismaService } from '../../../common/prisma';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
@@ -37,6 +37,7 @@ describe('ProductsService', () => {
     productionMaterialLine: { count: jest.fn().mockResolvedValue(0) },
     productUnit: { deleteMany: jest.fn(), createMany: jest.fn() },
     $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -388,6 +389,84 @@ describe('ProductsService', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('findAll search and paging', () => {
+    const sqlOf = (call: unknown[]) => {
+      const query = call[0] as { sql: string; values: unknown[] };
+      return { sql: query.sql, values: query.values };
+    };
+
+    it('searches in SQL, scoped to the tenant, and loads only the matches', async () => {
+      mockPrisma.$queryRaw.mockResolvedValue([{ id: 'p-2' }, { id: 'p-5' }]);
+      mockPrisma.product.findMany.mockResolvedValue([]);
+
+      await service.findAll('t-1', undefined, '  Un 1%  ');
+
+      const { sql, values } = sqlOf(mockPrisma.$queryRaw.mock.calls[0]);
+      expect(sql).toContain('"tenant_id" =');
+      expect(sql).toMatch(/"name" ->> 'uz' ILIKE/);
+      expect(sql).toMatch(/"name" ->> 'ru' ILIKE/);
+      expect(values).toEqual([
+        't-1',
+        '%Un 1\\%%',
+        '%Un 1\\%%',
+        '%Un 1\\%%',
+        '%Un 1\\%%',
+      ]);
+      expect(mockPrisma.product.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            tenantId: 't-1',
+            id: { in: ['p-2', 'p-5'] },
+          }),
+        }),
+      );
+    });
+
+    it('does not query by text when there is no search', async () => {
+      mockPrisma.product.findMany.mockResolvedValue([]);
+
+      await service.findAll('t-1', undefined, '   ');
+
+      expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+      const args = mockPrisma.product.findMany.mock.calls[0][0] as {
+        where: Record<string, unknown>;
+      };
+      expect(args.where).not.toHaveProperty('id');
+    });
+
+    it('pages in the database, in a stable order', async () => {
+      mockPrisma.product.findMany.mockResolvedValue([]);
+
+      await service.findAll('t-1', undefined, undefined, undefined, {
+        page: 3,
+        limit: 20,
+      });
+
+      expect(mockPrisma.product.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 40,
+          take: 20,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      );
+    });
+
+    it('returns the whole list when no limit is asked', async () => {
+      mockPrisma.product.findMany.mockResolvedValue([]);
+
+      await service.findAll('t-1');
+
+      const args = mockPrisma.product.findMany.mock.calls[0][0] as object;
+      expect(args).not.toHaveProperty('take');
+      expect(args).not.toHaveProperty('skip');
+    });
+
+    it('escapes LIKE wildcards so they match literally', () => {
+      expect(escapeLikePattern('50%_off\\x')).toBe('50\\%\\_off\\\\x');
+      expect(escapeLikePattern('Шакар')).toBe('Шакар');
     });
   });
 
