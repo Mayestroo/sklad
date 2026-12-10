@@ -33,10 +33,15 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      # prisma.config.ts needs DATABASE_URL even though generate never connects.
+      # Placeholder config, as a developer's backend/.env provides it: some
+      # unit tests build the whole AppModule. Nothing here connects anywhere.
+      - name: Placeholder .env
+        run: |
+          printf '%s\n' \
+            'DATABASE_URL=postgresql://unused:unused@127.0.0.1:1/unused' \
+            'JWT_SECRET=ci-only-access-secret-not-used-anywhere-else-0001' \
+            'JWT_REFRESH_SECRET=ci-only-refresh-secret-not-used-anywhere-else-02' > .env
       - run: npx prisma generate
-        env:
-          DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused
       - run: npm run lint:check
       - run: npm run typecheck
       - run: npm test -- --ci
