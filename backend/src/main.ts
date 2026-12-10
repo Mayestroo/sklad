@@ -7,9 +7,13 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { configureTrustProxy } from './common/rate-limit/rate-limit';
+import { createAppLogger } from './common/logging/app-logger';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // JSON lines in production (LOG_FORMAT / LOG_LEVEL override).
+    logger: createAppLogger(process.env),
+  });
   const configService = app.get(ConfigService);
 
   // On SIGTERM/SIGINT (deploys, container stop) run onModuleDestroy and

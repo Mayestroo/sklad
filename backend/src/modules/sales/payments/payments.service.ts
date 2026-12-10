@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { nextDocumentNumber } from '../../../common/sequences/document-sequence';
@@ -25,6 +26,8 @@ import { requireExchangeRateForCurrency } from '../../../common/utils/transactio
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
@@ -248,7 +251,10 @@ export class PaymentsService {
           dto.orderId,
         );
       } catch (err) {
-        console.error('Failed to evaluate order payment gate:', err);
+        this.logger.error(
+          `Order payment gate not evaluated for order ${dto.orderId}`,
+          err instanceof Error ? err.stack : String(err),
+        );
       }
     }
 
