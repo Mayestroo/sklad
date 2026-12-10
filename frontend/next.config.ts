@@ -1,5 +1,6 @@
 import path from 'node:path';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { staticSecurityHeaders } from './src/lib/security-headers';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -9,6 +10,11 @@ const nextConfig = {
     // The repo root, so runtime code can import the API contract from ../shared
     // (the same module the backend uses) instead of keeping a copy.
     root: path.join(__dirname, '..'),
+  },
+  poweredByHeader: false,
+  // Content-Security-Policy is per request (nonce) and set in src/proxy.ts.
+  async headers() {
+    return [{ source: '/:path*', headers: staticSecurityHeaders(process.env.NODE_ENV === 'production') }];
   },
 };
 
