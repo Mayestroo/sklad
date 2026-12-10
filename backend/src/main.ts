@@ -12,6 +12,10 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
 
+  // On SIGTERM/SIGINT (deploys, container stop) run onModuleDestroy and
+  // onApplicationShutdown, so the pg pool and Redis connection close cleanly.
+  app.enableShutdownHooks();
+
   // Client IP for rate limiting when running behind a reverse proxy
   configureTrustProxy(app, configService.get<string>('TRUST_PROXY'));
 

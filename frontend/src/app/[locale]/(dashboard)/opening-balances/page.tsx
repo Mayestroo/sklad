@@ -1276,7 +1276,7 @@ export default function OpeningBalancesPage() {
             <FileSpreadsheet size={36} color="var(--color-primary-600)" style={{ margin: '0 auto 8px' }} aria-hidden />
             <input
               type="file"
-              accept=".xlsx,.xls"
+              accept=".xlsx"
               aria-label={isRu ? 'Файл Excel' : 'Excel fayl'}
               onChange={(e) => {
                 resetImport();
