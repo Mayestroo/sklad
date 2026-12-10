@@ -11,6 +11,12 @@ const nextConfig = {
     // (the same module the backend uses) instead of keeping a copy.
     root: path.join(__dirname, '..'),
   },
+  // The Docker image runs the traced standalone server (NEXT_OUTPUT=standalone
+  // in frontend/Dockerfile); local builds stay as they are. Tracing starts at
+  // the repo root for the same reason as turbopack.root above.
+  ...(process.env.NEXT_OUTPUT === 'standalone'
+    ? { output: 'standalone' as const, outputFileTracingRoot: path.join(__dirname, '..') }
+    : {}),
   poweredByHeader: false,
   // Content-Security-Policy is per request (nonce) and set in src/proxy.ts.
   async headers() {

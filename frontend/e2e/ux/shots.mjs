@@ -18,8 +18,6 @@ const args = Object.fromEntries(process.argv.slice(3).map((a) => {
 }));
 const label = process.argv[2] || 'run';
 const BASE = process.env.UX_BASE || 'http://localhost:3000';
-const EMAIL = process.env.UX_EMAIL || 'admin@orient.uz';
-const PASSWORD = process.env.UX_PASSWORD || 'Admin123!';
 const ALL_ROUTES = [
   '/login', '/register', '/', '/sales', '/sales/new', '/sales/orders', '/sales/orders/new',
   '/sales/returns', '/sales/prices', '/sales/customers', '/sales/crm', '/purchases',
