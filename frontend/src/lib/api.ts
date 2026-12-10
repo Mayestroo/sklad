@@ -3,7 +3,7 @@
  * Handles authorization header, tenant ID header, and locale context
  */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
 /** Thrown for every non-2xx response; `status` lets callers tell 401/403/404/409 apart. */
 export class ApiError extends Error {
