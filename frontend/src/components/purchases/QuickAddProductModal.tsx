@@ -63,6 +63,7 @@ export function QuickAddProductModal({
 
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setItemType(initialType || 'PRODUCT');
       if (initialType === 'SERVICE') {
         setUnitOfMeasure('piece');

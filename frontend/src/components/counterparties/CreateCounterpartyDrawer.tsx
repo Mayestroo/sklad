@@ -82,6 +82,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
   React.useEffect(() => {
     if (isOpen) {
       if (counterpartyToEdit) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setName(counterpartyToEdit.name || '');
         setType((counterpartyToEdit.type || defaultType) as typeof type);
         setFolderId(counterpartyToEdit.folderId || '');

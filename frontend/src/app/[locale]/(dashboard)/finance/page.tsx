@@ -218,6 +218,7 @@ export default function FinancePage() {
   }, [token, company, locale, page, dateFrom, dateTo, activeTab, accountFilter, counterpartyFilter]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     fetchData();
   }, [fetchData]);
 
@@ -1357,6 +1358,7 @@ function FinanceTransactionDrawer({
   // Sync currency with chosen account
   useEffect(() => {
     if (fromAccount && !isTransferOrExchange) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setCurrency(fromAccount.currency);
     }
   }, [fromAccount, isTransferOrExchange]);
@@ -1364,6 +1366,7 @@ function FinanceTransactionDrawer({
   // Fetch open documents when counterparty changes
   useEffect(() => {
     if (!counterpartyId || isTransferOrExchange || !token || !companyId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setOpenDocuments([]);
       setSourceDocId('');
       return;

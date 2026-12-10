@@ -53,6 +53,7 @@ export function PayPurchaseModal({
 
     // Reset fields
     if (receipt) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setAmount(remaining);
       setExchangeRate('');
       setNote('');
@@ -75,6 +76,7 @@ export function PayPurchaseModal({
         setCashAccountId(matching?.id || '');
       })
       .catch((err) => console.error(err));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
   }, [isOpen, receipt, token, company, locale]);
 
   if (!receipt) return null;

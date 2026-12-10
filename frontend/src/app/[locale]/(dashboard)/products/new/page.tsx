@@ -67,6 +67,7 @@ export default function NewProductPage() {
   }, [token, company, locale]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     if (salePrice === 0) setSalePriceCurrency(salesDefault ?? '');
   }, [salesDefault, salePrice]);
 

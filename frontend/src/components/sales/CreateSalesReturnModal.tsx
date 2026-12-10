@@ -121,6 +121,7 @@ export function CreateSalesReturnModal({
   useEffect(() => {
     if (!invoice || !token || !company || !isOpen) return;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     setFetchLoading(true);
     setError('');
     setLoadError(null);

@@ -80,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (storedToken && storedUser) {
       try {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
         setCompany(storedCompany && storedCompany !== 'undefined' ? JSON.parse(storedCompany) : null);
@@ -105,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('crm_unauthorized', handleUnauthorized);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
   }, []);
 
   const login = (authData: AuthResponse) => {

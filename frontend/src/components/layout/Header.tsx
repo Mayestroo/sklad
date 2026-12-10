@@ -26,7 +26,6 @@ interface HeaderProps {
 }
 
 export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
-  const t = useTranslations('common');
   const tAuth = useTranslations('auth');
   const tUx = useTranslations('ux');
   const tNav = useTranslations('nav');

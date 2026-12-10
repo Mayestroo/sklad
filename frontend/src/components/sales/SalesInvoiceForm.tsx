@@ -201,6 +201,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
 
   useEffect(() => {
     if (mode === 'create' && !isDirty) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setCurrency(defaultCurrency);
       setExchangeRate(defaultCurrency === 'UZS' ? 1 : '');
     }
@@ -312,7 +313,9 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     fetchDropdowns();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
   }, [token, company, locale]);
 
   // Fetch live free stock when warehouseId changes
@@ -847,8 +850,10 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   // Auto prompt unpost when edit parameter is present
   useEffect(() => {
     if (isEditRequested && docStatus === 'POSTED' && invoiceId && !loading) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       handleUnpostToEdit();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
   }, [isEditRequested]);
 
   const handleBackNavigation = async () => {

@@ -73,6 +73,7 @@ export function PartialDispatchModal({
       initialMap[item.id] = remaining;
     });
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     setDispatchQuantities(initialMap);
     setError('');
   }, [isOpen, order]);

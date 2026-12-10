@@ -53,7 +53,6 @@ export default function ProductsPage() {
   const categoriesQuery = useApiQuery<Category[]>('/inventory/categories');
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
   const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
-  const loading = productsQuery.isPending;
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);

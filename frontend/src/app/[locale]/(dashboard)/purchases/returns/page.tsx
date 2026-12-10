@@ -214,21 +214,6 @@ export default function ReturnsPage() {
     reasonBreakdown[key].rows.push(r);
   });
 
-  const renderStatusBadge = (status: string) => {
-    switch (status) {
-      case 'DRAFT':
-        return <Badge variant="neutral">{isRu ? 'Черновик' : 'Qoralama'}</Badge>;
-      case 'UNDER_REVIEW':
-        return <Badge variant="warning">{isRu ? 'На проверке' : 'Tekshiruvda'}</Badge>;
-      case 'POSTED':
-        return <Badge variant="success">{isRu ? 'Проведено' : 'Tasdiqlangan'}</Badge>;
-      case 'CANCELLED':
-        return <Badge variant="error">{isRu ? 'Отменено' : 'Bekor qilingan'}</Badge>;
-      default:
-        return <Badge variant="neutral">{status}</Badge>;
-    }
-  };
-
   const tl = useTranslations('rd.list');
   const td = useTranslations('rd.doc');
   const tp = useTranslations('rd.preturns');

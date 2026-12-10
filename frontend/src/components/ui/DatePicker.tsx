@@ -80,6 +80,7 @@ export function DatePicker({
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     setMounted(true);
   }, []);
 
@@ -101,6 +102,7 @@ export function DatePicker({
     if (value) {
       const d = new Date(value + 'T00:00:00');
       if (!isNaN(d.getTime())) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setViewYear(d.getFullYear());
         setViewMonth(d.getMonth());
         setYearPageStart(Math.floor(d.getFullYear() / 12) * 12);
@@ -179,6 +181,7 @@ export function DatePicker({
   // Reset viewMode to days on popup open
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setViewMode('days');
     }
   }, [isOpen]);

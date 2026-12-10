@@ -149,6 +149,7 @@ export function useDocumentDropdowns({ token, tenantId, locale = 'uz' }: UseDocu
   }, [token, tenantId, locale]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     fetchDropdowns();
   }, [fetchDropdowns]);
 

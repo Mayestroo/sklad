@@ -109,6 +109,7 @@ export default function NewExpensePage() {
   // Fetch reference data
   useEffect(() => {
     if (!token || !company) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
     setLoadingRefs(true);
 
     Promise.all([
@@ -151,6 +152,7 @@ export default function NewExpensePage() {
 
   useEffect(() => {
     if (selectedReceipt?.items) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setSelectedItemIds(selectedReceipt.items.map((i) => i.id));
     } else {
       setSelectedItemIds([]);
@@ -165,6 +167,7 @@ export default function NewExpensePage() {
   // Recalculate preview whenever amount, currency, rate, date, allocationMethod, receipt, or selectedItemIds change
   useEffect(() => {
     if (!token || !company || !receiptId || !amount || Number(amount) <= 0 || selectedItemIds.length === 0 || !rateReady) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setPreviewResult(null);
       return;
     }

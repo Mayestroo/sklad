@@ -112,6 +112,7 @@ export function ServiceActDrawer({
 
     // Reset or populate initial data
     if (initialData) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setType(initialData.type || defaultType);
       setCounterpartyId(initialData.counterpartyId || '');
       setActDate(
@@ -164,6 +165,7 @@ export function ServiceActDrawer({
     }
     setError(null);
     setSavedId(initialData?.id ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
   }, [isOpen, initialData, defaultType]);
 
   const formRef = useRef<HTMLFormElement>(null);

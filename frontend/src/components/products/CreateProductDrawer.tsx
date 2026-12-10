@@ -128,6 +128,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
     try {
       const stored = localStorage.getItem('sklad_custom_units');
       if (stored) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setCustomUnits(JSON.parse(stored));
       }
     } catch {}
@@ -161,6 +162,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           typeof productToEdit.name === 'object'
             ? productToEdit.name[locale] || productToEdit.name.ru || productToEdit.name.uz || ''
             : productToEdit.name || '';
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setName(pName);
         setSku(productToEdit.sku || '');
         setBarcode(productToEdit.barcode || '');

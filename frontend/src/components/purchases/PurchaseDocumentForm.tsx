@@ -639,8 +639,10 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   // Auto prompt unpost when edit parameter is present
   useEffect(() => {
     if (isEditRequested && docStatus === 'POSTED' && receiptId && !loading) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       handleUnpostToEdit();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
   }, [isEditRequested]);
 
   // Back navigation guard

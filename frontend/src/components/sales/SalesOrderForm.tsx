@@ -94,12 +94,14 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
 
   useEffect(() => {
     if (initialCounterparties.length > 0 && counterparties.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setCounterparties(initialCounterparties);
     }
   }, [initialCounterparties, counterparties.length]);
 
   useEffect(() => {
     if (initialWarehouses.length > 0 && warehouses.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setWarehouses(initialWarehouses);
     }
   }, [initialWarehouses, warehouses.length]);
@@ -154,6 +156,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
 
   useEffect(() => {
     if (mode === 'create' && !isDirty) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setCurrency(defaultCurrency);
       setExchangeRate(defaultCurrency === 'UZS' ? 1 : '');
     }

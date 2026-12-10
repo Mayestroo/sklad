@@ -30,7 +30,6 @@ import {
   type OpeningBalanceSaveBlocker,
 } from '@/lib/opening-balance-lines';
 import { computeOpeningBalanceTotals } from '@shared/types/opening-balance-posting';
-import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
