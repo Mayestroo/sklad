@@ -6,10 +6,7 @@ const apiFetch = vi.fn();
 vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 const auth = { token: 'tok', company: { id: 'tenant-1' } };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz'));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/context/ToastContext', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -92,13 +89,13 @@ describe('Additional expenses KPI totals (F8, ADR 0023)', () => {
     });
     renderPage(<ExpensesPage />);
 
-    const transportLabel = await screen.findByText('transport_xarajatlari'); // rd.inline key (translations are mocked as keys)
+    const transportLabel = await screen.findByText('Transport xarajatlari'); // rd.inline.transport_xarajatlari
     const card = transportLabel.parentElement as HTMLElement;
     await waitFor(() => expect(card.textContent).toContain(formatCurrency(500000, 'uz', 'UZS')));
     expect(card.textContent).toContain(formatCurrency(100, 'uz', 'USD'));
     expect(card.textContent).not.toContain(formatCurrency(500100, 'uz', 'UZS'));
 
-    const customsCard = screen.getByText('bojxona_tolovlari').parentElement as HTMLElement;
+    const customsCard = screen.getByText('Bojxona to‘lovlari').parentElement as HTMLElement;
     expect(customsCard.textContent).toContain('—');
   });
 });

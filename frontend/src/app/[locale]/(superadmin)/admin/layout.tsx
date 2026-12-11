@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useState } from 'react';
 import { usePathname, useRouter, Link } from '@/i18n/navigation';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
@@ -18,10 +18,9 @@ interface SuperAdminLayoutProps {
  * a phone too.
  */
 export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
+  const tr = useTranslations('screens.adminLayout');
   const pathname = usePathname();
   const router = useRouter();
-  const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { user, isAuthenticated, isLoading, logout, hasRole } = useAuth();
   // A boolean, not hasRole itself: hasRole is a new function on every render
   // and would re-run the redirect each time.
@@ -53,35 +52,35 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
   if (isLoading || !isAuthenticated || !isSuperAdmin) {
     return (
       <div role="status" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
-        {isRu ? 'Загрузка…' : 'Yuklanmoqda…'}
+        {tr('yuklanmoqda')}
       </div>
     );
   }
 
   const navItems = [
-    { href: '/admin', label: isRu ? 'Компании' : 'Korxonalar', icon: Building2, exact: true },
-    { href: '/admin/billing', label: isRu ? 'Тарифы и подписки' : 'Tariflar va obunalar', icon: CreditCard, exact: false },
-    { href: '/admin/tickets', label: isRu ? 'Обращения' : 'Murojaatlar', icon: LifeBuoy, exact: false },
-    { href: '/admin/announcements', label: isRu ? 'Объявления' : 'E’lonlar', icon: Megaphone, exact: false },
-    { href: '/admin/security', label: isRu ? 'Журнал и бэкапы' : 'Jurnal va zaxira nusxalar', icon: HardDrive, exact: false },
+    { href: '/admin', label: tr('korxonalar'), icon: Building2, exact: true },
+    { href: '/admin/billing', label: tr('tariflarVaObunalar'), icon: CreditCard, exact: false },
+    { href: '/admin/tickets', label: tr('murojaatlar'), icon: LifeBuoy, exact: false },
+    { href: '/admin/announcements', label: tr('elonlar'), icon: Megaphone, exact: false },
+    { href: '/admin/security', label: tr('jurnalVaZaxiraNusxalar'), icon: HardDrive, exact: false },
   ];
 
   return (
     <div className="app-shell">
       <a href="#admin-content" className="app-skip-link">
-        {isRu ? 'Перейти к содержимому' : 'Asosiy qismga o‘tish'}
+        {tr('asosiyQismgaOtish')}
       </a>
 
-      <aside className={`app-sidebar${navOpen ? ' is-open' : ''}`} aria-label={isRu ? 'Меню платформы' : 'Platforma menyusi'}>
+      <aside className={`app-sidebar${navOpen ? ' is-open' : ''}`} aria-label={tr('platformaMenyusi')}>
         <div style={{ height: 'var(--header-height)', padding: '0 var(--space-5)', display: 'flex', alignItems: 'center', gap: 'var(--space-3)', borderBottom: '1px solid var(--color-border-light)' }}>
           <div aria-hidden style={{ width: 38, height: 38, borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-primary-600)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-inverse)', flexShrink: 0 }}>
             <ShieldCheck size={22} />
           </div>
           <div style={{ minWidth: 0, flex: 1, fontWeight: 'var(--font-bold)', fontSize: 'var(--text-base)', color: 'var(--color-text-primary)', lineHeight: 1.2 }}>
             Sklad
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Управление платформой' : 'Platforma boshqaruvi'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)' }}>{tr('platformaBoshqaruvi')}</div>
           </div>
-          <button type="button" className="app-sidebar-close" onClick={() => setNavOpen(false)} aria-label={isRu ? 'Закрыть меню' : 'Menyuni yopish'} title={isRu ? 'Закрыть меню' : 'Menyuni yopish'}>
+          <button type="button" className="app-sidebar-close" onClick={() => setNavOpen(false)} aria-label={tr('menyuniYopish')} title={tr('menyuniYopish')}>
             <X size={18} aria-hidden />
           </button>
         </div>
@@ -132,8 +131,8 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
           <button
             type="button"
             onClick={logout}
-            aria-label={isRu ? 'Выйти' : 'Chiqish'}
-            title={isRu ? 'Выйти' : 'Chiqish'}
+            aria-label={tr('chiqish')}
+            title={tr('chiqish')}
             style={{ background: 'none', border: 'none', color: 'var(--color-error-700)', cursor: 'pointer', width: 36, height: 36, borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
           >
             <LogOut size={16} aria-hidden />
@@ -149,14 +148,14 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
               type="button"
               className="app-header-menu"
               onClick={() => setNavOpen(true)}
-              aria-label={isRu ? 'Открыть меню' : 'Menyuni ochish'}
-              title={isRu ? 'Открыть меню' : 'Menyuni ochish'}
+              aria-label={tr('menyuniOchish')}
+              title={tr('menyuniOchish')}
               style={{ width: 40, height: 40, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-light)', background: 'var(--color-bg-secondary)', color: 'var(--color-text-primary)', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
             >
               <Menu size={18} aria-hidden />
             </button>
             <span className="sa-owner-badge" style={{ padding: '4px 10px', borderRadius: 'var(--radius-full)', backgroundColor: 'var(--color-primary-50)', color: 'var(--color-primary-700)', border: '1px solid var(--color-primary-100)', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }}>
-              {isRu ? 'Владелец платформы' : 'Platforma egasi'}
+              {tr('platformaEgasi')}
             </span>
           </div>
 
@@ -164,12 +163,12 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
             <Link
               href="/"
               target="_blank"
-              aria-label={isRu ? 'Портал клиента (в новой вкладке)' : 'Mijoz portali (yangi oynada)'}
-              title={isRu ? 'Портал клиента' : 'Mijoz portali'}
+              aria-label={tr('mijozPortaliYangiOynada')}
+              title={tr('mijozPortali')}
               style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minHeight: 36, fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', textDecoration: 'none', padding: '6px 12px', borderRadius: 'var(--radius-full)', backgroundColor: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)' }}
             >
               <ExternalLink size={13} aria-hidden />
-              <span className="sa-portal-text">{isRu ? 'Портал клиента' : 'Mijoz portali'}</span>
+              <span className="sa-portal-text">{tr('mijozPortali')}</span>
             </Link>
             <ThemeSwitcher />
             <LanguageSwitcher />

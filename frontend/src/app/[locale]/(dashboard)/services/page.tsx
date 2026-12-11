@@ -36,8 +36,8 @@ import type { ServiceActDetail } from '@/lib/service-act';
 const FILTER_DEFAULTS = { status: '', paymentStatus: '' };
 
 export default function ServicesPage() {
+  const tr = useTranslations('screens.servicesPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const confirm = useConfirm();
   const { token, company } = useAuth();
@@ -113,9 +113,9 @@ export default function ServicesPage() {
   // Share paid compares one currency with itself; with several currencies it is not shown.
   const paidShare =
     amountByCurrency.length === 1 && amountByCurrency[0].amount > 0
-      ? `${Math.round(((paidByCurrency[0]?.amount ?? 0) / amountByCurrency[0].amount) * 100)}% ${isRu ? 'погашено' : 'so‘ndirilgan'}`
+      ? `${Math.round(((paidByCurrency[0]?.amount ?? 0) / amountByCurrency[0].amount) * 100)}% ${tr('sondirilgan')}`
       : amountByCurrency.length > 1
-      ? (isRu ? 'по каждой валюте отдельно' : 'har bir valyuta alohida')
+      ? (tr('harBirValyutaAlohida'))
       : '0%';
 
   const handleOpenCreate = () => {
@@ -147,13 +147,11 @@ export default function ServicesPage() {
     if (e) e.stopPropagation();
     if (act.status === 'POSTED') {
       const confirmUnpost = await confirm({
-        title: isRu ? 'Отмена проведения' : 'O‘tkazmani bekor qilish',
-        description: isRu
-          ? 'Этот акт проведён. Для редактирования его проведение будет отменено (с возвратом проводок и задолженности) и он вернётся в черновик. Продолжить?'
-          : 'Ushbu akt tasdiqlangan. Tahrirlash uchun uning o‘tkazmasi bekor qilinadi (provodkalar va qarz orqaga qaytariladi) va qoralama holatiga qaytadi. Davom etasizmi?',
+        title: tr('otkazmaniBekorQilish'),
+        description: tr('ushbuAktTasdiqlanganTahrirlashUchun'),
         variant: 'warning',
-        confirmText: isRu ? 'Продолжить' : 'Davom etish',
-        cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+        confirmText: tr('davomEtish'),
+        cancelText: tr('bekorQilish'),
       });
       if (!confirmUnpost) return;
 
@@ -165,11 +163,11 @@ export default function ServicesPage() {
           locale,
         });
         await fetchActs();
-        toast.success(isRu ? 'Проведение акта отменено' : 'Akt o‘tkazmasi bekor qilindi');
+        toast.success(tr('aktOtkazmasiBekorQilindi'));
         setEditingAct(unposted || { ...act, status: 'DRAFT' });
         setIsDrawerOpen(true);
       } catch (err) {
-        toast.error(errorMessage(err) || (isRu ? 'Ошибка отмены проведения' : 'O‘tkazmani bekor qilishda xatolik'));
+        toast.error(errorMessage(err) || (tr('otkazmaniBekorQilishdaXatolik')));
       }
     } else {
       setEditingAct(act);
@@ -181,17 +179,13 @@ export default function ServicesPage() {
     e.stopPropagation();
     const isPosted = act.status === 'POSTED';
     const confirmed = await confirm({
-      title: isRu ? 'Удаление акта' : 'Aktni o‘chirish',
+      title: tr('aktniOchirish'),
       description: isPosted
-        ? isRu
-          ? 'Этот акт проведён. При удалении он будет автоматически отменён (с откатом проводок и задолженности) и удалён из базы. Продолжить?'
-          : 'Ushbu akt tasdiqlangan. O‘chirish jarayonida u avtomatik bekor qilinadi (provodkalar va qarz orqaga qaytariladi) hamda bazadan o‘chiriladi. Davom ettirasizmi?'
-        : isRu
-        ? `Черновик акта ${act.actNumber} будет удалён.`
-        : `${act.actNumber} akt qoralamasi o‘chiriladi.`,
+        ? tr('ushbuAktTasdiqlanganOchirishJarayonida')
+        : tr('aktQoralamasiOchiriladi', { actNumber: String(act.actNumber) }),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tr('ochirish'),
+      cancelText: tr('bekorQilish'),
     });
 
     if (!confirmed) {
@@ -213,10 +207,10 @@ export default function ServicesPage() {
         tenantId: company?.id,
         locale,
       });
-      toast.success(isRu ? `Акт ${act.actNumber} удалён` : `${act.actNumber} akti o‘chirildi`);
+      toast.success(tr('aktiOchirildi', { actNumber: String(act.actNumber) }));
       fetchActs();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении' : 'O‘chirishda xatolik yuz berdi'));
+      toast.error(errorMessage(err) || (tr('ochirishdaXatolikYuzBerdi')));
     }
   };
 
@@ -225,22 +219,22 @@ export default function ServicesPage() {
   };
 
   const isFiltered = Boolean(debouncedSearch || lf.activeCount > 0);
-  const counterpartyLabel = activeType === 'PROVIDED' ? (isRu ? 'Клиент' : 'Mijoz') : isRu ? 'Поставщик' : 'Yetkazib beruvchi';
+  const counterpartyLabel = activeType === 'PROVIDED' ? (tr('mijoz')) : tr('yetkazibBeruvchi');
   const statusMeta = (s: string) =>
     s === 'POSTED'
-      ? { variant: 'success' as const, text: isRu ? 'Проведён' : 'Tasdiqlangan' }
+      ? { variant: 'success' as const, text: tr('tasdiqlangan') }
       : s === 'DRAFT'
-        ? { variant: 'warning' as const, text: isRu ? 'Черновик' : 'Qoralama' }
-        : { variant: 'error' as const, text: isRu ? 'Отменён' : 'Bekor qilingan' };
+        ? { variant: 'warning' as const, text: tr('qoralama') }
+        : { variant: 'error' as const, text: tr('bekorQilingan') };
   const payMeta = (s: string) =>
     s === 'PAID'
-      ? { variant: 'success' as const, text: isRu ? 'Оплачен' : 'To‘langan' }
+      ? { variant: 'success' as const, text: tr('tolangan') }
       : s === 'PARTIALLY_PAID'
-        ? { variant: 'warning' as const, text: isRu ? 'Частично' : 'Qisman' }
-        : { variant: 'neutral' as const, text: isRu ? 'Не оплачен' : 'To‘lanmagan' };
+        ? { variant: 'warning' as const, text: tr('qisman') }
+        : { variant: 'neutral' as const, text: tr('tolanmagan') };
   const pageNote = total > acts.length
-    ? isRu ? `по ${acts.length} актам на этой странице из ${total}` : `shu sahifadagi ${acts.length} ta akt bo‘yicha (jami ${total})`
-    : isRu ? `актов: ${total}` : `aktlar: ${total}`;
+    ? tr('shuSahifadagiTaAktBoyicha', { length: String(acts.length), total: String(total) })
+    : tr('aktlar', { total: String(total) });
 
   const tl = useTranslations('rd.list');
   const tsv = useTranslations('rd.services');
@@ -275,7 +269,7 @@ export default function ServicesPage() {
       render: (a) => (
         <div>
           <div style={{ fontWeight: 'var(--font-medium)' }}>{a.counterparty?.name || '—'}</div>
-          {a.counterparty?.inn && <div className="rd-sub">{isRu ? 'ИНН' : 'STIR'} {a.counterparty.inn}</div>}
+          {a.counterparty?.inn && <div className="rd-sub">{tr('stir')} {a.counterparty.inn}</div>}
         </div>
       ),
     },
@@ -293,7 +287,7 @@ export default function ServicesPage() {
     },
     {
       key: 'actions',
-      label: isRu ? 'Действия' : 'Amallar',
+      label: tr('amallar'),
       locked: true,
       render: (a) => (
         <div className="rd-row-actions">
@@ -303,14 +297,14 @@ export default function ServicesPage() {
             </button>
           ) : (
             <button type="button" className="rd-next-btn" onClick={() => setPrintAct(a)}>
-              <Printer size={14} aria-hidden /> {isRu ? 'Печать' : 'Chop etish'}
+              <Printer size={14} aria-hidden /> {tr('chopEtish')}
             </button>
           )}
           <ActionsMenu
             label={tl('rowActions')}
             actions={[
               { label: tl('open'), onSelect: () => void handleOpenDetails(a) },
-              { label: isRu ? 'Печать' : 'Chop etish', onSelect: () => setPrintAct(a), hidden: a.status !== 'DRAFT' },
+              { label: tr('chopEtish'), onSelect: () => setPrintAct(a), hidden: a.status !== 'DRAFT' },
               { label: tl('edit'), onSelect: () => void handleEditAct(a) },
               { label: tl('delete'), onSelect: () => void handleDeleteAct(a, { stopPropagation() {} } as React.MouseEvent), danger: true },
             ]}
@@ -325,9 +319,9 @@ export default function ServicesPage() {
       kind: 'segmented',
       label: tl('status'),
       options: [
-        { value: 'DRAFT', label: isRu ? 'Черновик' : 'Qoralama' },
-        { value: 'POSTED', label: isRu ? 'Проведён' : 'Tasdiqlangan' },
-        { value: 'CANCELLED', label: isRu ? 'Отменён' : 'Bekor qilingan' },
+        { value: 'DRAFT', label: tr('qoralama') },
+        { value: 'POSTED', label: tr('tasdiqlangan') },
+        { value: 'CANCELLED', label: tr('bekorQilingan') },
       ],
     },
     {
@@ -335,9 +329,9 @@ export default function ServicesPage() {
       kind: 'select',
       label: tl('payment'),
       options: [
-        { value: 'UNPAID', label: isRu ? 'Не оплачен' : 'To‘lanmagan' },
-        { value: 'PARTIALLY_PAID', label: isRu ? 'Частично' : 'Qisman' },
-        { value: 'PAID', label: isRu ? 'Оплачен' : 'To‘langan' },
+        { value: 'UNPAID', label: tr('tolanmagan') },
+        { value: 'PARTIALLY_PAID', label: tr('qisman') },
+        { value: 'PAID', label: tr('tolangan') },
       ],
     },
   ];
@@ -345,8 +339,8 @@ export default function ServicesPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Услуги' : 'Xizmatlar'}
-        subtitle={isRu ? 'Акты оказанных клиентам и полученных от поставщиков услуг: долг и проводки создаются при проведении.' : 'Mijozlarga ko‘rsatilgan va yetkazib beruvchilardan olingan xizmatlar aktlari: tasdiqlanganda qarz va provodkalar yaratiladi.'}
+        title={tr('xizmatlar')}
+        subtitle={tr('mijozlargaKorsatilganVaYetkazibBeruvchil')}
         actions={
           <>
             <Button variant={activeType === 'RECEIVED' ? 'primary' : 'secondary'} onClick={() => openCreate('RECEIVED')}>
@@ -363,10 +357,10 @@ export default function ServicesPage() {
       <div className="rd-toolbar-row">
         <SegmentedFilter
           name="type"
-          label={isRu ? 'Вид актов' : 'Aktlar turi'}
+          label={tr('aktlarTuri')}
           options={[
-            { value: 'PROVIDED', label: isRu ? 'Оказанные услуги' : 'Ko‘rsatilgan xizmatlar' },
-            { value: 'RECEIVED', label: isRu ? 'Полученные услуги' : 'Olingan xizmatlar' },
+            { value: 'PROVIDED', label: tr('korsatilganXizmatlar') },
+            { value: 'RECEIVED', label: tr('olinganXizmatlar') },
           ]}
           value={activeType}
           onChange={(v) => v && setActiveType(v as 'PROVIDED' | 'RECEIVED')}
@@ -374,10 +368,10 @@ export default function ServicesPage() {
       </div>
 
       <StatCardGrid label={tl('summary')} count={3}>
-        <StatCard label={isRu ? 'Сумма актов' : 'Aktlar summasi'} loading={loading} value={moneyLines(amountByCurrency)} secondary={pageNote} />
-        <StatCard label={isRu ? 'Оплачено' : 'To‘langan'} loading={loading} value={moneyLines(paidByCurrency)} secondary={paidShare} />
+        <StatCard label={tr('aktlarSummasi')} loading={loading} value={moneyLines(amountByCurrency)} secondary={pageNote} />
+        <StatCard label={tr('tolangan2')} loading={loading} value={moneyLines(paidByCurrency)} secondary={paidShare} />
         <StatCard
-          label={activeType === 'PROVIDED' ? (isRu ? 'Должны клиенты' : 'Mijozlar qarzi') : isRu ? 'Мы должны поставщикам' : 'Yetkazib beruvchilarga qarzimiz'}
+          label={activeType === 'PROVIDED' ? (tr('mijozlarQarzi')) : tr('yetkazibBeruvchilargaQarzimiz')}
           loading={loading}
           value={moneyLines(debtByCurrency)}
           secondary={tsv('debtHint')}
@@ -387,7 +381,7 @@ export default function ServicesPage() {
       <FilterBar
         state={lf}
         defs={filterDefs}
-        searchPlaceholder={isRu ? '№ акта, контрагент или заметка' : 'Akt №, kontragent yoki izoh'}
+        searchPlaceholder={tr('aktNoKontragentYokiIzoh')}
         resultCount={loading ? null : total}
         columns={<ColumnChooser columns={columns.map((col) => ({ key: col.key, label: col.label, locked: col.locked }))} hidden={hiddenCols} onChange={setHiddenCols} />}
       />
@@ -413,8 +407,8 @@ export default function ServicesPage() {
               ) : (
                 <EmptyState
                   icon={FileText}
-                  title={activeType === 'PROVIDED' ? (isRu ? 'Актов оказанных услуг пока нет' : 'Hozircha ko‘rsatilgan xizmat aktlari yo‘q') : isRu ? 'Актов полученных услуг пока нет' : 'Hozircha olingan xizmat aktlari yo‘q'}
-                  description={activeType === 'PROVIDED' ? (isRu ? 'Оформите акт — после проведения долг клиента появится в расчётах.' : 'Akt rasmiylashtiring — tasdiqlangach mijoz qarzi hisob-kitoblarda paydo bo‘ladi.') : isRu ? 'Оформите акт — после проведения наш долг поставщику появится в расчётах.' : 'Akt rasmiylashtiring — tasdiqlangach yetkazib beruvchiga qarzimiz hisob-kitoblarda paydo bo‘ladi.'}
+                  title={activeType === 'PROVIDED' ? (tr('hozirchaKorsatilganXizmatAktlariYoq')) : tr('hozirchaOlinganXizmatAktlariYoq')}
+                  description={activeType === 'PROVIDED' ? (tr('aktRasmiylashtiringTasdiqlangachMijozQar')) : tr('aktRasmiylashtiringTasdiqlangachYetkazib')}
                   action={<Button onClick={() => openCreate(activeType)}><Plus size={16} aria-hidden /> {activeType === 'PROVIDED' ? tsv('newProvided') : tsv('newReceived')}</Button>}
                 />
               )
@@ -423,16 +417,16 @@ export default function ServicesPage() {
         )}
 
         {total > pageSize && (
-          <nav aria-label={isRu ? 'Страницы' : 'Sahifalar'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '12px 16px', borderTop: '1px solid var(--color-border-light)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+          <nav aria-label={tr('sahifalar')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '12px 16px', borderTop: '1px solid var(--color-border-light)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
             <span className="tabular-nums">
-              {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} {isRu ? 'из' : '/'} {total}
+              {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} {tr('text')} {total}
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Button aria-label={isRu ? 'Предыдущая страница' : 'Oldingi sahifa'} title={isRu ? 'Предыдущая страница' : 'Oldingi sahifa'} variant="secondary" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+              <Button aria-label={tr('oldingiSahifa')} title={tr('oldingiSahifa')} variant="secondary" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
                 <ChevronLeft size={16} aria-hidden />
               </Button>
               <span className="tabular-nums">{page} / {totalPages}</span>
-              <Button aria-label={isRu ? 'Следующая страница' : 'Keyingi sahifa'} title={isRu ? 'Следующая страница' : 'Keyingi sahifa'} variant="secondary" size="sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
+              <Button aria-label={tr('keyingiSahifa')} title={tr('keyingiSahifa')} variant="secondary" size="sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
                 <ChevronRight size={16} aria-hidden />
               </Button>
             </div>

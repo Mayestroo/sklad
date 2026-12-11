@@ -3,7 +3,7 @@
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import React, { useState, useEffect } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { Drawer } from '@/components/ui/Drawer';
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { CURRENCY_OPTIONS, errorMessage, formatCurrency } from '@/lib/utils';
+import { CURRENCY_OPTIONS, errorMessage, formatCurrency, LEDGER_CURRENCY } from '@/lib/utils';
 import { useSalesDefaultCurrency } from '@/hooks/useSalesDefaultCurrency';
 import { toast } from '@/context/ToastContext';
 import { PackagePlus, AlertCircle, CheckCircle2, Plus, Tag, Ruler } from 'lucide-react';
@@ -22,6 +22,7 @@ import { unitLabel } from '@/lib/units';
 import { productTypeLabel } from '@/lib/product-types';
 import { unitOptionsFor } from '@/lib/production-recipe';
 import { Trash2 } from 'lucide-react';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 type ItemType = 'PRODUCT' | 'RAW_MATERIAL' | 'FINISHED_PRODUCT' | 'SERVICE';
 
@@ -74,6 +75,17 @@ export interface CreateProductDrawerProps {
   onSuccess?(createdProduct: CreatedProduct, initialQuantity?: number): void;
 }
 
+/** Units the user added on this device (kept in localStorage). */
+function readCustomUnits(): { value: string; label: string; baseUnit: string }[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const stored = window.localStorage.getItem('sklad_custom_units');
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
 export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   isOpen,
   onClose,
@@ -84,8 +96,8 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   allowedTypes,
   onSuccess,
 }) => {
+  const tr = useTranslations('screens.CreateProductDrawer');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
   // Never guessed: no tenant sales default leaves the currency blank (ADR 0022).
   const salesDefault = useSalesDefaultCurrency();
@@ -118,21 +130,11 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [customUnits, setCustomUnits] = useState<{ value: string; label: string; baseUnit: string }[]>([]);
+  const [customUnits, setCustomUnits] = useState<{ value: string; label: string; baseUnit: string }[]>(readCustomUnits);
   const [showNewUnitModal, setShowNewUnitModal] = useState(false);
   const [newUnitName, setNewUnitName] = useState('');
   const [newUnitCode, setNewUnitCode] = useState('');
   const [newUnitBaseType, setNewUnitBaseType] = useState('piece');
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('sklad_custom_units');
-      if (stored) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-        setCustomUnits(JSON.parse(stored));
-      }
-    } catch {}
-  }, []);
 
   useEffect(() => {
     if (!token || !company?.id || !isOpen) return;
@@ -155,14 +157,13 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
     return () => window.clearTimeout(timer);
   }, [name, isOpen, token, company, locale, productToEdit?.id]);
 
-  useEffect(() => {
+  useSyncOnChange([isOpen, productToEdit, initialType, initialSkuOrBarcode, locale, token, company, salesDefault], () => {
     if (isOpen) {
       if (productToEdit) {
         const pName =
           typeof productToEdit.name === 'object'
             ? productToEdit.name[locale] || productToEdit.name.ru || productToEdit.name.uz || ''
             : productToEdit.name || '';
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setName(pName);
         setSku(productToEdit.sku || '');
         setBarcode(productToEdit.barcode || '');
@@ -174,7 +175,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         const editCostRate = Number(productToEdit.costPriceExchangeRate);
         setCostPriceCurrency(editCostCurrency);
         setCostPriceExchangeRate(
-          editCostCurrency === 'UZS' ? '1' : editCostRate > 0 ? String(editCostRate) : '',
+          editCostCurrency === LEDGER_CURRENCY ? '1' : editCostRate > 0 ? String(editCostRate) : '',
         );
         setSellingPrice(productToEdit.salePrice !== undefined ? String(productToEdit.salePrice) : '');
         setSalePriceCurrency(productToEdit.salePriceCurrency || '');
@@ -199,7 +200,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         }
       }
     }
-  }, [isOpen, productToEdit, initialType, initialSkuOrBarcode, locale, token, company, salesDefault]);
+  });
 
   const handleCreateCategory = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -223,7 +224,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       setShowNewCategoryModal(false);
       setNewCategoryNameUz('');
       setNewCategoryNameRu('');
-      toast.success(isRu ? 'Категория успешно создана' : 'Kategoriya yaratildi');
+      toast.success(tr('kategoriyaYaratildi'));
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : 'Kategoriya yaratilmadi');
     } finally {
@@ -236,15 +237,15 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
 
     const finalName = name.trim();
     if (!finalName) {
-      setError(isRu ? 'Наименование обязательно' : 'Nom kiritilishi shart');
+      setError(tr('nomKiritilishiShart'));
       return;
     }
     if (Number(sellingPrice) > 0 && !salePriceCurrency) {
-      setError(isRu ? 'Укажите валюту цены продажи' : 'Sotish narxi valyutasini tanlang');
+      setError(tr('sotishNarxiValyutasiniTanlang'));
       return;
     }
     if (Number(costPrice) > 0 && !costPriceCurrency) {
-      setError(isRu ? 'Укажите валюту себестоимости' : 'Xarid tannarxi valyutasini tanlang');
+      setError(tr('xaridTannarxiValyutasiniTanlang'));
       return;
     }
     if (
@@ -252,7 +253,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       Number(costPrice) > 0 &&
       (!Number.isFinite(Number(costPriceExchangeRate)) || Number(costPriceExchangeRate) <= 0)
     ) {
-      setError(isRu ? 'Укажите положительный курс себестоимости' : 'Xarid tannarxi uchun 0 dan katta kursni kiriting');
+      setError(tr('xaridTannarxiUchun0Dan'));
       return;
     }
 
@@ -262,7 +263,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       const factor = Number(String(row.factor).replace(',', '.'));
       if (!unitName && !row.factor) continue;
       if (!unitName || !(factor > 0)) {
-        setError(isRu ? 'Укажите название и коэффициент (больше 0) каждой доп. единицы' : 'Har bir qo‘shimcha birlik uchun nom va koeffitsiyent (0 dan katta) kiriting');
+        setError(tr('harBirQoshimchaBirlikUchun'));
         return;
       }
       units.push({ name: unitName, factor });
@@ -344,7 +345,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       if (onSuccess) onSuccess(res, savedQuantity);
       onClose();
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка сохранения позиции' : 'Pozitsiyani saqlashda xatolik'));
+      setError(errorMessage(err) || (tr('pozitsiyaniSaqlashdaXatolik')));
     } finally {
       setLoading(false);
     }
@@ -386,7 +387,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       customUnits.some((u) => u.value === trimmedCode) ||
       ['piece', 'kg', 'liter', 'meter', 'box', 'pack'].includes(trimmedCode);
     if (exists) {
-      toast.warning(isRu ? 'Такая единица измерения уже существует' : 'Bunday o‘lchov birligi allaqachon mavjud');
+      toast.warning(tr('bundayOlchovBirligiAllaqachonMavjud'));
       return;
     }
 
@@ -399,16 +400,16 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
     setShowNewUnitModal(false);
     setNewUnitName('');
     setNewUnitCode('');
-    toast.success(isRu ? 'Единица измерения успешно добавлена' : 'Yangi o‘lchov birligi muvaffaqiyatli qo‘shildi');
+    toast.success(tr('yangiOlchovBirligiMuvaffaqiyatliQoshildi'));
   };
 
   const unitOptions = [
-    { value: 'piece', label: isRu ? 'Штука (шт)' : 'Dona (dona)' },
-    { value: 'kg', label: isRu ? 'Килограмм (кг)' : 'Kilogramm (kg)' },
-    { value: 'liter', label: isRu ? 'Литр (л)' : 'Litr (l)' },
-    { value: 'meter', label: isRu ? 'Метр (м)' : 'Metr (m)' },
-    { value: 'box', label: isRu ? 'Коробка / Упаковка (уп)' : 'Quti / Blok' },
-    { value: 'pack', label: isRu ? 'Пачка' : 'Pachka' },
+    { value: 'piece', label: tr('donaDona') },
+    { value: 'kg', label: tr('kilogrammKg') },
+    { value: 'liter', label: tr('litrL') },
+    { value: 'meter', label: tr('metrM') },
+    { value: 'box', label: tr('qutiBlok') },
+    { value: 'pack', label: tr('pachka') },
   ];
 
   const allUnitOptions = [
@@ -421,7 +422,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   const isFractionalUnit = effectiveBaseUnit === 'kg' || effectiveBaseUnit === 'liter' || effectiveBaseUnit === 'meter';
 
   // TZ 11.5: the unit is the input's suffix, so the label does not repeat it.
-  const getQuantityLabel = () => (isRu ? 'Количество *' : 'Soni *');
+  const getQuantityLabel = () => (tr('soni'));
 
   const standardSubUnits = unitOptionsFor(unitOfMeasure)
     .slice(1)
@@ -429,45 +430,35 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
     .join(', ');
 
   const getDrawerTitle = () => {
-    if (isEdit) return isRu ? 'Редактировать позицию' : 'Pozitsiyani tahrirlash';
-    if (itemType === 'RAW_MATERIAL') return isRu ? 'Новое сырьё / материал' : 'Yangi xomashyo qo‘shish';
-    if (itemType === 'SERVICE') return isRu ? 'Новая услуга' : 'Yangi xizmat qo‘shish';
-    if (itemType === 'FINISHED_PRODUCT') return isRu ? 'Новый готовый продукт' : 'Yangi tayyor mahsulot qo‘shish';
-    return isRu ? 'Новый товар' : 'Yangi tovar qo‘shish';
+    if (isEdit) return tr('pozitsiyaniTahrirlash');
+    if (itemType === 'RAW_MATERIAL') return tr('yangiXomashyoQoshish');
+    if (itemType === 'SERVICE') return tr('yangiXizmatQoshish');
+    if (itemType === 'FINISHED_PRODUCT') return tr('yangiTayyorMahsulotQoshish');
+    return tr('yangiTovarQoshish');
   };
 
   const getDrawerDescription = () => {
     if (isEdit) {
-      return isRu
-        ? 'Редактирование параметров, цен, категорий и штрихкодов'
-        : 'Parametrlar, narxlar, kategoriya va shtrix-kodlarni tahrirlash';
+      return tr('parametrlarNarxlarKategoriyaVaShtrix');
     }
     if (itemType === 'RAW_MATERIAL') {
-      return isRu
-        ? 'Быстрое добавление сырья и производственных материалов в документ'
-        : 'Ishlab chiqarish xomashyosi va materiallarini tezkor kiritish';
+      return tr('ishlabChiqarishXomashyosiVaMateriallarin');
     }
     if (itemType === 'SERVICE') {
-      return isRu
-        ? 'Быстрое добавление транспортных или иных услуг в документ'
-        : 'Yetkazib berish yoki boshqa xizmatlarni tezkor kiritish';
+      return tr('yetkazibBerishYokiBoshqaXizmatlarni');
     }
     if (itemType === 'FINISHED_PRODUCT') {
-      return isRu
-        ? 'Себестоимость рассчитается по рецептуре и производству; остаток появится после выпуска'
-        : 'Tannarx retseptura va ishlab chiqarishdan hisoblanadi; qoldiq ishlab chiqarish yakunlanganda paydo bo‘ladi';
+      return tr('tannarxRetsepturaVaIshlabChiqarishdan');
     }
-    return isRu
-      ? 'Быстрое добавление нового товара в каталог и документ'
-      : 'Yangi tovar, miqdori va narxlarini tezkor kiritish';
+    return tr('yangiTovarMiqdoriVaNarxlarini');
   };
 
   const getSubmitLabel = () => {
-    if (isEdit) return isRu ? 'Сохранить изменения' : 'O‘zgarishlarni saqlash';
-    if (itemType === 'RAW_MATERIAL') return isRu ? 'Сохранить сырьё' : 'Xomashyoni saqlash';
-    if (itemType === 'SERVICE') return isRu ? 'Сохранить услугу' : 'Xizmatni saqlash';
-    if (itemType === 'FINISHED_PRODUCT') return isRu ? 'Сохранить продукт' : 'Mahsulotni saqlash';
-    return isRu ? 'Сохранить товар' : 'Tovarni saqlash';
+    if (isEdit) return tr('ozgarishlarniSaqlash');
+    if (itemType === 'RAW_MATERIAL') return tr('xomashyoniSaqlash');
+    if (itemType === 'SERVICE') return tr('xizmatniSaqlash');
+    if (itemType === 'FINISHED_PRODUCT') return tr('mahsulotniSaqlash');
+    return tr('tovarniSaqlash');
   };
 
   return (
@@ -487,7 +478,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
             onClick={() => requestClose()}
             disabled={loading}
           >
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button
             type="button"
@@ -497,7 +488,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             {loading ? (
-              isRu ? 'Сохранение...' : 'Saqlanmoqda...'
+              tr('saqlanmoqda')
             ) : (
               <>
                 <CheckCircle2 size={16} />
@@ -536,9 +527,9 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         {/* Type Segmented Switch */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-            {isRu ? 'Тип номенклатуры' : 'Nomenklatura turi'}
+            {tr('nomenklaturaTuri')}
           </label>
-          <div role="radiogroup" aria-label={isRu ? 'Тип номенклатуры' : 'Nomenklatura turi'} style={{ display: 'flex', flexWrap: 'wrap', borderRadius: 'var(--radius-lg)', padding: '4px', gap: '4px', backgroundColor: 'var(--color-segmented-bg)', border: '1px solid var(--color-segmented-border)' }}>
+          <div role="radiogroup" aria-label={tr('nomenklaturaTuri')} style={{ display: 'flex', flexWrap: 'wrap', borderRadius: 'var(--radius-lg)', padding: '4px', gap: '4px', backgroundColor: 'var(--color-segmented-bg)', border: '1px solid var(--color-segmented-border)' }}>
             {(lockType ? [itemType] : allowedTypes ?? (['PRODUCT', 'RAW_MATERIAL', 'FINISHED_PRODUCT', 'SERVICE'] as ItemType[])).map((type) => {
               const active = itemType === type;
               return (
@@ -568,7 +559,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
                   }}
                 >
                   {productTypeLabel(type, locale)}
-                  {lockType && <span style={{ fontWeight: 500 }}> · {isRu ? 'тип закреплён' : 'tur qulflangan'}</span>}
+                  {lockType && <span style={{ fontWeight: 500 }}> · {tr('turQulflangan')}</span>}
                 </button>
               );
             })}
@@ -576,8 +567,8 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           {isFinished && (
             <div style={{ marginTop: 'var(--space-2)' }}>
               <Checkbox
-                label={isRu ? 'Полуфабрикат' : 'Yarim tayyor mahsulot'}
-                description={isRu ? 'Используется как сырьё в других рецептурах' : 'Boshqa retseptalarda xomashyo sifatida ishlatiladi'}
+                label={tr('yarimTayyorMahsulot')}
+                description={tr('boshqaRetseptalardaXomashyoSifatidaIshla')}
                 checked={isSemiFinished}
                 onChange={(event) => {
                   setIsSemiFinished(event.target.checked);
@@ -590,21 +581,19 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         {/* Product Name */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-            {isRu ? (itemType === 'SERVICE' ? 'Наименование услуги *' : itemType === 'RAW_MATERIAL' ? 'Наименование сырья *' : itemType === 'FINISHED_PRODUCT' ? 'Наименование продукта *' : 'Наименование товара *') : (itemType === 'SERVICE' ? 'Xizmat nomi *' : itemType === 'RAW_MATERIAL' ? 'Xomashyo nomi *' : itemType === 'FINISHED_PRODUCT' ? 'Mahsulot nomi *' : 'Tovar nomi *')}
+            {(itemType === 'SERVICE' ? tr('xizmatNomi') : (itemType === 'RAW_MATERIAL' ? tr('xomashyoNomi') : (itemType === 'FINISHED_PRODUCT' ? tr('mahsulotNomi') : tr('tovarNomi'))))}
           </label>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={isRu ? (itemType === 'SERVICE' ? 'Например: Доставка и логистика' : itemType === 'RAW_MATERIAL' ? 'Например: Алюминиевый профиль 60x40' : 'Например: Футболка Zara M') : (itemType === 'SERVICE' ? 'Masalan: Transport xizmati' : itemType === 'RAW_MATERIAL' ? 'Masalan: Alyumin profil 60x40' : 'Masalan: Futbolka Zara M')}
+            placeholder={(itemType === 'SERVICE' ? tr('masalanTransportXizmati') : (itemType === 'RAW_MATERIAL' ? tr('masalanAlyuminProfil60x40') : tr('masalanFutbolkaZaraM')))}
             autoFocus
             aria-required="true"
           />
           {duplicates.length > 0 && name.trim().length >= 2 && (
             <div role="status" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-warning-700)' }}>
               <AlertCircle size={14} aria-hidden />
-              {isRu
-                ? `Позиция с таким названием уже есть (${duplicates.join(', ')}). Проверьте, не дубликат ли это.`
-                : `Bunday nomli pozitsiya allaqachon bor (${duplicates.join(', ')}). Takror emasligini tekshiring.`}
+              {tr('bundayNomliPozitsiyaAllaqachonBor', { value: String(duplicates.join(', ')) })}
             </div>
           )}
         </div>
@@ -613,22 +602,22 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Артикул (SKU) (необязательно)' : 'Artikul (SKU) (ixtiyoriy)'}
+              {tr('artikulSkuIxtiyoriy')}
             </label>
             <Input
               value={sku}
               onChange={(e) => setSku(e.target.value)}
-              placeholder={isRu ? 'Оставьте пустым для авто' : 'Avto-kod uchun bo‘sh qoldiring'}
+              placeholder={tr('avtoKodUchunBoshQoldiring')}
             />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Штрихкод' : 'Shtrix-kod'}
+              {tr('shtrixKod')}
             </label>
             <Input
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
-              placeholder={isRu ? 'Штрихкод...' : 'Shtrix-kod...'}
+              placeholder={tr('shtrixKod2')}
             />
           </div>
         </div>
@@ -637,11 +626,11 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Категория' : 'Kategoriya'}
+              {tr('kategoriya')}
             </label>
             <Select
               options={[
-                { value: '', label: isRu ? 'Без категории' : 'Kategoriyasiz' },
+                { value: '', label: tr('kategoriyasiz') },
                 ...categories.map((c) => ({
                   value: c.id,
                   label: typeof c.name === 'object' ? (c.name[locale] || c.name.ru || c.name.uz || '') : c.name,
@@ -650,18 +639,18 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
               value={categoryId}
               onChange={(val) => setCategoryId(val)}
               onCreateNew={() => setShowNewCategoryModal(true)}
-              createNewLabel={isRu ? 'Добавить категорию' : 'Kategoriya qo‘shish'}
+              createNewLabel={tr('kategoriyaQoshish')}
             />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Мин. остаток (оповещение)' : 'Minimal qoldiq chegarasi'}
+              {tr('minimalQoldiqChegarasi')}
             </label>
             <QuantityInput
               unit={unitOfMeasure}
               value={minStockAlert}
               onValueChange={setMinStockAlert}
-              aria-label={isRu ? 'Мин. остаток' : 'Minimal qoldiq'}
+              aria-label={tr('minimalQoldiq')}
             />
           </div>
         </div>
@@ -670,14 +659,14 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: isEdit || isFinished ? '1fr' : '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Единица измерения *' : 'O‘lchov birligi *'}
+              {tr('olchovBirligi')}
             </label>
             <Select
               options={allUnitOptions}
               value={unitOfMeasure}
               onChange={(val) => setUnitOfMeasure(val)}
               onCreateNew={() => setShowNewUnitModal(true)}
-              createNewLabel={isRu ? 'Новая единица' : 'Yangi birlik'}
+              createNewLabel={tr('yangiBirlik')}
             />
           </div>
 
@@ -703,50 +692,50 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           {isFinished ? (
             <div>
               <label htmlFor="finished-cost" style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                {isRu ? 'Себестоимость' : 'Tannarx'}
+                {tr('tannarx')}
               </label>
               {/* TZ 3.3: read-only, grey, with the reason (11.5). */}
               <input
                 id="finished-cost"
                 readOnly
                 aria-readonly="true"
-                value={formatCurrency(Number(productToEdit?.costPrice ?? 0), locale, 'UZS')}
+                value={formatCurrency(Number(productToEdit?.costPrice ?? 0), locale, LEDGER_CURRENCY)}
                 style={{ width: '100%', minHeight: 40, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', cursor: 'not-allowed' }}
               />
               <div style={{ marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
                 {productToEdit?.costSource === 'PRODUCTION_ACTUAL'
-                  ? isRu ? 'Фактическая (производство)' : 'Haqiqiy (ishlab chiqarish)'
+                  ? tr('haqiqiyIshlabChiqarish')
                   : productToEdit?.costSource === 'RECIPE_ESTIMATE'
-                    ? isRu ? 'Оценка (рецептура)' : 'Taxminiy (retseptura)'
-                    : isRu ? 'Рассчитывается автоматически по рецептуре и производству' : 'Retseptura va ishlab chiqarishdan avtomatik hisoblanadi'}
+                    ? tr('taxminiyRetseptura')
+                    : tr('retsepturaVaIshlabChiqarishdanAvtomatik')}
               </div>
             </div>
           ) : (
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                {isRu ? 'Цена закупки (Себестоимость)' : 'Xarid narxi (Tan narx)'}
+                {tr('xaridNarxiTanNarx')}
               </label>
               <MoneyInput
-                aria-label={isRu ? 'Цена закупки' : 'Xarid narxi'}
+                aria-label={tr('xaridNarxi')}
                 value={costPrice}
                 onValueChange={setCostPrice}
               />
               <div style={{ marginTop: 'var(--space-2)' }}>
                 <Select
-                  label={isRu ? 'Валюта себестоимости' : 'Xarid tannarxi valyutasi'}
+                  label={tr('xaridTannarxiValyutasi')}
                   options={CURRENCY_OPTIONS}
                   value={costPriceCurrency}
                   onChange={(value) => {
                     setCostPriceCurrency(value);
-                    if (value === 'UZS') setCostPriceExchangeRate('1');
+                    if (value === LEDGER_CURRENCY) setCostPriceExchangeRate('1');
                     else if (costPriceCurrency !== 'USD') setCostPriceExchangeRate('');
                   }}
-                  placeholder={isRu ? 'Выберите валюту' : 'Valyutani tanlang'}
+                  placeholder={tr('valyutaniTanlang')}
                 />
               </div>
               {costPriceCurrency === 'USD' && (
                 <MoneyInput
-                  label={isRu ? 'Курс к UZS' : 'UZS ga kurs'}
+                  label={tr('uzsGaKurs')}
                   value={costPriceExchangeRate}
                   onValueChange={setCostPriceExchangeRate}
                   decimals={4}
@@ -758,20 +747,20 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Цена продажи (Опционально)' : 'Sotish narxi (Ixtiyoriy)'}
+              {tr('sotishNarxiIxtiyoriy')}
             </label>
             <MoneyInput
-              aria-label={isRu ? 'Цена продажи' : 'Sotish narxi'}
+              aria-label={tr('sotishNarxi')}
               value={sellingPrice}
               onValueChange={setSellingPrice}
             />
             <div style={{ marginTop: 'var(--space-2)' }}>
               <Select
-                label={isRu ? 'Валюта цены продажи' : 'Sotish narxi valyutasi'}
+                label={tr('sotishNarxiValyutasi')}
                 options={CURRENCY_OPTIONS}
                 value={salePriceCurrency}
                 onChange={setSalePriceCurrency}
-                placeholder={isRu ? 'Выберите валюту' : 'Valyutani tanlang'}
+                placeholder={tr('valyutaniTanlang')}
               />
             </div>
           </div>
@@ -780,25 +769,23 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         {itemType !== 'SERVICE' && (
           <fieldset style={{ border: '1px solid var(--color-border-light)', borderRadius: 'var(--radius-md)', padding: 'var(--space-3)', margin: 0 }}>
             <legend style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', padding: '0 4px' }}>
-              {isRu ? 'Дополнительные единицы' : 'Qo‘shimcha birliklar'}
+              {tr('qoshimchaBirliklar')}
             </legend>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: 8 }}>
-              {isRu
-                ? `Например: 1 мешок = 50 ${unitLabel(unitOfMeasure, locale)}. Стандартные единицы (${standardSubUnits || '—'}) уже есть.`
-                : `Masalan: 1 qop = 50 ${unitLabel(unitOfMeasure, locale)}. Standart birliklar (${standardSubUnits || '—'}) avtomatik mavjud.`}
+              {tr('masalan1Qop50Standart', { value: String(unitLabel(unitOfMeasure, locale)), value2: String(standardSubUnits || '—') })}
             </div>
             {unitRows.map((row, index) => (
               <div key={row.key} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto minmax(0, 1fr) auto 40px', gap: 8, alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>1</span>
                 <Input
-                  aria-label={`${isRu ? 'Название единицы' : 'Birlik nomi'} ${index + 1}`}
-                  placeholder={isRu ? 'мешок' : 'qop'}
+                  aria-label={`${tr('birlikNomi')} ${index + 1}`}
+                  placeholder={tr('qop')}
                   value={row.name}
                   onChange={(e) => setUnitRows((rows) => rows.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)))}
                 />
                 <span aria-hidden style={{ color: 'var(--color-text-secondary)' }}>=</span>
                 <Input
-                  aria-label={`${isRu ? 'Коэффициент' : 'Koeffitsiyent'} ${index + 1}`}
+                  aria-label={`${tr('koeffitsiyent')} ${index + 1}`}
                   inputMode="decimal"
                   placeholder="50"
                   value={row.factor}
@@ -808,8 +795,8 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
                 <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{unitLabel(unitOfMeasure, locale)}</span>
                 <button
                   type="button"
-                  aria-label={isRu ? 'Удалить единицу' : 'Birlikni o‘chirish'}
-                  title={isRu ? 'Удалить единицу' : 'Birlikni o‘chirish'}
+                  aria-label={tr('birlikniOchirish')}
+                  title={tr('birlikniOchirish')}
                   onClick={() => {
                     setUnitRows((rows) => rows.filter((r) => r.key !== row.key));
                   }}
@@ -827,7 +814,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
                 setUnitRows((rows) => [...rows, { key: ++unitRowKey, name: '', factor: '' }]);
               }}
             >
-              <Plus size={14} aria-hidden /> {isRu ? 'Добавить единицу' : 'Birlik qo‘shish'}
+              <Plus size={14} aria-hidden /> {tr('birlikQoshish')}
             </Button>
           </fieldset>
         )}
@@ -836,15 +823,15 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       <Modal icon={<Tag size={20} />}
         isOpen={showNewCategoryModal}
         onClose={() => setShowNewCategoryModal(false)}
-        title={isRu ? 'Новая категория' : 'Yangi kategoriya'}
+        title={tr('yangiKategoriya')}
         size="sm"
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setShowNewCategoryModal(false)}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button type="submit" form="create-product-drawer-form" disabled={creatingCategory}>
-            {isRu ? 'Создать' : 'Yaratish'}
+            {tr('yaratish')}
           </Button>
         </>
       }
@@ -852,14 +839,14 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
     >
         <form id="create-product-drawer-form" onSubmit={handleCreateCategory} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <Input
-            label={isRu ? 'Название на узбекском *' : 'O‘zbekcha nomi *'}
+            label={tr('ozbekchaNomi')}
             value={newCategoryNameUz}
             onChange={(event) => setNewCategoryNameUz(event.target.value)}
             required
             autoFocus
           />
           <Input
-            label={isRu ? 'Название на русском' : 'Ruscha nomi'}
+            label={tr('ruschaNomi')}
             value={newCategoryNameRu}
             onChange={(event) => setNewCategoryNameRu(event.target.value)}
           />
@@ -873,7 +860,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           setNewUnitName('');
           setNewUnitCode('');
         }}
-        title={isRu ? 'Новая единица измерения' : 'Yangi o‘lchov birligi'}
+        title={tr('yangiOlchovBirligi')}
         size="sm"
       footer={
         <>
@@ -886,11 +873,11 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
               setNewUnitCode('');
             }}
           >
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button type="submit" form="create-product-drawer-form-2" variant="primary" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Plus size={16} />
-            {isRu ? 'Добавить' : 'Qo‘shish'}
+            {tr('qoshish')}
           </Button>
         </>
       }
@@ -899,12 +886,12 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
         <form id="create-product-drawer-form-2" onSubmit={handleAddCustomUnit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', padding: 'var(--space-2) 0' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Название единицы * (напр. Грамм, Рулон)' : 'Birlik nomi * (masalan: Gramm, Rulon, Qop)'}
+              {tr('birlikNomiMasalanGrammRulon')}
             </label>
             <Input
               value={newUnitName}
               onChange={(e) => setNewUnitName(e.target.value)}
-              placeholder={isRu ? 'Напр. Грамм' : 'Masalan: Gramm'}
+              placeholder={tr('masalanGramm')}
               autoFocus
               required
             />
@@ -912,25 +899,25 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Краткое обозначение (напр. г, т, рул)' : 'Qisqartmasi (masalan: g, t, rul, m²)'}
+              {tr('qisqartmasiMasalanGTRul')}
             </label>
             <Input
               value={newUnitCode}
               onChange={(e) => setNewUnitCode(e.target.value)}
-              placeholder={isRu ? 'г' : 'g'}
+              placeholder={tr('g')}
             />
           </div>
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Базовый тип для учета' : 'Baza turi (hisob-kitob uchun)'}
+              {tr('bazaTuriHisobKitobUchun')}
             </label>
             <Select
               options={[
-                { value: 'piece', label: isRu ? 'Штучный (шт, коробка, пачка)' : 'Donali (dona, quti, blok)' },
-                { value: 'kg', label: isRu ? 'Весовой (кг, грамм, тонна)' : 'Vaznli (kg, gramm, tonna)' },
-                { value: 'liter', label: isRu ? 'Объемный (литр, миллилитр)' : 'Hajmli (litr, ml)' },
-                { value: 'meter', label: isRu ? 'Метражный (метр, рулон, погонный)' : 'Uzunlik/Meyor (metr, rulon)' },
+                { value: 'piece', label: tr('donaliDonaQutiBlok') },
+                { value: 'kg', label: tr('vaznliKgGrammTonna') },
+                { value: 'liter', label: tr('hajmliLitrMl') },
+                { value: 'meter', label: tr('uzunlikMeyorMetrRulon') },
               ]}
               value={newUnitBaseType}
               onChange={(val) => setNewUnitBaseType(val)}

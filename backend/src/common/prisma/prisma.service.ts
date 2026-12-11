@@ -38,8 +38,6 @@ export class PrismaService
         'DATABASE_URL is not set. Set it in backend/.env (see .env.example).',
       );
     }
-    const maskedUrl = connectionString.replace(/:[^:@]+@/, ':****@');
-    console.log(`[PRISMA_INIT] Connecting to Database URL: ${maskedUrl}`);
     const isCloudDb =
       connectionString.includes('neon.tech') ||
       connectionString.includes('sslmode=require');
@@ -48,7 +46,14 @@ export class PrismaService
     const poolMax = Number(process.env.DATABASE_POOL_MAX);
     const pool = new Pool({
       connectionString,
-      ssl: isCloudDb ? { rejectUnauthorized: false } : undefined,
+      // The server certificate is verified unless DATABASE_SSL_REJECT_UNAUTHORIZED
+      // is "false" (only for a provider with a self-signed certificate).
+      ssl: isCloudDb
+        ? {
+            rejectUnauthorized:
+              process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+          }
+        : undefined,
       ...(Number.isInteger(poolMax) && poolMax > 0 ? { max: poolMax } : {}),
     });
     const adapter = new PrismaPg(pool);

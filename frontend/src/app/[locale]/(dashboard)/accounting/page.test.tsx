@@ -14,10 +14,7 @@ const auth = {
 };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/context/ToastContext', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 
 import AccountingPage from './page';
 

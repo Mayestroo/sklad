@@ -105,8 +105,8 @@ export interface AuditLogEntry {
   entityType: string;
   entityId: string;
   action: AuditAction;
-  oldValue: Record<string, any> | null;
-  newValue: Record<string, any> | null;
+  oldValue: Record<string, unknown> | null;
+  newValue: Record<string, unknown> | null;
   ipAddress: string | null;
   createdAt: string;
 }

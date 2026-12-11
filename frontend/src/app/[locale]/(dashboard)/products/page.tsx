@@ -13,7 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
-import { formatCurrency, formatPercent, formatPriceOrUnset, errorMessage } from '@/lib/utils';
+import { formatCurrency, formatPercent, formatPriceOrUnset, errorMessage, getLocalizedName } from '@/lib/utils';
 import { catalogMarkupPercent } from '@/lib/inventory-cost';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -43,6 +43,7 @@ function productName(p: Product, locale: 'uz' | 'ru'): string {
 const FILTER_DEFAULTS = { type: '', categoryId: '', status: '', stock: '' };
 
 export default function ProductsPage() {
+  const tr = useTranslations('screens.productsPage');
   const locale = useLocale() as 'uz' | 'ru';
   const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
@@ -96,10 +97,10 @@ export default function ProductsPage() {
         locale,
       });
       setDeletingProduct(null);
-      toast.success(isRu ? 'Товар успешно удален' : 'Tovar muvaffaqiyatli o‘chirildi');
+      toast.success(tr('tovarMuvaffaqiyatliOchirildi'));
       fetchCatalogData();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении товара' : 'Tovarni o‘chirishda xatolik'));
+      toast.error(errorMessage(err) || (tr('tovarniOchirishdaXatolik')));
     } finally {
       setDeleteLoading(false);
     }
@@ -121,10 +122,10 @@ export default function ProductsPage() {
       });
       setNewCatNameUz('');
       setNewCatNameRu('');
-      toast.success(isRu ? 'Категория успешно создана' : 'Kategoriya muvaffaqiyatli yaratildi');
+      toast.success(tr('kategoriyaMuvaffaqiyatliYaratildi'));
       fetchCatalogData();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при создании категории' : 'Kategoriya yaratishda xatolik'));
+      toast.error(errorMessage(err) || (tr('kategoriyaYaratishdaXatolik')));
     } finally {
       setCreateCatLoading(false);
     }
@@ -153,10 +154,10 @@ export default function ProductsPage() {
         }),
       });
       setEditingCategory(null);
-      toast.success(isRu ? 'Категория успешно обновлена' : 'Kategoriya muvaffaqiyatli yangilandi');
+      toast.success(tr('kategoriyaMuvaffaqiyatliYangilandi'));
       fetchCatalogData();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при обновлении категории' : 'Kategoriyani tahrirlashda xatolik'));
+      toast.error(errorMessage(err) || (tr('kategoriyaniTahrirlashdaXatolik')));
     } finally {
       setEditCatLoading(false);
     }
@@ -173,10 +174,10 @@ export default function ProductsPage() {
         locale,
       });
       setDeletingCategory(null);
-      toast.success(isRu ? 'Категория успешно удалена' : 'Kategoriya muvaffaqiyatli o‘chirildi');
+      toast.success(tr('kategoriyaMuvaffaqiyatliOchirildi'));
       fetchCatalogData();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении категории' : 'Kategoriyani o‘chirishda xatolik'));
+      toast.error(errorMessage(err) || (tr('kategoriyaniOchirishdaXatolik')));
     } finally {
       setDeleteCatLoading(false);
     }
@@ -188,7 +189,7 @@ export default function ProductsPage() {
   const getProductName = (p: Product) => productName(p, locale);
 
   const getCategoryName = (catId?: string | null) => {
-    const defaultLabel = isRu ? 'Без категории' : 'Kategoriyasiz';
+    const defaultLabel = tr('kategoriyasiz');
     if (!catId) return defaultLabel;
     const cat = categories.find((c) => c.id === catId);
     if (!cat || !cat.name) return defaultLabel;
@@ -242,7 +243,7 @@ export default function ProductsPage() {
   const columns: Column<Product>[] = [
     {
       key: 'name',
-      label: isRu ? 'Наименование' : 'Nomi',
+      label: tr('nomi'),
       primary: true,
       locked: true,
       sortValue: (p) => getProductName(p),
@@ -263,9 +264,9 @@ export default function ProductsPage() {
         </div>
       ),
     },
-    { key: 'barcode', label: isRu ? 'Штрихкод' : 'Shtrix-kod', sortValue: (p) => p.barcode ?? '', render: (p) => (p.barcode ? <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><QrCode size={12} aria-hidden /> {p.barcode}</span> : '—') },
-    { key: 'category', label: isRu ? 'Категория' : 'Kategoriya', sortValue: (p) => getCategoryName(p.categoryId), render: (p) => <Badge variant="neutral">{getCategoryName(p.categoryId)}</Badge> },
-    { key: 'unit', label: isRu ? 'Ед. изм.' : 'O‘lchov birligi', render: (p) => unitLabel(p.unitOfMeasure, locale) },
+    { key: 'barcode', label: tr('shtrixKod'), sortValue: (p) => p.barcode ?? '', render: (p) => (p.barcode ? <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><QrCode size={12} aria-hidden /> {p.barcode}</span> : '—') },
+    { key: 'category', label: tr('kategoriya'), sortValue: (p) => getCategoryName(p.categoryId), render: (p) => <Badge variant="neutral">{getCategoryName(p.categoryId)}</Badge> },
+    { key: 'unit', label: tr('olchovBirligi'), render: (p) => unitLabel(p.unitOfMeasure, locale) },
     {
       key: 'stock',
       label: tp('stock'),
@@ -283,21 +284,21 @@ export default function ProductsPage() {
     },
     {
       key: 'cost',
-      label: isRu ? 'Себестоимость' : 'Tannarx',
+      label: tr('tannarx'),
       numeric: true,
       sortValue: (p) => Number(p.costPrice || 0),
       render: (p) => <span style={{ color: 'var(--color-text-secondary)' }}>{formatPriceOrUnset(Number(p.costPrice || 0), locale, p.costPriceCurrency)}</span>,
     },
     {
       key: 'price',
-      label: isRu ? 'Цена продажи' : 'Sotuv narxi',
+      label: tr('sotuvNarxi'),
       numeric: true,
       sortValue: (p) => Number(p.salePrice || 0),
       render: (p) => <strong style={{ color: Number(p.salePrice) > 0 ? undefined : 'var(--color-warning-700)' }}>{formatPriceOrUnset(Number(p.salePrice || 0), locale, p.salePriceCurrency)}</strong>,
     },
     {
       key: 'markup',
-      label: isRu ? 'Наценка %' : 'Ustama %',
+      label: tr('ustama'),
       numeric: true,
       sortValue: (p) => catalogMarkupPercent(p) ?? -999,
       render: (p) => {
@@ -307,7 +308,7 @@ export default function ProductsPage() {
     },
     {
       key: 'actions',
-      label: isRu ? 'Действия' : 'Amallar',
+      label: tr('amallar'),
       locked: true,
       render: (p) => (
         <div className="rd-row-actions">
@@ -334,11 +335,11 @@ export default function ProductsPage() {
     {
       key: 'categoryId',
       kind: 'select',
-      label: isRu ? 'Категория' : 'Kategoriya',
+      label: tr('kategoriya'),
       searchable: true,
       options: categories.map((c) => ({ value: c.id, label: typeof c.name === 'object' ? c.name[locale] || c.name.ru || c.name.uz || '' : c.name })),
     },
-    { key: 'status', kind: 'select', label: isRu ? 'Статус' : 'Holat', options: [{ value: 'ACTIVE', label: isRu ? 'Активный' : 'Faol' }, { value: 'INACTIVE', label: isRu ? 'Неактивный' : 'Nofaol' }] },
+    { key: 'status', kind: 'select', label: tr('holat'), options: [{ value: 'ACTIVE', label: tr('faol') }, { value: 'INACTIVE', label: tr('nofaol') }] },
     { key: 'stock', kind: 'select', label: tp('attention'), options: [{ value: 'low', label: tp('sigLow'), count: lowCount }, { value: 'noprice', label: tp('sigNoPrice'), count: noPriceCount }] },
   ];
   const anyFilter = Boolean(search.trim() || lf.activeCount > 0);
@@ -347,12 +348,12 @@ export default function ProductsPage() {
   return (
     <div className="rd-page animate-fade-in">
       <PageHeader
-        title={isRu ? 'Товары и услуги' : 'Tovarlar va xizmatlar'}
+        title={tr('tovarlarVaXizmatlar')}
         subtitle={tp('subtitle')}
         actions={
           <>
             <Button variant="secondary" onClick={() => setIsCategoryModalOpen(true)}>
-              <Tag size={16} aria-hidden /> {isRu ? 'Категории' : 'Kategoriyalar'}
+              <Tag size={16} aria-hidden /> {tr('kategoriyalar')}
             </Button>
             <Button
               variant="primary"
@@ -361,7 +362,7 @@ export default function ProductsPage() {
                 setIsCreateOpen(true);
               }}
             >
-              <Plus size={18} aria-hidden /> {isRu ? 'Добавить товар' : 'Yangi tovar qo‘shish'}
+              <Plus size={18} aria-hidden /> {tr('yangiTovarQoshish')}
             </Button>
           </>
         }
@@ -371,7 +372,7 @@ export default function ProductsPage() {
         <StatCard label={tp('sigLow')} loading={productsQuery.isPending} value={lowCount} secondary={tp('sigLowHint')} />
         <StatCard label={tp('sigNoPrice')} loading={productsQuery.isPending} value={noPriceCount} secondary={tp('sigNoPriceHint')} />
         <StatCard label={tIn('faol_pozitsiyalar')} loading={productsQuery.isPending} value={`${activeProducts} / ${totalProducts}`} secondary={tIn('xizmatlar_p0', { p0: servicesCount })} />
-        <StatCard label={isRu ? 'Категории' : 'Kategoriyalar'} value={totalCategories} />
+        <StatCard label={tr('kategoriyalar')} value={totalCategories} />
       </StatCardGrid>
 
       <FilterBar
@@ -401,7 +402,7 @@ export default function ProductsPage() {
               anyFilter ? (
                 <EmptyState icon={Package} title={tl('nothingFound')} description={tl('nothingFoundHint')} action={<Button variant="secondary" onClick={clearAll}>{tl('clearFilters')}</Button>} />
               ) : (
-                <EmptyState icon={Package} title={tp('none')} description={tp('noneHint')} action={<Button onClick={() => { setEditingProduct(null); setIsCreateOpen(true); }}><Plus size={16} aria-hidden /> {isRu ? 'Добавить товар' : 'Yangi tovar qo‘shish'}</Button>} />
+                <EmptyState icon={Package} title={tp('none')} description={tp('noneHint')} action={<Button onClick={() => { setEditingProduct(null); setIsCreateOpen(true); }}><Plus size={16} aria-hidden /> {tr('yangiTovarQoshish')}</Button>} />
               )
             }
           />
@@ -421,12 +422,12 @@ export default function ProductsPage() {
         <Modal icon={<Package size={20} />}
           isOpen={true}
           onClose={() => setSelectedProduct(null)}
-          title={`${isRu ? 'Информация о товаре' : 'Tovar ma\'lumotlari'}: ${getProductName(selectedProduct)}`}
+          title={`${tr('tovarMalumotlari')}: ${getProductName(selectedProduct)}`}
           size="md"
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setSelectedProduct(null)}>
-                {isRu ? 'Закрыть' : 'Yopish'}
+                {tr('yopish')}
               </Button>
             </>
           }
@@ -434,49 +435,49 @@ export default function ProductsPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'SKU (Артикул)' : 'SKU (Kodu)'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('skuKodu')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)', fontFamily: 'var(--font-mono)' }}>
                   {selectedProduct.sku || '—'}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Штрихкод' : 'Shtrix-kod'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('shtrixKod')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)', fontFamily: 'var(--font-mono)' }}>
                   {selectedProduct.barcode || '—'}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Категория' : 'Kategoriya'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('kategoriya')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>
                   {getCategoryName(selectedProduct.categoryId)}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Единица измерения' : 'O‘lchov birligi'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('olchovBirligi2')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>
                   {unitLabel(selectedProduct.unitOfMeasure, locale)}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Себестоимость' : 'Tannarxi'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('tannarxi')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
                   {formatCurrency(selectedProduct.costPrice, locale, selectedProduct.costPriceCurrency)}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Цена продажи' : 'Sotish narxi'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('sotishNarxi')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)', color: 'var(--color-primary-600)' }}>
                   {formatPriceOrUnset(selectedProduct.salePrice, locale, selectedProduct.salePriceCurrency)}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Ставка НДС' : 'QQS stavkasi'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('qqsStavkasi')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>
                   {selectedProduct.vatRate}%
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Порог мин. остатка' : 'Minimal qoldiq chegarasi'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tr('minimalQoldiqChegarasi')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)', color: 'var(--color-warning-700)' }}>
                   {selectedProduct.minStockAlert} {unitLabel(selectedProduct.unitOfMeasure, locale)}
                 </div>
@@ -491,28 +492,26 @@ export default function ProductsPage() {
         <Modal icon={<Trash2 size={20} />} tone="error"
           isOpen={true}
           onClose={() => setDeletingProduct(null)}
-          title={isRu ? 'Удалить товар?' : 'Tovar o‘chirilsinmi?'}
+          title={tr('tovarOchirilsinmi')}
           size="sm"
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setDeletingProduct(null)} disabled={deleteLoading}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tr('bekorQilish')}
               </Button>
               <Button
                 variant="danger"
                 onClick={handleDeleteProduct}
                 disabled={deleteLoading}
               >
-                {deleteLoading ? (isRu ? 'Удаление...' : 'O‘chirilmoqda...') : (isRu ? 'Да, удалить' : 'Ha, o‘chirish')}
+                {deleteLoading ? (tr('ochirilmoqda')) : (tr('haOchirish'))}
               </Button>
             </>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-              {isRu
-                ? `Вы действительно хотите удалить позицию «${getProductName(deletingProduct)}»? Если по ней уже есть складские партии или документы, она будет безопасно архивирована.`
-                : `Rostdan ham «${getProductName(deletingProduct)}» tovarini o‘chirmoqchimisiz? Agar tovar bo‘yicha partiyalar yoki hujjatlar bo‘lsa, u xavfsiz arxivlanadi.`}
+              {tr('rostdanHamTovariniOchirmoqchimisizAgar', { value: String(getProductName(deletingProduct)) })}
             </p>
           </div>
         </Modal>
@@ -538,11 +537,11 @@ export default function ProductsPage() {
         <Modal icon={<Tags size={20} />}
           isOpen={isCategoryModalOpen}
           onClose={() => setIsCategoryModalOpen(false)}
-          title={isRu ? 'Управление категориями товаров' : 'Mahsulot kategoriyalarini boshqarish'}
+          title={tr('mahsulotKategoriyalariniBoshqarish')}
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setIsCategoryModalOpen(false)}>
-                {isRu ? 'Закрыть' : 'Yopish'}
+                {tr('yopish')}
               </Button>
             </>
           }
@@ -551,25 +550,25 @@ export default function ProductsPage() {
             {/* Create category form */}
             <form onSubmit={handleCreateCategory} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', padding: '14px 16px', backgroundColor: 'var(--color-bg-subtle)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-light)' }}>
               <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>
-                {isRu ? 'Новая категория' : 'Yangi kategoriya'}
+                {tr('yangiKategoriya')}
               </div>
               <div className="cat-new-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 'var(--space-3)', alignItems: 'end' }}>
                 <Input
-                  label={isRu ? 'Название (узб) *' : 'Nomi (o‘zbekcha) *'}
+                  label={tr('nomiOzbekcha')}
                   required
                   value={newCatNameUz}
                   onChange={(e) => setNewCatNameUz(e.target.value)}
-                  placeholder={isRu ? 'Напр. Напитки' : 'Masalan: Ichimliklar'}
+                  placeholder={tr('masalanIchimliklar')}
                 />
                 <Input
-                  label={isRu ? 'Название (рус)' : 'Nomi (ruscha)'}
+                  label={tr('nomiRuscha')}
                   value={newCatNameRu}
                   onChange={(e) => setNewCatNameRu(e.target.value)}
-                  placeholder={isRu ? 'Необязательно' : 'Ixtiyoriy'}
+                  placeholder={tr('ixtiyoriy')}
                 />
                 <Button type="submit" variant="primary" disabled={createCatLoading}>
                   <Plus size={16} aria-hidden />
-                  {createCatLoading ? (isRu ? 'Добавление…' : 'Qo‘shilmoqda…') : isRu ? 'Добавить' : 'Qo‘shish'}
+                  {createCatLoading ? (tr('qoshilmoqda')) : tr('qoshish')}
                 </Button>
               </div>
             </form>
@@ -578,7 +577,7 @@ export default function ProductsPage() {
             <div style={{ maxHeight: '350px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {categories.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: 'var(--space-5) var(--space-4)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-                  {isRu ? 'Категорий пока нет. Добавьте первую выше — товары можно будет группировать и фильтровать.' : 'Hali kategoriya yo‘q. Yuqorida birinchisini qo‘shing — tovarlarni guruhlash va saralash mumkin bo‘ladi.'}
+                  {tr('haliKategoriyaYoqYuqoridaBirinchisini')}
                 </div>
               ) : (
                 categories.map((c) => {
@@ -605,7 +604,7 @@ export default function ProductsPage() {
                           {isRu ? (catNameRu || catNameUz) : (catNameUz || catNameRu)}
                         </span>
                         <Badge variant="neutral">
-                          {prodCount} {isRu ? 'тов.' : 'ta'}
+                          {prodCount} {tr('ta')}
                         </Badge>
                       </div>
 
@@ -614,7 +613,7 @@ export default function ProductsPage() {
                           type="button"
                           onClick={() => handleOpenEditCategory(c)}
                           style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '4px', color: 'var(--color-text-secondary)' }}
-                          title={isRu ? 'Редактировать' : 'Tahrirlash'}
+                          title={tr('tahrirlash')}
                         >
                           <Edit2 size={14} />
                         </button>
@@ -622,7 +621,7 @@ export default function ProductsPage() {
                           type="button"
                           onClick={() => setDeletingCategory(c)}
                           style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '4px', color: 'var(--color-error-700)' }}
-                          title={isRu ? 'Удалить' : 'O‘chirish'}
+                          title={tr('ochirish')}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -641,15 +640,15 @@ export default function ProductsPage() {
         <Modal icon={<Pencil size={20} />}
           isOpen={Boolean(editingCategory)}
           onClose={() => setEditingCategory(null)}
-          title={isRu ? 'Редактировать категорию' : 'Kategoriyani tahrirlash'}
+          title={tr('kategoriyaniTahrirlash')}
           size="sm"
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setEditingCategory(null)}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button type="submit" form="page-form" variant="primary" disabled={editCatLoading}>
-            {editCatLoading ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : (isRu ? 'Сохранить' : 'Saqlash')}
+            {editCatLoading ? (tr('saqlanmoqda')) : (tr('saqlash'))}
           </Button>
         </>
       }
@@ -657,13 +656,13 @@ export default function ProductsPage() {
     >
           <form id="page-form" onSubmit={handleSaveEditCategory} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <Input
-              label={isRu ? 'Название категории (узбекский) *' : 'Kategoriya nomi (o‘zbekcha) *'}
+              label={tr('kategoriyaNomiOzbekcha')}
               required
               value={editCatNameUz}
               onChange={(e) => setEditCatNameUz(e.target.value)}
             />
             <Input
-              label={isRu ? 'Название категории (русский)' : 'Kategoriya nomi (ruscha)'}
+              label={tr('kategoriyaNomiRuscha')}
               value={editCatNameRu}
               onChange={(e) => setEditCatNameRu(e.target.value)}
             />
@@ -676,28 +675,26 @@ export default function ProductsPage() {
         <Modal icon={<Trash2 size={20} />} tone="error"
           isOpen={Boolean(deletingCategory)}
           onClose={() => setDeletingCategory(null)}
-          title={isRu ? 'Удалить категорию?' : 'Kategoriya o‘chirilsinmi?'}
+          title={tr('kategoriyaOchirilsinmi')}
           size="sm"
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setDeletingCategory(null)} disabled={deleteCatLoading}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tr('bekorQilish')}
               </Button>
               <Button
                 variant="danger"
                 onClick={handleDeleteCategory}
                 disabled={deleteCatLoading}
               >
-                {deleteCatLoading ? (isRu ? 'Удаление...' : 'O‘chirilmoqda...') : (isRu ? 'Удалить' : 'O‘chirish')}
+                {deleteCatLoading ? (tr('ochirilmoqda')) : (tr('ochirish'))}
               </Button>
             </>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-              {isRu
-                ? `Вы действительно хотите удалить категорию «${typeof deletingCategory.name === 'object' ? (deletingCategory.name[locale] || deletingCategory.name.ru || deletingCategory.name.uz) : deletingCategory.name}»? Товары в этой категории останутся без категории.`
-                : `Rostdan ham «${typeof deletingCategory.name === 'object' ? (deletingCategory.name[locale] || deletingCategory.name.uz || deletingCategory.name.ru) : deletingCategory.name}» kategoriyasini o‘chirmoqchimisiz? Ushbu kategoriyadagi tovarlar kategoriyasiz holatga o‘tadi.`}
+              {tr('deleteCategoryConfirm', { name: getLocalizedName(deletingCategory.name, locale) })}
             </p>
           </div>
         </Modal>

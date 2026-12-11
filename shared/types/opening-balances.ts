@@ -1,3 +1,4 @@
+import type { TranslatableField } from './i18n';
 export type OpeningBalanceStatus = 'DRAFT' | 'PENDING_REVIEW' | 'POSTED' | 'CANCELLED';
 
 export type OpeningBalanceCategory =
@@ -40,19 +41,19 @@ export interface OpeningBalanceLine {
   account?: {
     id: string;
     accountType: string;
-    name: any;
+    name: TranslatableField;
     currency: string;
     balance: number;
   } | null;
   product?: {
     id: string;
     sku: string;
-    name: any;
+    name: TranslatableField;
     unit: string;
   } | null;
   warehouse?: {
     id: string;
-    name: any;
+    name: TranslatableField;
   } | null;
   counterparty?: {
     id: string;

@@ -2,7 +2,7 @@
 
 import { useId, type Ref } from 'react';
 import { Search, X } from 'lucide-react';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
 export interface SearchFieldProps {
   value: string;
@@ -21,8 +21,8 @@ export interface SearchFieldProps {
 
 /** List search box: magnifier, clear button, Esc clears. */
 export function SearchField({ value, onChange, placeholder, label, style, autoFocus, inputRef, shortcut, className }: SearchFieldProps) {
+  const tr = useTranslations('screens.SearchField');
   const id = useId();
-  const isRu = useLocale() === 'ru';
   return (
     <div className={className} style={{ position: 'relative', flex: '1 1 240px', minWidth: 0, ...style }}>
       <Search
@@ -69,8 +69,8 @@ export function SearchField({ value, onChange, placeholder, label, style, autoFo
         <button
           type="button"
           onClick={() => onChange('')}
-          aria-label={isRu ? 'Очистить поиск' : 'Qidiruvni tozalash'}
-          title={isRu ? 'Очистить поиск' : 'Qidiruvni tozalash'}
+          aria-label={tr('qidiruvniTozalash')}
+          title={tr('qidiruvniTozalash')}
           style={{
             position: 'absolute',
             right: 3,

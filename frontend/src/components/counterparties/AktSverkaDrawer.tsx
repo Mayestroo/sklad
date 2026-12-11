@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { StatCard } from '@/components/ui/stats/StatCard';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
 import { formatCurrency, type LocalizedName } from '@/lib/utils';
@@ -69,8 +69,8 @@ export function AktSverkaDrawer({
   onClose,
   onOpenPayment,
 }: AktSverkaDrawerProps) {
+  const tMsg = useTranslations('screens.AktSverkaDrawer');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   // Keyed by counterparty: opening another one never shows the previous
   // statement. Under /sales/counterparties, so a payment refreshes it.
@@ -96,17 +96,17 @@ export function AktSverkaDrawer({
   const getTxTypeBadge = (t: string) => {
     switch (t) {
       case 'SALES_INVOICE':
-        return <Badge variant="info">{isRu ? 'Продажа' : 'Sotuv'}</Badge>;
+        return <Badge variant="info">{tMsg('sotuv')}</Badge>;
       case 'PURCHASE_RECEIPT':
-        return <Badge variant="warning">{isRu ? 'Покупка' : 'Xarid'}</Badge>;
+        return <Badge variant="warning">{tMsg('xarid')}</Badge>;
       case 'PAYMENT_INCOME':
-        return <Badge variant="success">{isRu ? 'Приход' : 'Kirim'}</Badge>;
+        return <Badge variant="success">{tMsg('kirim')}</Badge>;
       case 'PAYMENT_EXPENSE':
-        return <Badge variant="error">{isRu ? 'Расход' : 'Chiqim'}</Badge>;
+        return <Badge variant="error">{tMsg('chiqim')}</Badge>;
       case 'SALES_RETURN':
-        return <Badge variant="neutral">{isRu ? 'Возврат (продажа)' : 'Qaytarish (sotuv)'}</Badge>;
+        return <Badge variant="neutral">{tMsg('qaytarishSotuv')}</Badge>;
       case 'PURCHASE_RETURN':
-        return <Badge variant="neutral">{isRu ? 'Возврат (покупка)' : 'Qaytarish (xarid)'}</Badge>;
+        return <Badge variant="neutral">{tMsg('qaytarishXarid')}</Badge>;
       default:
         return <Badge variant="neutral">{t}</Badge>;
     }
@@ -156,29 +156,29 @@ export function AktSverkaDrawer({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, margin: 0 }}>
-                {isRu ? 'Акт сверки взаиморасчетов' : "O'zaro hisob-kitob dalolatnomasi (Akt sverka)"}
+                {tMsg('ozaroHisobKitobDalolatnomasiAkt')}
               </h2>
               {cp?.type && (
                 <Badge variant={cp.type === 'CUSTOMER' ? 'info' : cp.type === 'SUPPLIER' ? 'warning' : 'success'}>
                   {cp.type === 'CUSTOMER'
-                    ? isRu ? 'Клиент' : 'Mijoz'
+                    ? tMsg('mijoz')
                     : cp.type === 'SUPPLIER'
-                    ? isRu ? 'Поставщик' : 'Yetkazib beruvchi'
-                    : isRu ? 'Клиент и Поставщик' : 'Mijoz & Yetkazib beruvchi'}
+                    ? tMsg('yetkazibBeruvchi')
+                    : tMsg('mijozYetkazibBeruvchi')}
                 </Badge>
               )}
             </div>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: 4 }}>
-              {cp ? `${cp.name} ${cp.inn ? `| STIR/INN: ${cp.inn}` : ''}` : isRu ? 'Загрузка...' : 'Yuklanmoqda...'}
+              {cp ? `${cp.name} ${cp.inn ? `| STIR/INN: ${cp.inn}` : ''}` : tMsg('yuklanmoqda')}
             </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button size="sm" variant="secondary" onClick={handlePrint} title={isRu ? 'Печать' : 'Chop etish'}>
+            <Button size="sm" variant="secondary" onClick={handlePrint} title={tMsg('chopEtish')}>
               <Printer size={16} />
-              <span style={{ marginLeft: 6 }}>{isRu ? 'Печать' : 'Chop etish'}</span>
+              <span style={{ marginLeft: 6 }}>{tMsg('chopEtish')}</span>
             </Button>
-            <button aria-label={isRu ? 'Закрыть' : 'Yopish'} title={isRu ? 'Закрыть' : 'Yopish'}
+            <button aria-label={tMsg('yopish')} title={tMsg('yopish')}
               onClick={onClose}
               style={{
                 background: 'none',
@@ -204,11 +204,11 @@ export function AktSverkaDrawer({
             />
           ) : loading ? (
             <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Формирование акта сверки...' : 'Akt sverka shakllantirilmoqda...'}
+              {tMsg('aktSverkaShakllantirilmoqda')}
             </div>
           ) : !data ? (
             <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-              {isRu ? 'Информация не найдена' : "Ma'lumot topilmadi"}
+              {tMsg('malumotTopilmadi')}
             </div>
           ) : (
             <>
@@ -226,35 +226,35 @@ export function AktSverkaDrawer({
                         }}
                       >
                         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontWeight: 600, marginBottom: 8 }}>
-                          {isRu ? 'Позиции по валютам и сторонам' : 'Valyuta va tomonlar bo‘yicha qoldiqlar'}
+                          {tMsg('valyutaVaTomonlarBoyichaQoldiqlar')}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                           {cp?.balancesByCurrency.map((balance) => (
                             <div key={balance.currency} style={{ borderTop: '1px solid var(--color-border-light)', paddingTop: 8 }}>
                               <strong>{balance.currency}</strong>
                               <div style={{ fontSize: 'var(--text-xs)', marginTop: 4, color: 'var(--color-success-700)' }}>
-                                {isRu ? 'Баланс клиента' : 'Mijoz balansi'}: {formatCurrency(balance.customerDebt, locale, balance.currency)}
+                                {tMsg('mijozBalansi')}: {formatCurrency(balance.customerDebt, locale, balance.currency)}
                               </div>
                               <div style={{ fontSize: 'var(--text-xs)', marginTop: 2, color: 'var(--color-error-700)' }}>
-                                {isRu ? 'Баланс поставщика' : 'Ta’minotchi balansi'}: {formatCurrency(balance.supplierDebt, locale, balance.currency)}
+                                {tMsg('taminotchiBalansi')}: {formatCurrency(balance.supplierDebt, locale, balance.currency)}
                               </div>
                               <div style={{ fontSize: 'var(--text-xs)', marginTop: 2, fontWeight: 700 }}>
-                                {isRu ? 'Нетто' : 'Net'}: {formatCurrency(balance.netBalance, locale, balance.currency)}
+                                {tMsg('net')}: {formatCurrency(balance.netBalance, locale, balance.currency)}
                               </div>
                               {onOpenPayment && (balance.customerDebt !== 0 || balance.supplierDebt !== 0) && (
                                 <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                                   {balance.customerDebt !== 0 && (
                                     <Button size="sm" onClick={() => onOpenPayment(cp, 'CUSTOMER', balance.currency)}>
                                       {balance.customerDebt > 0
-                                        ? isRu ? 'Клиент: принять' : 'Mijoz: qabul'
-                                        : isRu ? 'Клиент: вернуть' : 'Mijoz: qaytarish'}
+                                        ? tMsg('mijozQabul')
+                                        : tMsg('mijozQaytarish')}
                                     </Button>
                                   )}
                                   {balance.supplierDebt !== 0 && (
                                     <Button size="sm" variant="secondary" onClick={() => onOpenPayment(cp, 'SUPPLIER', balance.currency)}>
                                       {balance.supplierDebt > 0
-                                        ? isRu ? 'Поставщик: оплатить' : 'Ta’minotchi: to‘lash'
-                                        : isRu ? 'Поставщик: получить' : 'Ta’minotchi: qabul'}
+                                        ? tMsg('taminotchiTolash')
+                                        : tMsg('taminotchiQabul')}
                                     </Button>
                                   )}
                                 </div>
@@ -266,7 +266,7 @@ export function AktSverkaDrawer({
                       </div>
 
                       <StatCard
-                        label={isRu ? 'Всего отгружено (Продажи)' : 'Jami sotilgan mahsulotlar'}
+                        label={tMsg('jamiSotilganMahsulotlar')}
                         value={
                           data.summary.salesInvoicedByCurrency.length > 0 ? (
                             <span className="mcv">
@@ -278,10 +278,10 @@ export function AktSverkaDrawer({
                             </span>
                           ) : null
                         }
-                        secondary={`${data.transactions.filter((t) => t.type === 'SALES_INVOICE').length} ${isRu ? 'счетов-фактур' : 'ta invoys'}`}
+                        secondary={`${data.transactions.filter((t) => t.type === 'SALES_INVOICE').length} ${tMsg('taInvoys')}`}
                       />
                       <StatCard
-                        label={isRu ? 'Всего получено (Закупки)' : 'Jami qabul qilingan tovarlar'}
+                        label={tMsg('jamiQabulQilinganTovarlar')}
                         value={
                           data.summary.purchasesInvoicedByCurrency.length > 0 ? (
                             <span className="mcv">
@@ -293,7 +293,7 @@ export function AktSverkaDrawer({
                             </span>
                           ) : null
                         }
-                        secondary={`${data.transactions.filter((t) => t.type === 'PURCHASE_RECEIPT').length} ${isRu ? 'приходных документов' : 'ta kirim hujjati'}`}
+                        secondary={`${data.transactions.filter((t) => t.type === 'PURCHASE_RECEIPT').length} ${tMsg('taKirimHujjati')}`}
                       />
                     </div>
                   </>
@@ -303,10 +303,10 @@ export function AktSverkaDrawer({
               {/* Filter Tabs */}
               <div style={{ display: 'flex', gap: 'var(--space-2)', borderBottom: '1px solid var(--color-border-light)', paddingBottom: 'var(--space-2)' }}>
                 {[
-                  { id: 'all', label: isRu ? 'Все операции' : 'Barcha operatsiyalar', count: data.transactions.length },
-                  { id: 'invoices', label: isRu ? 'Накладные / Счета' : 'Invoyslar & Nakladnoylar' },
-                  { id: 'payments', label: isRu ? 'Платежи' : "To'lovlar" },
-                  { id: 'returns', label: isRu ? 'Возвраты' : 'Qaytarishlar' },
+                  { id: 'all', label: tMsg('barchaOperatsiyalar'), count: data.transactions.length },
+                  { id: 'invoices', label: tMsg('invoyslarNakladnoylar') },
+                  { id: 'payments', label: tMsg('tolovlar') },
+                  { id: 'returns', label: tMsg('qaytarishlar') },
                 ].map((tab) => {
                   const active = filterType === tab.id;
                   return (
@@ -335,19 +335,19 @@ export function AktSverkaDrawer({
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-xs)' }}>
                   <thead>
                     <tr style={{ background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-border-light)', textAlign: 'left' }}>
-                      <th style={{ padding: '10px 12px' }}>{isRu ? 'ДАТА' : 'SANA'}</th>
-                      <th style={{ padding: '10px 12px' }}>{isRu ? 'ДОКУМЕНТ' : 'HUJJAT №'}</th>
-                      <th style={{ padding: '10px 12px' }}>{isRu ? 'ТИП' : 'TURI'}</th>
-                      <th style={{ padding: '10px 12px' }}>{isRu ? 'ОПИСАНИЕ' : 'TAFSILOT / IZOH'}</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'ДЕБЕТ (+)' : 'DEBET (+)'}</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'КРЕДИТ (-)' : 'KREDIT (-)'}</th>
+                      <th style={{ padding: '10px 12px' }}>{tMsg('sana')}</th>
+                      <th style={{ padding: '10px 12px' }}>{tMsg('hujjatNo')}</th>
+                      <th style={{ padding: '10px 12px' }}>{tMsg('turi')}</th>
+                      <th style={{ padding: '10px 12px' }}>{tMsg('tafsilotIzoh')}</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tMsg('debet')}</th>
+                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tMsg('kredit')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredTxs.length === 0 ? (
                       <tr>
                         <td colSpan={6} style={{ padding: '30px', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-                          {isRu ? 'Нет операций в выбранной категории' : 'Ushbu toifada operatsiyalar mavjud emas'}
+                          {tMsg('ushbuToifadaOperatsiyalarMavjudEmas')}
                         </td>
                       </tr>
                     ) : (

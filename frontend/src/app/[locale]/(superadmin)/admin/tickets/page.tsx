@@ -21,8 +21,8 @@ import { toast } from '@/context/ToastContext';
 const PRIO: Record<string, number> = { HIGH: 2, MEDIUM: 1, LOW: 0 };
 
 export default function SuperAdminTicketsPage() {
+  const tr = useTranslations('screens.adminTicketsPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token } = useAuth();
 
   const invalidateApi = useInvalidateApi();
@@ -47,12 +47,12 @@ export default function SuperAdminTicketsPage() {
         body: JSON.stringify({ message: replyMessage }),
       });
 
-      toast.success(isRu ? 'Ответ отправлен компании' : 'Javob korxonaga yuborildi');
+      toast.success(tr('javobKorxonagaYuborildi'));
       setSelectedTicket(ticket); // stay on the conversation that was answered
       setReplyMessage('');
       void invalidateApi('/super-admin/tickets');
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось отправить ответ' : 'Javobni yuborib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('javobniYuboribBolmadi')));
     } finally {
       setReplyLoading(false);
     }
@@ -81,8 +81,8 @@ export default function SuperAdminTicketsPage() {
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
           showBreadcrumbs={false}
-          title={isRu ? 'Обращения' : 'Murojaatlar'}
-          subtitle={isRu ? 'Вопросы компаний в поддержку. Ответ приходит компании в её кабинет.' : 'Korxonalarning qo‘llab-quvvatlashga savollari. Javob korxona kabinetiga boradi.'}
+          title={tr('murojaatlar')}
+          subtitle={tr('korxonalarningQollabQuvvatlashgaSavollar')}
         />
       </div>
 
@@ -92,7 +92,7 @@ export default function SuperAdminTicketsPage() {
         <SkeletonRows rows={4} columns={2} />
       ) : tickets.length === 0 ? (
         <div className="rd-table-card">
-          <EmptyState icon={LifeBuoy} title={isRu ? 'Обращений пока нет' : 'Hozircha murojaatlar yo‘q'} description={isRu ? 'Когда компания напишет в поддержку, обращение появится здесь.' : 'Korxona qo‘llab-quvvatlashga yozganda murojaat shu yerda paydo bo‘ladi.'} />
+          <EmptyState icon={LifeBuoy} title={tr('hozirchaMurojaatlarYoq')} description={tr('korxonaQollabQuvvatlashgaYozgandaMurojaa')} />
         </div>
       ) : (
         <div className="tk-inbox">
@@ -146,7 +146,7 @@ export default function SuperAdminTicketsPage() {
               </ol>
               <form onSubmit={(e) => void handleReply(e, current)} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 <label htmlFor="sa-ticket-reply-text" style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Текст ответа' : 'Javob matni'}
+                  {tr('javobMatni')}
                 </label>
                 <textarea
                   id="sa-ticket-reply-text"
@@ -155,13 +155,13 @@ export default function SuperAdminTicketsPage() {
                   value={replyMessage}
                   onChange={(e) => setReplyMessage(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) (e.currentTarget.form as HTMLFormElement | null)?.requestSubmit(); }}
-                  placeholder={isRu ? 'Введите текст ответа...' : 'Javob matnini kiriting...'}
+                  placeholder={tr('javobMatniniKiriting')}
                   className="tk-reply"
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span className="rd-sub">{tt('replyNote')}</span>
-                  <Button type="submit" loading={replyLoading} loadingText={isRu ? 'Отправка…' : 'Yuborilmoqda…'} disabled={!replyMessage.trim()}>
-                    {isRu ? 'Отправить ответ' : 'Javobni yuborish'}
+                  <Button type="submit" loading={replyLoading} loadingText={tr('yuborilmoqda')} disabled={!replyMessage.trim()}>
+                    {tr('javobniYuborish')}
                   </Button>
                 </div>
               </form>

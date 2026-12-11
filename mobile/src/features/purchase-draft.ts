@@ -23,7 +23,8 @@ export interface PurchaseLine {
 export interface PurchaseDraft {
   supplier: { id: string; name: string } | null;
   warehouseId: string | null;
-  currency: Currency;
+  /** Null until the operator picks one: never a default currency (ADR 0022). */
+  currency: Currency | null;
   rateText: string;
   comment: string;
   lines: PurchaseLine[];
@@ -32,7 +33,7 @@ export interface PurchaseDraft {
 const empty = (): PurchaseDraft => ({
   supplier: null,
   warehouseId: null,
-  currency: 'UZS',
+  currency: null,
   rateText: '',
   comment: '',
   lines: [],
@@ -52,6 +53,7 @@ function set(next: Partial<PurchaseDraft>) {
 }
 
 function priceFor(cost: PurchaseLine['cost'], d: PurchaseDraft): string {
+  if (!d.currency) return '';
   const p = costInDocumentCurrency(cost, d.currency, parseDecimal(d.rateText));
   // No convertible cost: leave it empty so the operator must type one (ADR 0022).
   return p === null ? '' : String(p);

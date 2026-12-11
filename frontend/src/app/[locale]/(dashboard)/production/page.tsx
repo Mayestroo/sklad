@@ -9,7 +9,7 @@ import { useConfirm } from '@/context/ConfirmContext';
 import { toast } from '@/context/ToastContext';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
-import { errorMessage, formatCurrency } from '@/lib/utils';
+import { errorMessage, formatCurrency, LEDGER_CURRENCY } from '@/lib/utils';
 import { LoadError } from '@/components/ui/LoadError';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -251,7 +251,7 @@ export default function ProductionPage() {
         <StatCardGrid label={tp('flow')} count={3}>
           <StatCard label={`1 · ${tp('stepRecipe')}`} loading={recipesQuery.isPending} value={recipeStats.active} secondary={recipeStats.active > 0 ? tp('stepRecipeOk', { uncosted: recipeStats.uncosted }) : tp('stepRecipeNone')} />
           <StatCard label={`2 · ${t('jarayonda')}`} loading={!stats && documentsQuery.isPending} value={stats ? stats.inProgress : null} secondary={tp('stepWorkHint')} />
-          <StatCard label={`3 · ${t('yakunlangan')}`} loading={!stats && documentsQuery.isPending} value={stats ? stats.completed : null} secondary={`${t('ishlabChiqarishTannarxi')}: ${stats ? formatCurrency(stats.completedCost, locale, 'UZS') : '—'}`} />
+          <StatCard label={`3 · ${t('yakunlangan')}`} loading={!stats && documentsQuery.isPending} value={stats ? stats.completed : null} secondary={`${t('ishlabChiqarishTannarxi')}: ${stats ? formatCurrency(stats.completedCost, locale, LEDGER_CURRENCY) : '—'}`} />
         </StatCardGrid>
       ) : (
         <StatCardGrid label={t('retsepturalar')} count={3}>

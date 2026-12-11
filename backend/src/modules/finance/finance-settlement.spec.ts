@@ -19,33 +19,21 @@ import { CounterpartySettlementService } from '../settlements/counterparty-settl
 import { SettlementAllocationService } from '../settlements/settlement-allocation.service';
 jest.mock('../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 describe('FinanceService Settlement Unit Test Suite', () => {
   let service: FinanceService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-  let journalService: {
-    reverseEntriesForSource: jest.Mock;
-    createJournalEntry: jest.Mock;
-    reverseEntry?: jest.Mock;
-  };
-  let allocationService: {
-    recordAllocation: jest.Mock;
-    reverseAllocation: jest.Mock;
-  };
-
-  beforeEach(async () => {
-    journalService = {
-      reverseEntriesForSource: jest.fn().mockResolvedValue(undefined),
-      createJournalEntry: jest.fn().mockResolvedValue({ id: 'je-1' }),
-    };
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    allocationService = {
-      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
-      reverseAllocation: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
+      journalEntry: { findMany: jest.fn() },
+      payment: { findFirst: jest.fn(), updateMany: jest.fn() },
+      company: { findUnique: jest.fn() },
       cashAccount: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
@@ -72,6 +60,7 @@ describe('FinanceService Settlement Unit Test Suite', () => {
         findMany: jest.fn(),
       },
       counterpartyBalance: {
+        findMany: jest.fn(),
         upsert: jest.fn(),
         findUnique: jest.fn(),
       },
@@ -116,13 +105,42 @@ describe('FinanceService Settlement Unit Test Suite', () => {
       },
       // Chart-of-accounts lookups for Finance journal postings: id = code.
       account: {
-        findFirst: jest.fn(async ({ where }: any) => ({
+        findFirst: jest.fn(async ({ where }: { where: { code: string } }) => ({
           id: `acct-${where.code}`,
           code: where.code,
         })),
       },
-      $transaction: jest.fn(async (cb) => cb(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+  let journalService: {
+    reverseEntriesForSource: jest.Mock;
+    createJournalEntry: jest.Mock;
+    reverseEntry?: jest.Mock;
+  };
+  let allocationService: {
+    recordAllocation: jest.Mock;
+    reverseAllocation: jest.Mock;
+  };
+
+  beforeEach(async () => {
+    journalService = {
+      reverseEntriesForSource: jest.fn().mockResolvedValue(undefined),
+      createJournalEntry: jest.fn().mockResolvedValue({ id: 'je-1' }),
+    };
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    allocationService = {
+      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+      reverseAllocation: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -149,10 +167,14 @@ describe('FinanceService Settlement Unit Test Suite', () => {
 
       expect(prisma.cashAccount.upsert).toHaveBeenCalledTimes(3);
       expect(
-        prisma.cashAccount.upsert.mock.calls.map(([args]: any) => ({
-          accountType: args.create.accountType,
-          currency: args.create.currency,
-        })),
+        prisma.cashAccount.upsert.mock.calls.map(
+          ([args]: [
+            { create: { accountType: string; currency: string } },
+          ]) => ({
+            accountType: args.create.accountType,
+            currency: args.create.currency,
+          }),
+        ),
       ).toEqual([
         { accountType: 'UZS_CASH', currency: 'UZS' },
         { accountType: 'USD_CASH', currency: 'USD' },
@@ -210,7 +232,7 @@ describe('FinanceService Settlement Unit Test Suite', () => {
           transactionDate: now,
         },
       ]);
-      prisma.counterpartyBalance = { findMany: jest.fn() };
+      prisma.counterpartyBalance.findMany = jest.fn();
       prisma.counterpartyBalance.findMany.mockResolvedValue([]);
       prisma.purchaseReceipt.findFirst.mockResolvedValue(null);
       prisma.salesInvoice.findFirst.mockResolvedValue(null);
@@ -499,7 +521,7 @@ describe('FinanceService Settlement Unit Test Suite', () => {
         { currency: 'USD', customerDebt: 100, supplierDebt: 20 },
         { currency: 'UZS', customerDebt: -30, supplierDebt: -40 },
       ]);
-      prisma.purchaseReceipt = { findFirst: jest.fn().mockResolvedValue(null) };
+      prisma.purchaseReceipt.findFirst = jest.fn().mockResolvedValue(null);
       prisma.salesInvoice = {
         ...prisma.salesInvoice,
         findFirst: jest.fn().mockResolvedValue(null),
@@ -759,7 +781,7 @@ describe('FinanceService Settlement Unit Test Suite', () => {
           invoiceDate: new Date('2026-01-05'),
         },
       ]);
-      prisma.salesInvoice.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.salesInvoice.findFirst.mockImplementation(({ where }) => ({
         id: where.id,
         totalAmount: where.id === 'inv-1' ? 3000000 : 5000000,
         paidAmount: where.id === 'inv-1' ? 1000000 : 0,
@@ -1103,7 +1125,7 @@ describe('FinanceService Settlement Unit Test Suite', () => {
           paidAmount: 0,
         },
       ]);
-      prisma.purchaseReceipt.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.purchaseReceipt.findFirst.mockImplementation(({ where }) => ({
         id: where.id,
         totalAmount: where.id === 'rcp-1' ? 4000000 : 5000000,
         paidAmount: 0,
@@ -1351,7 +1373,11 @@ describe('FinanceService Settlement Unit Test Suite', () => {
   describe('Journal postings (ADR 0006)', () => {
     const journalLines = () =>
       journalService.createJournalEntry.mock.calls[0][1].lines.map(
-        (line: any) => [line.debitAccountId, line.creditAccountId, line.amount],
+        (line: PostedLine) => [
+          line.debitAccountId,
+          line.creditAccountId,
+          line.amount,
+        ],
       );
 
     it('posts a counterparty-less income against other operating income (9390)', async () => {

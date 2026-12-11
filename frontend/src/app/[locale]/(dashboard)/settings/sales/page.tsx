@@ -23,8 +23,7 @@ import { errorMessage } from '@/lib/utils';
 type CompanySettings = NonNullable<ReturnType<typeof useAuth>['company']>['settings'];
 
 export default function SalesSettingsPage() {
-  const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
+  const tr = useTranslations('screens.settingsSalesPage');
   const settingsQuery = useApiQuery<CompanySettings>('/tenants/settings');
 
   if (settingsQuery.isError) {
@@ -39,7 +38,7 @@ export default function SalesSettingsPage() {
   if (settingsQuery.isPending) {
     return (
       <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-        {isRu ? 'Загрузка настроек...' : 'Sozlamalar yuklanmoqda...'}
+        {tr('sozlamalarYuklanmoqda')}
       </div>
     );
   }
@@ -49,9 +48,9 @@ export default function SalesSettingsPage() {
 }
 
 function SalesSettingsForm({ initial }: { initial: CompanySettings | null | undefined }) {
+  const tr = useTranslations('screens.settingsSalesPage');
   const { token, company, updateCompanySettings } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -107,7 +106,7 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
       console.error('Save failed:', err);
-      setError(errorMessage(err) || (isRu ? 'Ошибка сохранения' : 'Saqlashda xatolik yuz berdi'));
+      setError(errorMessage(err) || (tr('saqlashdaXatolikYuzBerdi')));
     } finally {
       setSaving(false);
     }
@@ -119,7 +118,7 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
         <div>
           <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)', margin: 0 }}>
-            {isRu ? 'Настройки продаж' : 'Savdo sozlamalari'}
+            {tr('savdoSozlamalari')}
           </h1>
         </div>
 
@@ -130,7 +129,7 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}
         >
           <Save size={16} />
-          <span>{saving ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : (isRu ? 'Сохранить изменения' : 'O\'zgarishlarni saqlash')}</span>
+          <span>{saving ? (tr('saqlanmoqda')) : (tr('ozgarishlarniSaqlash'))}</span>
         </Button>
       </div>
 
@@ -149,7 +148,7 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
           }}
         >
           <CheckCircle2 size={18} />
-          <span>{isRu ? 'Настройки успешно сохранены!' : 'Sozlamalar muvaffaqiyatli saqlandi!'}</span>
+          <span>{tr('sozlamalarMuvaffaqiyatliSaqlandi')}</span>
         </div>
       )}
 
@@ -191,12 +190,10 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
           </div>
           <div>
             <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-              {isRu ? 'Ценообразование и категории цен' : 'Narxlash va narx toifalari'}
+              {tr('narxlashVaNarxToifalari')}
             </h2>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
-              {isRu
-                ? 'Выберите подходящий режим работы для вашего масштаба бизнеса'
-                : 'Biznesingiz ko\'lami va talabiga mos narxlash rejimini tanlang'}
+              {tr('biznesingizKolamiVaTalabigaMos')}
             </p>
           </div>
         </div>
@@ -220,24 +217,20 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
                 onChange={(e) => setEnableMultiTierPriceLists(e.target.checked)}
                 label={
                   <span style={{ fontWeight: 'var(--font-semibold)', fontSize: 'var(--text-base)' }}>
-                    {isRu
-                      ? 'Использовать многоуровневые прайс-листы и категории цен'
-                      : 'Ko\'p darajali narxlar va chegirma jadvallaridan foydalanish'}
+                    {tr('kopDarajaliNarxlarVaChegirma')}
                   </span>
                 }
                 description={
                   <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', marginTop: '4px', display: 'block' }}>
-                    {isRu
-                      ? 'Включает раздел "Прайс-листы" в боковом меню, позволяет создавать специальные цены для оптовиков, дилеров и VIP-клиентов с авто-подстановкой в заказы.'
-                      : 'Yon menyuda "Narxlar va chegirmalar" bo\'limini faollashtiradi, ulgurji (optom), diler va VIP mijozlar uchun alohida narxlar belgilash hamda buyurtmada avto-narxlashni ta\'minlaydi.'}
+                    {tr('yonMenyudaNarxlarVaChegirmalar')}
                   </span>
                 }
               />
             </div>
             <Badge variant={enableMultiTierPriceLists ? 'success' : 'neutral'}>
               {enableMultiTierPriceLists
-                ? (isRu ? 'B2B / Оптом режим' : 'B2B / Optom rejimi')
-                : (isRu ? 'Простой режим' : 'Oddiy rejim')}
+                ? (tr('b2bOptomRejimi'))
+                : (tr('oddiyRejim'))}
             </Badge>
           </div>
 
@@ -256,12 +249,8 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
             <HelpCircle size={14} />
             <span>
               {enableMultiTierPriceLists
-                ? (isRu
-                    ? 'Активно: в карточке клиента выбор прайс-листа обязателен, а в заказах цены подставляются автоматически.'
-                    : 'Faol: mijoz kartochkasida narx jadvali tanlanadi, buyurtma ochilganda esa narxlar avtomatik shakllanadi.')
-                : (isRu
-                    ? 'Отключено: боковое меню скрыто, все продажи и документы используют единую Базовую цену товара.'
-                    : 'O\'chiq: bo\'lim yashirilgan, barcha savdo hujjatlari tovarning yagona Asosiy Narxi bo\'yicha ishlaydi.')}
+                ? (tr('faolMijozKartochkasidaNarxJadvali'))
+                : (tr('ochiqBolimYashirilganBarchaSavdo'))}
             </span>
           </div>
         </div>
@@ -282,16 +271,12 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
             onChange={(e) => setAllowSellerPriceOverride(e.target.checked)}
             label={
               <span style={{ fontWeight: 'var(--font-semibold)', fontSize: 'var(--text-sm)' }}>
-                {isRu
-                  ? 'Разрешить продавцам изменять цены вручную в заказах'
-                  : 'Sotuvchilarga buyurtma va sotuv hujjatlarida narxni qo\'lda o\'zgartirishga ruxsat berish'}
+                {tr('sotuvchilargaBuyurtmaVaSotuvHujjatlarida')}
               </span>
             }
             description={
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '2px', display: 'block' }}>
-                {isRu
-                  ? 'Если выключено, поле цены в заказе блокируется для менеджеров без специальных прав sales:override_price.'
-                  : 'Agar o\'chirilsa, maxsus huquqqa ega bo\'lmagan sotuvchilar uchun narx maydoni faqat o\'qish uchun bo\'lib qoladi.'}
+                {tr('agarOchirilsaMaxsusHuquqqaEga')}
               </span>
             }
           />
@@ -313,7 +298,7 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
             {tset('discard')}
           </Button>
           <Button onClick={handleSave} loading={saving}>
-            <Save size={16} aria-hidden /> {isRu ? 'Сохранить изменения' : 'O\'zgarishlarni saqlash'}
+            <Save size={16} aria-hidden /> {tr('ozgarishlarniSaqlash')}
           </Button>
         </div>
       )}

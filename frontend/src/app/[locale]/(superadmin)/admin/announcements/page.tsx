@@ -27,8 +27,8 @@ interface SystemAnnouncement {
 }
 
 export default function SuperAdminAnnouncementsPage() {
+  const tr = useTranslations('screens.adminAnnouncementsPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token } = useAuth();
 
   const invalidateApi = useInvalidateApi();
@@ -60,7 +60,7 @@ export default function SuperAdminAnnouncementsPage() {
         }),
       });
 
-      toast.success(isRu ? 'Объявление опубликовано' : 'E’lon chop etildi');
+      toast.success(tr('elonChopEtildi'));
       setModalOpen(false);
       setTitleUz('');
       setTitleRu('');
@@ -68,7 +68,7 @@ export default function SuperAdminAnnouncementsPage() {
       setMsgRu('');
       void invalidateApi('/super-admin/announcements');
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось опубликовать' : 'E’lonni chop etib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('elonniChopEtibBolmadi')));
     } finally {
       setSubmitLoading(false);
     }
@@ -89,7 +89,7 @@ export default function SuperAdminAnnouncementsPage() {
   const labelStyle: React.CSSProperties = { display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', marginBottom: 4 };
   const newButton = (
     <Button onClick={() => setModalOpen(true)} variant="primary">
-      <Plus size={16} aria-hidden /> {isRu ? 'Новое объявление' : 'Yangi e’lon'}
+      <Plus size={16} aria-hidden /> {tr('yangiElon')}
     </Button>
   );
 
@@ -98,8 +98,8 @@ export default function SuperAdminAnnouncementsPage() {
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
           showBreadcrumbs={false}
-          title={isRu ? 'Объявления' : 'E’lonlar'}
-          subtitle={isRu ? 'Сообщения, которые видят пользователи всех компаний (обновления, плановые работы).' : 'Barcha korxonalar foydalanuvchilari ko‘radigan xabarlar (yangilanishlar, rejali ishlar).'}
+          title={tr('elonlar')}
+          subtitle={tr('barchaKorxonalarFoydalanuvchilariKoradig')}
           actions={newButton}
         />
       </div>
@@ -113,7 +113,7 @@ export default function SuperAdminAnnouncementsPage() {
           <Card><SkeletonRows rows={3} columns={2} /></Card>
         ) : announcements.length === 0 ? (
           <Card>
-            <EmptyState icon={Bell} title={isRu ? 'Объявлений пока нет' : 'Hozircha e’lonlar yo‘q'} description={isRu ? 'Напишите объявление — оно появится у пользователей всех компаний.' : 'E’lon yozing — u barcha korxonalar foydalanuvchilarida paydo bo‘ladi.'} action={newButton} />
+            <EmptyState icon={Bell} title={tr('hozirchaElonlarYoq')} description={tr('elonYozingUBarchaKorxonalar')} action={newButton} />
           </Card>
         ) : (
           announcements.map((item) => {
@@ -154,26 +154,26 @@ export default function SuperAdminAnnouncementsPage() {
       <Modal onSubmitShortcut={() => (document.getElementById('sa-announcement') as HTMLFormElement | null)?.requestSubmit()} icon={<Megaphone size={20} />}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={isRu ? 'Новое объявление' : 'Yangi e’lon'}
+        title={tr('yangiElon')}
         size="lg"
         footer={
           <>
-            <Button data-dialog-cancel variant="outline" onClick={() => setModalOpen(false)}>{isRu ? 'Отмена' : 'Bekor qilish'}</Button>
-            <Button variant="primary" type="submit" form="sa-announcement" loading={submitLoading} loadingText={isRu ? 'Публикация…' : 'E’lon qilinmoqda…'}>
-              {isRu ? 'Опубликовать для всех' : 'Hammaga e’lon qilish'}
+            <Button data-dialog-cancel variant="outline" onClick={() => setModalOpen(false)}>{tr('bekorQilish')}</Button>
+            <Button variant="primary" type="submit" form="sa-announcement" loading={submitLoading} loadingText={tr('elonQilinmoqda')}>
+              {tr('hammagaElonQilish')}
             </Button>
           </>
         }
       >
         <form id="sa-announcement" onSubmit={handleCreateAnnouncement} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <Input autoFocus required label={isRu ? 'Заголовок (по-узбекски) *' : 'Sarlavha (o‘zbekcha) *'} value={titleUz} onChange={(e) => setTitleUz(e.target.value)} />
-          <Input label={isRu ? 'Заголовок (по-русски)' : 'Sarlavha (ruscha)'} value={titleRu} onChange={(e) => setTitleRu(e.target.value)} />
+          <Input autoFocus required label={tr('sarlavhaOzbekcha')} value={titleUz} onChange={(e) => setTitleUz(e.target.value)} />
+          <Input label={tr('sarlavhaRuscha')} value={titleRu} onChange={(e) => setTitleRu(e.target.value)} />
           <div>
-            <label htmlFor="sa-ann-msg-uz" style={labelStyle}>{isRu ? 'Текст (по-узбекски) *' : 'Matn (o‘zbekcha) *'}</label>
+            <label htmlFor="sa-ann-msg-uz" style={labelStyle}>{tr('matnOzbekcha')}</label>
             <textarea id="sa-ann-msg-uz" required rows={3} value={msgUz} onChange={(e) => setMsgUz(e.target.value)} style={fieldStyle} />
           </div>
           <div>
-            <label htmlFor="sa-ann-msg-ru" style={labelStyle}>{isRu ? 'Текст (по-русски)' : 'Matn (ruscha)'}</label>
+            <label htmlFor="sa-ann-msg-ru" style={labelStyle}>{tr('matnRuscha')}</label>
             <textarea id="sa-ann-msg-ru" rows={3} value={msgRu} onChange={(e) => setMsgRu(e.target.value)} style={fieldStyle} />
           </div>
           <section aria-label={ta('preview')} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>

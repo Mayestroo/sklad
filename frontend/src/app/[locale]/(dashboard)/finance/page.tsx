@@ -3,12 +3,13 @@
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { FilterBar, periodRange, SegmentedFilter, useFilterState, type FilterDef } from '@/components/ui/filters';
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { financeQuickAction } from '@/lib/finance-quick-action';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
+import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
 import { formatDate, formatCurrency, errorMessage, getLocalizedName } from '@/lib/utils';
 
 /** An open (not fully paid) sales invoice or purchase receipt to settle against. */
@@ -60,6 +61,11 @@ import {
 
 
 /** One row per cash desk / account: today's and this month's in / out / net (per currency, never summed). */
+const EMPTY_ACCOUNTS: CashAccount[] = [];
+const EMPTY_TX_TYPES: TransactionType[] = [];
+const EMPTY_COUNTERPARTIES: Counterparty[] = [];
+const EMPTY_OPEN_DOCUMENTS: OpenDocument[] = [];
+
 function AccountFlowTable({ today, month, locale }: { today: FinanceAccountFlow[]; month: FinanceAccountFlow[]; locale: 'uz' | 'ru' }) {
   const tf = useTranslations('rd.finance');
   const key = (a: FinanceAccountFlow) => a.accountId ?? `unassigned-${a.currency}`;
@@ -114,8 +120,8 @@ const FILTER_DEFAULTS = { account: '', counterparty: '', period: '' };
 const OPS_VIEWS = ['journal', 'income', 'expense', 'transfers', 'deleted'] as const;
 
 export default function FinancePage() {
+  const tMsg = useTranslations('screens.financePage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const tfin = useTranslations('rd.finance');
   const { token, company } = useAuth();
@@ -129,12 +135,6 @@ export default function FinancePage() {
   const [debtsSubTab, setDebtsSubTab] = useState<'receivables' | 'payables'>('receivables');
 
   // Data States
-  const [dashboardMetrics, setDashboardMetrics] = useState<FinanceDashboardMetrics | null>(null);
-  const [journal, setJournal] = useState<TransactionJournal | null>(null);
-  const [accounts, setAccounts] = useState<CashAccount[]>([]);
-  const [txTypes, setTxTypes] = useState<TransactionType[]>([]);
-  const [counterparties, setCounterparties] = useState<Counterparty[]>([]);
-  const [, setLoading] = useState(true);
   // Operations filters live in the URL and are remembered per user; a new filter or view starts at page 1.
   const lf = useFilterState('finance.ops', FILTER_DEFAULTS);
   const { account: accountFilter, counterparty: counterpartyFilter } = lf.values;
@@ -172,55 +172,39 @@ export default function FinancePage() {
   const [restoringTxId, setRestoringTxId] = useState<string | null>(null);
 
 
-  // Fetch Core Data
+  // Core data: React Query loads it and refetches when the filters change.
+  // Determine direction filter based on tab
+  let dirParam = '';
+  if (activeTab === 'income') dirParam = 'INCOME';
+  else if (activeTab === 'expense') dirParam = 'EXPENSE';
+  else if (activeTab === 'transfers') dirParam = 'TRANSFER';
+
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: '25',
+  });
+  if (dateFrom) params.set('date_from', dateFrom);
+  if (dateTo) params.set('date_to', dateTo);
+  if (dirParam) params.set('direction', dirParam);
+  if (accountFilter) params.set('accountId', accountFilter);
+  if (counterpartyFilter) params.set('counterpartyId', counterpartyFilter);
+
+  const journalEndpoint = `${activeTab === 'deleted' ? '/finance/transactions/deleted' : '/finance/transactions'}?${params}`;
+  const metricsQuery = useApiQuery<FinanceDashboardMetrics>('/finance/dashboard');
+  const journalQuery = useApiQuery<TransactionJournal>(journalEndpoint, { keepPrevious: true });
+  const accountsQuery = useApiQuery<CashAccount[]>('/finance/accounts');
+  const txTypesQuery = useApiQuery<TransactionType[]>('/finance/transaction-types');
+  const counterpartiesQuery = useApiQuery<Counterparty[]>('/sales/counterparties');
+  const dashboardMetrics = metricsQuery.data ?? null;
+  const journal = journalQuery.data ?? null;
+  const accounts = accountsQuery.data ?? EMPTY_ACCOUNTS;
+  const txTypes = txTypesQuery.data ?? EMPTY_TX_TYPES;
+  const counterparties = Array.isArray(counterpartiesQuery.data) ? counterpartiesQuery.data : EMPTY_COUNTERPARTIES;
+  const invalidateApi = useInvalidateApi();
+  /** Reloads everything the page shows (after a write). */
   const fetchData = useCallback(async () => {
-    if (!token || !company) return;
-    setLoading(true);
-    const opts = { token, tenantId: company.id, locale };
-
-    // Determine direction filter based on tab
-    let dirParam = '';
-    if (activeTab === 'income') dirParam = 'INCOME';
-    else if (activeTab === 'expense') dirParam = 'EXPENSE';
-    else if (activeTab === 'transfers') dirParam = 'TRANSFER';
-
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: '25',
-    });
-    if (dateFrom) params.set('date_from', dateFrom);
-    if (dateTo) params.set('date_to', dateTo);
-    if (dirParam) params.set('direction', dirParam);
-    if (accountFilter) params.set('accountId', accountFilter);
-    if (counterpartyFilter) params.set('counterpartyId', counterpartyFilter);
-
-    try {
-      const [metrics, jour, accs, types, cps] = await Promise.all([
-        apiFetch<FinanceDashboardMetrics>('/finance/dashboard', opts),
-        apiFetch<TransactionJournal>(
-          `${activeTab === 'deleted' ? '/finance/transactions/deleted' : '/finance/transactions'}?${params}`,
-          opts,
-        ),
-        apiFetch<CashAccount[]>('/finance/accounts', opts),
-        apiFetch<TransactionType[]>('/finance/transaction-types', opts),
-        apiFetch<Counterparty[]>('/sales/counterparties', opts),
-      ]);
-      setDashboardMetrics(metrics);
-      setJournal(jour);
-      setAccounts(accs);
-      setTxTypes(types);
-      setCounterparties(Array.isArray(cps) ? cps : []);
-    } catch (e) {
-      console.error('Failed to load finance data:', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, company, locale, page, dateFrom, dateTo, activeTab, accountFilter, counterpartyFilter]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-    fetchData();
-  }, [fetchData]);
+    await Promise.all([invalidateApi('/finance'), invalidateApi('/sales/counterparties')]);
+  }, [invalidateApi]);
 
   // Open transaction creation
   const handleOpenDrawer = (
@@ -252,9 +236,9 @@ export default function FinancePage() {
       });
       setEditingTx(null);
       fetchData();
-      toast.success(isRu ? 'Операция сохранена' : 'Operatsiya muvaffaqiyatli saqlandi');
+      toast.success(tMsg('operatsiyaMuvaffaqiyatliSaqlandi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при сохранении' : 'Saqlashda xatolik'));
+      toast.error(errorMessage(err) || (tMsg('saqlashdaXatolik')));
     } finally {
       setSavingEdit(false);
     }
@@ -278,12 +262,10 @@ export default function FinancePage() {
       setStornoReason('');
       fetchData();
       toast.success(
-        isRu
-          ? 'Операция успешно аннулирована (Сторно)'
-          : 'Operatsiya muvaffaqiyatli bekor qilindi (Storno)',
+        tMsg('operatsiyaMuvaffaqiyatliBekorQilindiStor'),
       );
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при аннулировании' : 'Bekor qilishda xatolik'));
+      toast.error(errorMessage(err) || (tMsg('bekorQilishdaXatolik')));
     } finally {
       setStornoLoading(false);
     }
@@ -301,14 +283,12 @@ export default function FinancePage() {
       });
       setDeletingTx(null);
       await fetchData();
-      toast.success(isRu ? 'Операция перемещена в корзину' : 'Operatsiya savatga ko‘chirildi');
+      toast.success(tMsg('operatsiyaSavatgaKochirildi'));
     } catch (err: unknown) {
       toast.error(
         err instanceof Error && err.message
           ? err.message
-          : isRu
-            ? 'Ошибка при удалении операции'
-            : 'Operatsiyani o‘chirishda xatolik',
+          : tMsg('operatsiyaniOchirishdaXatolik'),
       );
     } finally {
       setDeleteLoading(false);
@@ -327,17 +307,13 @@ export default function FinancePage() {
       });
       await fetchData();
       toast.success(
-        isRu
-          ? 'Операция возвращена в журнал со статусом «Аннулирован»'
-          : 'Operatsiya jurnalga bekor qilingan holatda qaytarildi',
+        tMsg('operatsiyaJurnalgaBekorQilinganHolatda'),
       );
     } catch (err: unknown) {
       toast.error(
         err instanceof Error && err.message
           ? err.message
-          : isRu
-            ? 'Ошибка при восстановлении'
-            : 'Qaytarishda xatolik',
+          : tMsg('qaytarishdaXatolik'),
       );
     } finally {
       setRestoringTxId(null);
@@ -347,9 +323,9 @@ export default function FinancePage() {
   const totalPages = journal ? Math.ceil(journal.total / journal.limit) : 1;
 
   const opsFilterDefs: FilterDef[] = [
-    { key: 'account', kind: 'select', label: isRu ? 'Касса' : 'Kassa', options: accounts.map((a) => ({ value: a.id, label: `${getLocalizedName(a.name, locale)} (${a.currency})` })) },
-    { key: 'counterparty', kind: 'select', label: isRu ? 'Контрагент' : 'Kontragent', searchable: true, options: counterparties.map((cp) => ({ value: cp.id, label: cp.name })) },
-    { key: 'period', kind: 'period', label: isRu ? 'Период' : 'Davr' },
+    { key: 'account', kind: 'select', label: tMsg('kassa'), options: accounts.map((a) => ({ value: a.id, label: `${getLocalizedName(a.name, locale)} (${a.currency})` })) },
+    { key: 'counterparty', kind: 'select', label: tMsg('kontragent'), searchable: true, options: counterparties.map((cp) => ({ value: cp.id, label: cp.name })) },
+    { key: 'period', kind: 'period', label: tMsg('davr') },
   ];
 
   return (
@@ -366,7 +342,7 @@ export default function FinancePage() {
       >
         <div>
           <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)', margin: 0 }}>
-            {isRu ? 'Финансы' : 'Moliya'}
+            {tMsg('moliya')}
           </h1>
           <p style={{ marginTop: 'var(--space-1)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{tfin('subtitle')}</p>
         </div>
@@ -383,7 +359,7 @@ export default function FinancePage() {
             }}
           >
             <Plus size={16} aria-hidden />
-            <span>{isRu ? 'Приход' : 'Kirim qo‘shish'}</span>
+            <span>{tMsg('kirimQoshish')}</span>
           </Button>
 
           <Button
@@ -396,7 +372,7 @@ export default function FinancePage() {
             }}
           >
             <Minus size={16} />
-            <span>{isRu ? 'Расход' : 'Chiqim qo‘shish'}</span>
+            <span>{tMsg('chiqimQoshish')}</span>
           </Button>
 
           <Button
@@ -405,27 +381,27 @@ export default function FinancePage() {
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <ArrowLeftRight size={16} />
-            <span>{isRu ? 'Перевод / Обмен' : 'O‘tkazma / Konvertatsiya'}</span>
+            <span>{tMsg('otkazmaKonvertatsiya')}</span>
           </Button>
         </div>
       </div>
 
       {/* ─── Cash balances (always visible) ─────────────── */}
-      <StatCardGrid label={isRu ? 'Остатки денег' : 'Pul qoldiqlari'} count={3}>
+      <StatCardGrid label={tMsg('pulQoldiqlari')} count={3}>
         <StatCard
-          label={isRu ? 'Долларовая касса' : 'Dollar kassa'}
+          label={tMsg('dollarKassa')}
           loading={!dashboardMetrics}
           value={dashboardMetrics ? formatCurrency(dashboardMetrics.balances.dollarKassa, locale, dashboardMetrics.balances.accountCurrencies.dollarKassa) : null}
           negative={Boolean(dashboardMetrics && dashboardMetrics.balances.dollarKassa < 0)}
         />
         <StatCard
-          label={isRu ? 'Наличная касса' : 'Naqd kassa'}
+          label={tMsg('naqdKassa')}
           loading={!dashboardMetrics}
           value={dashboardMetrics ? formatCurrency(dashboardMetrics.balances.naqdKassa, locale, dashboardMetrics.balances.accountCurrencies.naqdKassa) : null}
           negative={Boolean(dashboardMetrics && dashboardMetrics.balances.naqdKassa < 0)}
         />
         <StatCard
-          label={isRu ? 'Расчетный счет' : 'Hisobraqam'}
+          label={tMsg('hisobraqam')}
           loading={!dashboardMetrics}
           value={dashboardMetrics ? formatCurrency(dashboardMetrics.balances.hisobRaqam, locale, dashboardMetrics.balances.accountCurrencies.hisobRaqam) : null}
           negative={Boolean(dashboardMetrics && dashboardMetrics.balances.hisobRaqam < 0)}
@@ -445,7 +421,7 @@ export default function FinancePage() {
         {[
           { id: 'dashboard', label: tfin('overview') },
           { id: 'journal', label: tfin('operations') },
-          { id: 'debts', label: isRu ? 'Взаиморасчеты (Долги)' : 'Qarzdorlik nazorati' },
+          { id: 'debts', label: tMsg('qarzdorlikNazorati') },
         ].map((tab) => {
           const isActive = tab.id === 'journal' ? OPS_VIEWS.includes(activeTab as (typeof OPS_VIEWS)[number]) : activeTab === tab.id;
           return (
@@ -503,7 +479,7 @@ export default function FinancePage() {
                 }}
               >
                 <Clock size={18} color="var(--color-primary-500)" />
-                <span>{isRu ? 'Динамика поступлений и списаний' : 'Kirim va Chiqim dinamikasi'}</span>
+                <span>{tMsg('kirimVaChiqimDinamikasi')}</span>
               </div>
 
               <AccountFlowTable today={dashboardMetrics?.today.byAccount ?? []} month={dashboardMetrics?.month.byAccount ?? []} locale={locale} />
@@ -524,33 +500,33 @@ export default function FinancePage() {
               >
                 <Users size={18} color="var(--color-primary-500)" />
                 <span>
-                  {isRu ? 'Взаиморасчеты с контрагентами' : 'Kontragentlar bilan qarzdorlik'}
+                  {tMsg('kontragentlarBilanQarzdorlik')}
                 </span>
               </div>
 
-              <StatCardGrid label={isRu ? 'Взаиморасчеты' : 'Qarzdorlik'} count={2}>
+              <StatCardGrid label={tMsg('qarzdorlik')} count={2}>
                 <StatCard
-                  label={isRu ? 'Ожидаемые поступления (Дебиторка)' : 'Kutilayotgan tushumlar (Debitorlik)'}
+                  label={tMsg('kutilayotganTushumlarDebitorlik')}
                   loading={!dashboardMetrics}
                   value={<MultiCurrencyValue inherit items={dashboardMetrics?.debts.receivablesByCurrency} locale={locale} />}
                   secondary={
                     (dashboardMetrics?.debts.customerAdvancesByCurrency.length ?? 0) > 0 ? (
                       <>
-                        {isRu ? 'Авансы клиентов' : 'Mijozlar avansi'}: <MultiCurrencyValue inherit items={dashboardMetrics?.debts.customerAdvancesByCurrency} locale={locale} />
+                        {tMsg('mijozlarAvansi')}: <MultiCurrencyValue inherit items={dashboardMetrics?.debts.customerAdvancesByCurrency} locale={locale} />
                       </>
-                    ) : isRu ? 'Клиенты должны нам' : 'Mijozlar bizga to‘lashi kerak'
+                    ) : tMsg('mijozlarBizgaTolashiKerak')
                   }
                 />
                 <StatCard
-                  label={isRu ? 'К оплате поставщикам (Кредиторка)' : 'Bizning qarzlarimiz (Kreditorlik)'}
+                  label={tMsg('bizningQarzlarimizKreditorlik')}
                   loading={!dashboardMetrics}
                   value={<MultiCurrencyValue inherit items={dashboardMetrics?.debts.payablesByCurrency} locale={locale} />}
                   secondary={
                     (dashboardMetrics?.debts.supplierAdvancesByCurrency.length ?? 0) > 0 ? (
                       <>
-                        {isRu ? 'Авансы поставщикам' : 'Ta’minotchilarga avanslar'}: <MultiCurrencyValue inherit items={dashboardMetrics?.debts.supplierAdvancesByCurrency} locale={locale} />
+                        {tMsg('taminotchilargaAvanslar')}: <MultiCurrencyValue inherit items={dashboardMetrics?.debts.supplierAdvancesByCurrency} locale={locale} />
                       </>
-                    ) : isRu ? 'Мы должны поставщикам' : 'Ta’minotchilarga to‘lashimiz kerak'
+                    ) : tMsg('taminotchilargaTolashimizKerak')
                   }
                 />
               </StatCardGrid>
@@ -568,17 +544,16 @@ export default function FinancePage() {
               }}
             >
               <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, margin: 0 }}>
-                {isRu ? 'Последние финансовые операции' : 'So‘nggi moliyaviy amallar'}
+                {tMsg('songgiMoliyaviyAmallar')}
               </h3>
               <Button variant="secondary" size="sm" onClick={() => setActiveTab('journal')}>
-                {isRu ? 'Смотреть все' : 'Barchasini ko‘rish'}
+                {tMsg('barchasiniKorish')}
               </Button>
             </div>
 
             <TransactionsTable
               transactions={journal?.data.slice(0, 10) || []}
               locale={locale}
-              isRu={isRu}
               onEdit={(tx) => {
                 setEditingTx(tx);
                 setEditComment(tx.comment || '');
@@ -614,14 +589,14 @@ export default function FinancePage() {
                 onChange={(v) => setActiveTab((v || 'journal') as typeof activeTab)}
                 options={[
                   { value: 'journal', label: tIn('hammasi') },
-                  { value: 'income', label: isRu ? 'Приходы' : 'Kirimlar' },
-                  { value: 'expense', label: isRu ? 'Расходы' : 'Chiqimlar' },
-                  { value: 'transfers', label: isRu ? 'Переводы' : 'O‘tkazmalar' },
-                  { value: 'deleted', label: isRu ? 'Удалённые' : 'O‘chirilganlar' },
+                  { value: 'income', label: tMsg('kirimlar') },
+                  { value: 'expense', label: tMsg('chiqimlar') },
+                  { value: 'transfers', label: tMsg('otkazmalar') },
+                  { value: 'deleted', label: tMsg('ochirilganlar') },
                 ]}
               />
               <span className="rd-toolbar-spacer" />
-              <Button aria-label={isRu ? 'Обновить' : 'Yangilash'} title={isRu ? 'Обновить' : 'Yangilash'} variant="secondary" size="sm" onClick={() => fetchData()}>
+              <Button aria-label={tMsg('yangilash')} title={tMsg('yangilash')} variant="secondary" size="sm" onClick={() => fetchData()}>
                 <RefreshCw size={14} />
               </Button>
             </div>
@@ -633,7 +608,6 @@ export default function FinancePage() {
           <TransactionsTable
             transactions={journal?.data || []}
             locale={locale}
-            isRu={isRu}
             onEdit={(tx) => {
               setEditingTx(tx);
               setEditComment(tx.comment || '');
@@ -662,7 +636,7 @@ export default function FinancePage() {
               }}
             >
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
-                {isRu ? 'Всего записей' : 'Jami yozuvlar'}: {journal?.total}
+                {tMsg('jamiYozuvlar')}: {journal?.total}
               </div>
               <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                 <Button
@@ -671,7 +645,7 @@ export default function FinancePage() {
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
-                  {isRu ? 'Назад' : 'Oldingi'}
+                  {tMsg('oldingi')}
                 </Button>
                 <span
                   style={{
@@ -689,7 +663,7 @@ export default function FinancePage() {
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 >
-                  {isRu ? 'Вперед' : 'Keyingi'}
+                  {tMsg('keyingi')}
                 </Button>
               </div>
             </div>
@@ -711,12 +685,12 @@ export default function FinancePage() {
           >
             <SegmentedFilter
               name="debts"
-              label={isRu ? 'Чьи долги' : 'Kimning qarzi'}
+              label={tMsg('kimningQarzi')}
               value={debtsSubTab}
               onChange={(v) => v && setDebtsSubTab(v as 'receivables' | 'payables')}
               options={[
-                { value: 'receivables', label: isRu ? 'Дебиторка (Нам должны)' : 'Mijozlarimiz qarzi (Debitorlik)' },
-                { value: 'payables', label: isRu ? 'Кредиторка (Мы должны)' : 'Bizning qarzlarimiz (Kreditorlik)' },
+                { value: 'receivables', label: tMsg('mijozlarimizQarziDebitorlik') },
+                { value: 'payables', label: tMsg('bizningQarzlarimizKreditorlik2') },
               ]}
             />
           </div>
@@ -725,19 +699,15 @@ export default function FinancePage() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border-subtle)', textAlign: 'left' }}>
-                  <th style={{ padding: '10px 12px' }}>{isRu ? 'Контрагент' : 'Kontragent'}</th>
-                  <th style={{ padding: '10px 12px' }}>{isRu ? 'Телефон' : 'Telefon'}</th>
+                  <th style={{ padding: '10px 12px' }}>{tMsg('kontragent')}</th>
+                  <th style={{ padding: '10px 12px' }}>{tMsg('telefon')}</th>
                   <th style={{ padding: '10px 12px', textAlign: 'right' }}>
                     {debtsSubTab === 'receivables'
-                      ? isRu
-                        ? 'Сумма долга нам'
-                        : 'Bizga to‘lashi kerak'
-                      : isRu
-                      ? 'Сумма нашего долга'
-                      : 'Biz to‘lashimiz kerak'}
+                      ? tMsg('bizgaTolashiKerak')
+                      : tMsg('bizTolashimizKerak')}
                   </th>
                   <th style={{ padding: '10px 12px', textAlign: 'center' }}>
-                    {isRu ? 'Действие' : 'Amal'}
+                    {tMsg('amal')}
                   </th>
                 </tr>
               </thead>
@@ -772,7 +742,7 @@ export default function FinancePage() {
                               )}
                             >
                               {debtsSubTab === 'receivables' ? <Plus size={14} /> : <Minus size={14} />}
-                              <span>{debtsSubTab === 'receivables' ? isRu ? 'Приход' : 'Kirim' : isRu ? 'Оплатить' : 'To‘lov'}</span>
+                              <span>{debtsSubTab === 'receivables' ? tMsg('kirim') : tMsg('tolov')}</span>
                             </Button>
                           </td>
                         </tr>
@@ -787,8 +757,8 @@ export default function FinancePage() {
                   <tr>
                     <td colSpan={4} style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
                       {debtsSubTab === 'receivables'
-                        ? isRu ? 'Никто нам не должен.' : 'Hozircha bizga hech kim qarzdor emas.'
-                        : isRu ? 'У нас нет долгов перед контрагентами.' : 'Hozircha kontragentlar oldida qarzimiz yo‘q.'}
+                        ? tMsg('hozirchaBizgaHechKimQarzdor')
+                        : tMsg('hozirchaKontragentlarOldidaQarzimizYoq')}
                     </td>
                   </tr>
                 )}
@@ -808,7 +778,6 @@ export default function FinancePage() {
           txTypes={txTypes}
           counterparties={counterparties}
           locale={locale}
-          isRu={isRu}
           token={token}
           companyId={company?.id}
           onClose={() => {
@@ -818,7 +787,7 @@ export default function FinancePage() {
           }}
           onSuccess={() => {
             fetchData();
-            toast.success(isRu ? 'Операция успешно проведена' : 'Operatsiya muvaffaqiyatli saqlandi');
+            toast.success(tMsg('operatsiyaMuvaffaqiyatliSaqlandi2'));
           }}
         />
       )}
@@ -827,22 +796,22 @@ export default function FinancePage() {
       {editingTx && (
         <Modal icon={<Pencil size={20} />}
           isOpen={true}
-          title={isRu ? 'Редактировать операцию' : 'Operatsiyani tahrirlash'}
+          title={tMsg('operatsiyaniTahrirlash')}
           onClose={() => setEditingTx(null)}
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setEditingTx(null)} disabled={savingEdit}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tMsg('bekorQilish')}
               </Button>
               <Button variant="primary" onClick={handleSaveEdit} disabled={savingEdit}>
-                {savingEdit ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : isRu ? 'Сохранить' : 'Saqlash'}
+                {savingEdit ? (tMsg('saqlanmoqda')) : tMsg('saqlash')}
               </Button>
             </>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <Select
-              label={isRu ? 'Категория' : 'Kategoriya'}
+              label={tMsg('kategoriya')}
               options={txTypes
                 .filter((t) => t.direction === editingTx.direction)
                 .map((t) => ({
@@ -861,10 +830,10 @@ export default function FinancePage() {
                   marginBottom: '6px',
                 }}
               >
-                {isRu ? 'Примечание' : 'Izoh'}
+                {tMsg('izoh')}
               </label>
               <Input
-                placeholder={isRu ? 'Примечание...' : 'Izoh...'}
+                placeholder={tMsg('izoh2')}
                 value={editComment}
                 onChange={(e) => setEditComment(e.target.value)}
               />
@@ -877,12 +846,12 @@ export default function FinancePage() {
       {stornoTx && (
         <Modal icon={<Undo2 size={20} />} tone="warning"
           isOpen={true}
-          title={isRu ? 'Сторнирование операции' : 'Operatsiyani stornolash'}
+          title={tMsg('operatsiyaniStornolash')}
           onClose={() => setStornoTx(null)}
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setStornoTx(null)} disabled={stornoLoading}>
-                {isRu ? 'Назад' : 'Orqaga'}
+                {tMsg('orqaga')}
               </Button>
               <Button
                 variant="danger"
@@ -890,12 +859,8 @@ export default function FinancePage() {
                 disabled={stornoLoading}
               >
                 {stornoLoading
-                  ? isRu
-                    ? 'Аннулирование...'
-                    : 'Bekor qilinmoqda...'
-                  : isRu
-                  ? 'Подтвердить Сторно'
-                  : 'Bekor qilishni tasdiqlash'}
+                  ? tMsg('bekorQilinmoqda')
+                  : tMsg('bekorQilishniTasdiqlash')}
               </Button>
             </>
           }
@@ -916,11 +881,9 @@ export default function FinancePage() {
             >
               <AlertCircle size={20} style={{ flexShrink: 0 }} />
               <div>
-                <strong>{isRu ? 'Внимание!' : 'Diqqat!'}</strong>
+                <strong>{tMsg('diqqat')}</strong>
                 <p style={{ margin: '4px 0 0 0' }}>
-                  {isRu
-                    ? 'Сторнирование восстановит остатки кассы и задолженности контрагентов в исходное состояние.'
-                    : 'Ushbu operatsiya bekor qilinadi (Storno). Kassa qoldig‘i va kontragent qarzlari avvalgi holatiga qaytariladi.'}
+                  {tMsg('ushbuOperatsiyaBekorQilinadiStorno')}
                 </p>
               </div>
             </div>
@@ -934,10 +897,10 @@ export default function FinancePage() {
                   marginBottom: '6px',
                 }}
               >
-                {isRu ? 'Причина отмены (обязательно)' : 'Bekor qilish sababi'}
+                {tMsg('bekorQilishSababi')}
               </label>
               <Input
-                placeholder={isRu ? 'Укажите причину...' : 'Sababini yozing...'}
+                placeholder={tMsg('sababiniYozing')}
                 value={stornoReason}
                 onChange={(e) => setStornoReason(e.target.value)}
               />
@@ -950,7 +913,7 @@ export default function FinancePage() {
       {deletingTx && (
         <Modal icon={<Trash2 size={20} />} tone="error"
           isOpen={true}
-          title={isRu ? 'Переместить операцию в корзину?' : 'Operatsiyani savatga ko‘chirish?'}
+          title={tMsg('operatsiyaniSavatgaKochirish')}
           onClose={() => {
             if (!deleteLoading) setDeletingTx(null);
           }}
@@ -961,16 +924,12 @@ export default function FinancePage() {
                 onClick={() => setDeletingTx(null)}
                 disabled={deleteLoading}
               >
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tMsg('bekorQilish')}
               </Button>
               <Button variant="danger" onClick={handleDelete} disabled={deleteLoading}>
                 {deleteLoading
-                  ? isRu
-                    ? 'Перемещение...'
-                    : 'Ko‘chirilmoqda...'
-                  : isRu
-                    ? 'Переместить в корзину'
-                    : 'Savatga ko‘chirish'}
+                  ? tMsg('kochirilmoqda')
+                  : tMsg('savatgaKochirish')}
               </Button>
             </>
           }
@@ -992,12 +951,8 @@ export default function FinancePage() {
               <AlertCircle size={20} style={{ flexShrink: 0 }} />
               <p style={{ margin: 0 }}>
                 {deletingTx.status === 'POSTED'
-                  ? isRu
-                    ? 'Финансовый эффект будет отменён, а операция перемещена в корзину.'
-                    : 'Moliyaviy ta’siri qaytariladi va operatsiya savatga ko‘chiriladi.'
-                  : isRu
-                    ? 'Операция будет только перемещена в корзину; финансовые проводки не изменятся.'
-                    : 'Operatsiya faqat savatga ko‘chiriladi; moliyaviy harakatlar o‘zgarmaydi.'}
+                  ? tMsg('moliyaviyTasiriQaytariladiVaOperatsiya')
+                  : tMsg('operatsiyaFaqatSavatgaKochiriladiMoliyav')}
               </p>
             </div>
           </div>
@@ -1011,7 +966,6 @@ export default function FinancePage() {
 function TransactionsTable({
   transactions,
   locale,
-  isRu,
   onEdit,
   onStorno,
   onDelete,
@@ -1021,7 +975,6 @@ function TransactionsTable({
 }: {
   transactions: FinanceTransaction[];
   locale: string;
-  isRu: boolean;
   onEdit: (tx: FinanceTransaction) => void;
   onStorno: (tx: FinanceTransaction) => void;
   onDelete: (tx: FinanceTransaction) => void;
@@ -1029,6 +982,7 @@ function TransactionsTable({
   isDeletedView?: boolean;
   restoringTxId: string | null;
 }) {
+  const tMsg = useTranslations('screens.financePage');
   if (transactions.length === 0) {
     return (
       <div
@@ -1040,12 +994,8 @@ function TransactionsTable({
         }}
       >
         {isDeletedView
-          ? isRu
-            ? 'Корзина пуста'
-            : 'Savat bo‘sh'
-          : isRu
-            ? 'Операций не найдено'
-            : 'Operatsiyalar mavjud emas'}
+          ? tMsg('savatBosh')
+          : tMsg('operatsiyalarMavjudEmas')}
       </div>
     );
   }
@@ -1055,14 +1005,14 @@ function TransactionsTable({
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
         <thead>
           <tr style={{ borderBottom: '1px solid var(--color-border-subtle)', textAlign: 'left' }}>
-            <th style={{ padding: '10px 12px' }}>{isRu ? 'Дата' : 'Sana'}</th>
-            <th style={{ padding: '10px 12px' }}>{isRu ? 'Тип' : 'Turi'}</th>
-            <th style={{ padding: '10px 12px' }}>{isRu ? 'Счёт' : 'Kassa / Hisob'}</th>
-            <th style={{ padding: '10px 12px' }}>{isRu ? 'Контрагент' : 'Kontragent'}</th>
-            <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'Сумма' : 'Summa'}</th>
-            <th style={{ padding: '10px 12px' }}>{isRu ? 'Категория' : 'Kategoriya'}</th>
-            <th style={{ padding: '10px 12px' }}>{isRu ? 'Статус' : 'Holat'}</th>
-            <th style={{ padding: '10px 12px', textAlign: 'center' }}>{isRu ? 'Действия' : 'Amallar'}</th>
+            <th style={{ padding: '10px 12px' }}>{tMsg('sana')}</th>
+            <th style={{ padding: '10px 12px' }}>{tMsg('turi')}</th>
+            <th style={{ padding: '10px 12px' }}>{tMsg('kassaHisob')}</th>
+            <th style={{ padding: '10px 12px' }}>{tMsg('kontragent')}</th>
+            <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tMsg('summa')}</th>
+            <th style={{ padding: '10px 12px' }}>{tMsg('kategoriya')}</th>
+            <th style={{ padding: '10px 12px' }}>{tMsg('holat')}</th>
+            <th style={{ padding: '10px 12px', textAlign: 'center' }}>{tMsg('amallar')}</th>
           </tr>
         </thead>
         <tbody>
@@ -1093,16 +1043,10 @@ function TransactionsTable({
                     {!isIncome && !isExpense && <ArrowLeftRight size={16} color="var(--color-info-700)" />}
                     <span style={{ fontWeight: 500 }}>
                       {isIncome
-                        ? isRu
-                          ? 'Приход'
-                          : 'Kirim'
+                        ? tMsg('kirim')
                         : isExpense
-                        ? isRu
-                          ? 'Расход'
-                          : 'Chiqim'
-                        : isRu
-                        ? 'Перевод'
-                        : 'O‘tkazma'}
+                        ? tMsg('chiqim')
+                        : tMsg('otkazma')}
                     </span>
                   </div>
                 </td>
@@ -1154,7 +1098,7 @@ function TransactionsTable({
                         </span>
                       ) : (
                         <span style={{ color: 'var(--color-error-700)', fontSize: 'var(--text-xs)' }}>
-                          {isRu ? 'Нет суммы зачисления' : 'Kirim summasi aniqlanmagan'}
+                          {tMsg('kirimSummasiAniqlanmagan')}
                         </span>
                       )}
                       {displayExchangeRate != null && (
@@ -1190,9 +1134,9 @@ function TransactionsTable({
 
                 <td style={{ padding: '12px' }}>
                   {isCancelled ? (
-                    <Badge variant="error">{isRu ? 'Аннулирован' : 'Bekor qilingan'}</Badge>
+                    <Badge variant="error">{tMsg('bekorQilingan')}</Badge>
                   ) : (
-                    <Badge variant="success">{isRu ? 'Проведено' : 'Tasdiqlangan'}</Badge>
+                    <Badge variant="success">{tMsg('tasdiqlangan')}</Badge>
                   )}
                 </td>
 
@@ -1206,22 +1150,14 @@ function TransactionsTable({
                         disabled={restoringTxId === tx.id}
                         aria-label={
                           restoringTxId === tx.id
-                            ? isRu
-                              ? 'Восстановление...'
-                              : 'Qaytarilmoqda...'
-                            : isRu
-                              ? 'Вернуть в журнал'
-                              : 'Jurnalga qaytarish'
+                            ? tMsg('qaytarilmoqda')
+                            : tMsg('jurnalgaQaytarish')
                         }
                       >
                         <RotateCcw size={14} />
                         {restoringTxId === tx.id
-                          ? isRu
-                            ? 'Восстановление...'
-                            : 'Qaytarilmoqda...'
-                          : isRu
-                            ? 'Вернуть в журнал'
-                            : 'Jurnalga qaytarish'}
+                          ? tMsg('qaytarilmoqda')
+                          : tMsg('jurnalgaQaytarish')}
                       </Button>
                     ) : (
                       <>
@@ -1231,7 +1167,7 @@ function TransactionsTable({
                               size="sm"
                               variant="secondary"
                               onClick={() => onEdit(tx)}
-                              aria-label={isRu ? 'Редактировать операцию' : 'Operatsiyani tahrirlash'}
+                              aria-label={tMsg('operatsiyaniTahrirlash')}
                             >
                               <Edit2 size={14} />
                             </Button>
@@ -1239,7 +1175,7 @@ function TransactionsTable({
                               size="sm"
                               variant="danger-outline"
                               onClick={() => onStorno(tx)}
-                              aria-label={isRu ? 'Аннулировать операцию' : 'Operatsiyani bekor qilish'}
+                              aria-label={tMsg('operatsiyaniBekorQilish')}
                             >
                               <XCircle size={14} />
                             </Button>
@@ -1249,7 +1185,7 @@ function TransactionsTable({
                           size="sm"
                           variant="danger-outline"
                           onClick={() => onDelete(tx)}
-                          aria-label={isRu ? 'Переместить в корзину' : 'Savatga ko‘chirish'}
+                          aria-label={tMsg('savatgaKochirish')}
                         >
                           <Trash2 size={14} />
                         </Button>
@@ -1275,7 +1211,6 @@ function FinanceTransactionDrawer({
   txTypes,
   counterparties,
   locale,
-  isRu,
   token,
   companyId,
   onClose,
@@ -1288,12 +1223,12 @@ function FinanceTransactionDrawer({
   txTypes: TransactionType[];
   counterparties: Counterparty[];
   locale: string;
-  isRu: boolean;
   token: string | null;
   companyId?: string;
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const tMsg = useTranslations('screens.financePage');
   const isTransferOrExchange = mode === 'transfer' || mode === 'exchange';
   const preferredAccount = accounts.find((account) => account.currency === prefilledSettlement?.currency);
   const initialFromAccount = preferredAccount ?? accounts[0];
@@ -1307,8 +1242,6 @@ function FinanceTransactionDrawer({
   const [accountId, setAccountId] = useState(initialFromAccount?.id || '');
   const [toAccountId, setToAccountId] = useState(initialToAccount?.id || '');
   const [amount, setAmount] = useState('');
-  // F8 / ADR 0022: the currency is the chosen cash account's (or the settlement's), never a tenant-level guess.
-  const [currency, setCurrency] = useState(prefilledSettlement?.currency || initialFromAccount?.currency || '');
   const [counterpartyId, setCounterpartyId] = useState(prefilledCounterpartyId || '');
   // ADVANCE: money taken (income) or paid (expense) ahead; it stays on the counterparty instead of closing open documents.
   const [settlementSide, setSettlementSide] = useState<'CUSTOMER' | 'SUPPLIER' | 'ADVANCE' | ''>(prefilledSettlement?.side || '');
@@ -1322,8 +1255,19 @@ function FinanceTransactionDrawer({
   const [targetAmount, setTargetAmount] = useState('');
 
   // Document linking fields
-  const [sourceDocId, setSourceDocId] = useState<string>('');
-  const [openDocuments, setOpenDocuments] = useState<OpenDocument[]>([]);
+  const [pickedSourceDocId, setSourceDocId] = useState<string>('');
+  // Open documents of the chosen counterparty: invoices for income, receipts for expense.
+  const openDocsEndpoint = !counterpartyId || isTransferOrExchange
+    ? null
+    : mode === 'income'
+      ? `/sales/invoices?counterpartyId=${counterpartyId}&status=POSTED`
+      : mode === 'expense'
+        ? `/purchases/receipts?counterpartyId=${counterpartyId}&status=POSTED`
+        : null;
+  const openDocsQuery = useApiQuery<OpenDocument[]>(openDocsEndpoint);
+  const openDocuments = openDocsEndpoint && Array.isArray(openDocsQuery.data)
+    ? openDocsQuery.data.filter((d) => Number(d.paidAmount) < Number(d.totalAmount))
+    : EMPTY_OPEN_DOCUMENTS;
 
   const fromAccount = accounts.find((a) => a.id === accountId);
   const toAccount = accounts.find((a) => a.id === toAccountId);
@@ -1336,7 +1280,9 @@ function FinanceTransactionDrawer({
     ? validAccounts
     : validAccounts.filter((account) => account.currency === prefilledSettlement.currency);
   const compatibleOpenDocuments = openDocuments.filter((document) => !fromAccount || document.currency === fromAccount.currency);
-  const selectedSourceDocument = compatibleOpenDocuments.find((document) => document.id === sourceDocId);
+  // A pick only counts while that document is still offered (counterparty, mode and account unchanged).
+  const selectedSourceDocument = compatibleOpenDocuments.find((document) => document.id === pickedSourceDocId);
+  const sourceDocId = selectedSourceDocument ? pickedSourceDocId : '';
   const settlementSideOptions: Array<'CUSTOMER' | 'SUPPLIER' | 'ADVANCE'> = ['CUSTOMER', 'SUPPLIER', 'ADVANCE'];
   const isAdvance = settlementSide === 'ADVANCE';
   const isMultiCurrency = fromAccount && toAccount && fromAccount.currency !== toAccount.currency;
@@ -1355,78 +1301,24 @@ function FinanceTransactionDrawer({
     return String(Math.round(targetAmount * 100) / 100);
   };
 
-  // Sync currency with chosen account
-  useEffect(() => {
-    if (fromAccount && !isTransferOrExchange) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-      setCurrency(fromAccount.currency);
-    }
-  }, [fromAccount, isTransferOrExchange]);
-
-  // Fetch open documents when counterparty changes
-  useEffect(() => {
-    if (!counterpartyId || isTransferOrExchange || !token || !companyId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-      setOpenDocuments([]);
-      setSourceDocId('');
-      return;
-    }
-
-    const fetchDocs = async () => {
-      try {
-        if (mode === 'income') {
-          // Fetch open sales invoices
-          const invoices = await apiFetch<OpenDocument[]>(
-            `/sales/invoices?counterpartyId=${counterpartyId}&status=POSTED`,
-            { token, tenantId: companyId, locale },
-          );
-          setOpenDocuments(
-            Array.isArray(invoices)
-              ? invoices.filter((i) => Number(i.paidAmount) < Number(i.totalAmount))
-              : [],
-          );
-        } else if (mode === 'expense') {
-          // Fetch open purchase receipts
-          const receipts = await apiFetch<OpenDocument[]>(
-            `/purchases/receipts?counterpartyId=${counterpartyId}&status=POSTED`,
-            { token, tenantId: companyId, locale },
-          );
-          setOpenDocuments(
-            Array.isArray(receipts)
-              ? receipts.filter((r) => Number(r.paidAmount) < Number(r.totalAmount))
-              : [],
-          );
-        }
-      } catch (e) {
-        console.error('Failed to load open documents:', e);
-      }
-    };
-
-    fetchDocs();
-  }, [counterpartyId, mode, isTransferOrExchange, token, companyId, locale]);
-
   // Submit Handler
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!amount || Number(amount) <= 0) {
-      setError(isRu ? 'Введите корректную сумму' : 'Iltimos, to‘g‘ri summa kiriting');
+      setError(tMsg('iltimosTogriSummaKiriting'));
       return;
     }
 
     if (counterpartyId && !sourceDocId && !settlementSide) {
       setError(
-        isRu
-          ? 'Выберите сторону взаиморасчёта: клиент или поставщик'
-          : 'Hisob-kitob tomonini tanlang: mijoz yoki ta’minotchi',
+        tMsg('hisobKitobTomoniniTanlangMijoz'),
       );
       return;
     }
 
     if (mode === 'expense' && fromAccount && Number(fromAccount.balance) < Number(amount)) {
       setError(
-        isRu
-          ? `В кассе недостаточно средств. Доступно: ${formatCurrency(Number(fromAccount.balance), locale, fromAccount.currency)}`
-          : `Kassada mablag‘ yetarli emas. Mavjud: ${formatCurrency(Number(fromAccount.balance), locale, fromAccount.currency)}`,
+        tMsg('kassadaMablagYetarliEmasMavjud', { value: String(formatCurrency(Number(fromAccount.balance), locale, fromAccount.currency)) }),
       );
       return;
     }
@@ -1436,16 +1328,14 @@ function FinanceTransactionDrawer({
       if (Number(amount) > remaining + 0.000001) {
         const remainingText = formatCurrency(remaining, locale, selectedSourceDocument.currency);
         setError(
-          isRu
-            ? `Сумма больше остатка документа (${remainingText}). Уменьшите сумму или оставьте авто-закрытие по FIFO — излишек станет авансом.`
-            : `Summa hujjat qoldig‘idan (${remainingText}) katta. Summani kamaytiring yoki FIFO bo‘yicha avtomatik yopishni tanlang — ortiqchasi avans bo‘ladi.`,
+          tMsg('summaHujjatQoldigidanKattaSummani', { remainingText: String(remainingText) }),
         );
         return;
       }
     }
 
     if (!accountId || !fromAccount || (isTransferOrExchange && !toAccountId)) {
-      setError(isRu ? 'Выберите оба счёта для операции' : 'Amaliyot uchun hisoblarni tanlang');
+      setError(tMsg('amaliyotUchunHisoblarniTanlang'));
       return;
     }
 
@@ -1453,7 +1343,7 @@ function FinanceTransactionDrawer({
       const hasRate = Number.isFinite(Number(exchangeRate)) && Number(exchangeRate) > 0;
       const hasTargetAmount = Number.isFinite(Number(targetAmount)) && Number(targetAmount) > 0;
       if (!hasRate && !hasTargetAmount) {
-        setError(isRu ? 'Укажите курс или сумму зачисления' : 'Kurs yoki qabul qilinadigan summani kiriting');
+        setError(tMsg('kursYokiQabulQilinadiganSummani'));
         return;
       }
     }
@@ -1462,7 +1352,7 @@ function FinanceTransactionDrawer({
       fromAccount?.currency === 'USD' &&
       (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)
     ) {
-      setError(isRu ? 'Укажите курс UZS за 1 USD' : '1 USD uchun UZS kursini kiriting');
+      setError(tMsg('n1UsdUchunUzsKursini'));
       return;
     }
     if (
@@ -1471,7 +1361,7 @@ function FinanceTransactionDrawer({
       !isMultiCurrency &&
       (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)
     ) {
-      setError(isRu ? 'Укажите курс UZS за 1 USD' : '1 USD uchun UZS kursini kiriting');
+      setError(tMsg('n1UsdUchunUzsKursini'));
       return;
     }
 
@@ -1531,17 +1421,17 @@ function FinanceTransactionDrawer({
       onSuccess();
       onClose();
     } catch (e) {
-      setError(errorMessage(e) || (isRu ? 'Произошла ошибка' : 'Xatolik yuz berdi'));
+      setError(errorMessage(e) || (tMsg('xatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
   };
 
   const titleMap = {
-    income: isRu ? 'Добавить приход' : 'Kirim qo‘shish',
-    expense: isRu ? 'Добавить расход' : 'Chiqim qo‘shish',
-    transfer: isRu ? 'Перевод между счетами' : 'Kassalararo o‘tkazma',
-    exchange: isRu ? 'Конвертация валюты (USD ↔ UZS)' : 'Valyuta konvertatsiyasi',
+    income: tMsg('kirimQoshish2'),
+    expense: tMsg('chiqimQoshish2'),
+    transfer: tMsg('kassalararoOtkazma'),
+    exchange: tMsg('valyutaKonvertatsiyasi'),
   };
 
 
@@ -1550,9 +1440,7 @@ function FinanceTransactionDrawer({
       isOpen={true}
       title={titleMap[mode]}
       description={
-        isRu
-          ? 'После проведения сразу меняются остаток кассы и долг контрагента'
-          : 'Tasdiqlangach kassa qoldig‘i va kontragent qarzi darhol o‘zgaradi'
+        tMsg('tasdiqlangachKassaQoldigiVaKontragent')
       }
       icon={<Wallet size={20} />}
       size="md"
@@ -1561,7 +1449,7 @@ function FinanceTransactionDrawer({
       footer={
         <>
           <Button data-dialog-cancel variant="secondary" onClick={onClose} disabled={loading}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tMsg('bekorQilish')}
           </Button>
           <Button
             variant="primary"
@@ -1575,7 +1463,7 @@ function FinanceTransactionDrawer({
             }}
           >
             <CheckCircle2 size={16} aria-hidden />
-            {loading ? (isRu ? 'Сохранение…' : 'Saqlanmoqda…') : isRu ? 'Провести' : 'Tasdiqlash'}
+            {loading ? (tMsg('saqlanmoqda2')) : tMsg('tasdiqlash')}
           </Button>
         </>
       }
@@ -1605,12 +1493,8 @@ function FinanceTransactionDrawer({
         <Select
           label={
             isTransferOrExchange
-              ? isRu
-                ? 'Счёт списания (Откуда)'
-                : 'Qayerdan (Chiquvchi kassa)'
-              : isRu
-              ? 'Касса / Счёт'
-              : 'Kassa / Hisob'
+              ? tMsg('qayerdanChiquvchiKassa')
+              : tMsg('kassaHisob2')
           }
           options={availableAccounts.map((a) => ({
             value: a.id,
@@ -1635,7 +1519,7 @@ function FinanceTransactionDrawer({
         {/* Qayerga (Transfer uchun) */}
         {isTransferOrExchange && (
           <Select
-            label={isRu ? 'Счёт пополнения (Куда)' : 'Qayerga (Tushuvchi kassa)'}
+            label={tMsg('qayergaTushuvchiKassa')}
             options={validAccounts
               .filter((a) => a.id !== accountId)
               .map((a) => ({
@@ -1659,10 +1543,10 @@ function FinanceTransactionDrawer({
         {/* Summa */}
         <div>
           <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>
-            {isRu ? 'Сумма' : 'Summa'} ({fromAccount?.currency || currency}) *
+            {tMsg('summa')} ({fromAccount?.currency || prefilledSettlement?.currency || ''}) *
           </label>
           <MoneyInput
-            aria-label={isRu ? 'Сумма' : 'Summa'}
+            aria-label={tMsg('summa')}
             value={amount}
             onValueChange={(value) => {
               setAmount(value);
@@ -1676,10 +1560,10 @@ function FinanceTransactionDrawer({
         {!isTransferOrExchange && fromAccount?.currency === 'USD' && (
           <div>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>
-              {isRu ? 'Курс (1 USD = UZS) *' : 'Kurs (1 USD = UZS) *'}
+              {tMsg('kurs1UsdUzs')}
             </label>
             <MoneyInput
-              aria-label={isRu ? 'Курс' : 'Kurs'}
+              aria-label={tMsg('kurs')}
               value={exchangeRate}
               onValueChange={setExchangeRate}
               decimals={4}
@@ -1692,10 +1576,10 @@ function FinanceTransactionDrawer({
         {isTransferOrExchange && !isMultiCurrency && fromAccount?.currency === 'USD' && (
           <div>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>
-              {isRu ? 'Учётный курс (1 USD = UZS) *' : 'Hisob kursi (1 USD = UZS) *'}
+              {tMsg('hisobKursi1UsdUzs')}
             </label>
             <MoneyInput
-              aria-label={isRu ? 'Учётный курс' : 'Hisob kursi'}
+              aria-label={tMsg('hisobKursi')}
               value={exchangeRate}
               onValueChange={setExchangeRate}
               decimals={4}
@@ -1718,15 +1602,15 @@ function FinanceTransactionDrawer({
             }}
           >
             <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-primary-700)' }}>
-              {isRu ? 'Конвертация валюты' : 'Valyuta konvertatsiyasi'}
+              {tMsg('valyutaKonvertatsiyasi2')}
             </span>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <div>
                 <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>
-                  {isRu ? 'Курс (1 USD = UZS)' : 'Kurs (1 USD = UZS)'}
+                  {tMsg('kurs1UsdUzs2')}
                 </label>
                 <MoneyInput
-                  aria-label={isRu ? 'Курс' : 'Kurs'}
+                  aria-label={tMsg('kurs')}
                   value={exchangeRate}
                   decimals={4}
                   placeholder="12,800"
@@ -1738,10 +1622,10 @@ function FinanceTransactionDrawer({
               </div>
               <div>
                 <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>
-                  {isRu ? 'Итоговая сумма' : 'Qabul qilinadigan summa'} ({toAccount?.currency})
+                  {tMsg('qabulQilinadiganSumma')} ({toAccount?.currency})
                 </label>
                 <MoneyInput
-                  aria-label={isRu ? 'Итоговая сумма' : 'Qabul qilinadigan summa'}
+                  aria-label={tMsg('qabulQilinadiganSumma')}
                   value={targetAmount}
                   onValueChange={(value) => {
                     setTargetAmount(value);
@@ -1764,9 +1648,9 @@ function FinanceTransactionDrawer({
         {!isTransferOrExchange && (
           <>
             <Select
-              label={isRu ? 'Контрагент' : 'Kontragent'}
+              label={tMsg('kontragent')}
               options={[
-                { value: '', label: isRu ? 'Не выбран (прямой доход/расход)' : 'Tanlanmagan' },
+                { value: '', label: tMsg('tanlanmagan') },
                 ...counterparties.map((cp) => ({
                   value: cp.id,
                   label: cp.name,
@@ -1783,16 +1667,16 @@ function FinanceTransactionDrawer({
 
             {counterpartyId && !sourceDocId && (
               <Select
-                label={isRu ? 'Сторона взаиморасчёта *' : 'Hisob-kitob tomoni *'}
+                label={tMsg('hisobKitobTomoni')}
                 options={settlementSideOptions.map((side) => ({
                   value: side,
                   label: side === 'CUSTOMER'
-                    ? isRu ? 'Клиентская задолженность' : 'Mijoz qarzdorligi'
+                    ? tMsg('mijozQarzdorligi')
                     : side === 'SUPPLIER'
-                    ? isRu ? 'Задолженность поставщику' : 'Ta’minotchi qarzdorligi'
+                    ? tMsg('taminotchiQarzdorligi')
                     : mode === 'income'
-                    ? isRu ? 'Предоплата (аванс от клиента)' : 'Oldindan to‘lov (mijozdan avans)'
-                    : isRu ? 'Предоплата (аванс поставщику)' : 'Oldindan to‘lov (ta’minotchiga avans)',
+                    ? tMsg('oldindanTolovMijozdanAvans')
+                    : tMsg('oldindanTolovTaminotchigaAvans'),
                 }))}
                 value={settlementSide}
                 onChange={(val) => setSettlementSide(val as 'CUSTOMER' | 'SUPPLIER' | 'ADVANCE' | '')}
@@ -1801,8 +1685,8 @@ function FinanceTransactionDrawer({
             {counterpartyId && isAdvance && (
               <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
                 {mode === 'income'
-                  ? isRu ? 'Сумма останется авансом клиента и закроет его будущие счета.' : 'Summa mijozning avansi bo‘lib qoladi va keyingi fakturalarini yopadi.'
-                  : isRu ? 'Сумма останется авансом у поставщика и закроет будущие поступления.' : 'Summa ta’minotchida avans bo‘lib qoladi va keyingi xaridlarni yopadi.'}
+                  ? tMsg('summaMijozningAvansiBolibQoladi')
+                  : tMsg('summaTaminotchidaAvansBolibQoladi')}
               </p>
             )}
 
@@ -1811,19 +1695,13 @@ function FinanceTransactionDrawer({
               <Select
                 label={
                   mode === 'income'
-                    ? isRu
-                      ? 'Привязать к счет-фактуре'
-                      : 'Sotuv fakturasiga bog‘lash'
-                    : isRu
-                    ? 'Привязать к документу закупки'
-                    : 'Xarid hujjatiga bog‘lash'
+                    ? tMsg('sotuvFakturasigaBoglash')
+                    : tMsg('xaridHujjatigaBoglash')
                 }
                 options={[
                   {
                     value: '',
-                    label: isRu
-                      ? '— Авто-закрытие по FIFO (или Аванс) —'
-                      : '— FIFO bo‘yicha avtomatik yopish (yoki Avans) —',
+                    label: tMsg('fifoBoyichaAvtomatikYopishYoki'),
                   },
                   ...compatibleOpenDocuments.map((doc) => {
                     const remaining = remainingOnDocument(doc);
@@ -1849,9 +1727,9 @@ function FinanceTransactionDrawer({
 
             {/* Toifa / Kategoriya */}
             <Select
-              label={isRu ? 'Категория платежа' : 'To‘lov toifasi / sababi'}
+              label={tMsg('tolovToifasiSababi')}
               options={[
-                { value: '', label: isRu ? 'Выберите категорию' : 'Toifani tanlang' },
+                { value: '', label: tMsg('toifaniTanlang') },
                 ...txTypes
                   .filter((t) => (mode === 'income' ? t.direction === 'INCOME' : t.direction === 'EXPENSE'))
                   .map((t) => ({
@@ -1868,10 +1746,10 @@ function FinanceTransactionDrawer({
         {/* Izoh */}
         <div>
           <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>
-            {isRu ? 'Примечание (необязательно)' : 'Izoh (ixtiyoriy)'}
+            {tMsg('izohIxtiyoriy')}
           </label>
           <Input
-            placeholder={isRu ? 'Примечание...' : 'Izoh...'}
+            placeholder={tMsg('izoh2')}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />

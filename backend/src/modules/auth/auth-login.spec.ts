@@ -1,3 +1,4 @@
+import { PrismaService } from '../../common/prisma';
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -11,34 +12,37 @@ jest.mock('bcrypt', () => {
 
 describe('AuthService.login does not reveal accounts', () => {
   const EMAIL = 'someone@example.com';
-  let prisma: any;
-  let service: AuthService;
-  let logged: string[];
-  let spies: jest.SpyInstance[];
-
-  beforeEach(async () => {
-    prisma = {
+  function buildPrisma() {
+    return {
       user: {
         findFirst: jest.fn(),
         count: jest.fn().mockResolvedValue(42),
         update: jest.fn(),
       },
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let service: AuthService;
+  let logged: string[];
+  let spies: jest.SpyInstance[];
+
+  beforeEach(async () => {
+    prisma = buildPrisma();
     service = new AuthService(
-      prisma,
+      prisma as unknown as PrismaService,
       new JwtService({}),
       new ConfigService({
         JWT_SECRET: 'a',
         JWT_REFRESH_SECRET: 'b',
       }),
-      { logAction: jest.fn() } as any,
+      { logAction: jest.fn() } as never,
       { send: jest.fn() },
       {
         create: jest.fn().mockResolvedValue({
           session: { id: 'session-1' },
           refreshToken: 'opaque-refresh-token',
         }),
-      } as any,
+      } as never,
     );
     logged = [];
     const capture = (...args: unknown[]) => {

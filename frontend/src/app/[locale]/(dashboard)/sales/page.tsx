@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { apiFetch, listOf, type ListResponse } from '@/lib/api';
-import { formatCurrency, formatPercent, formatDate, formatDateTime, errorMessage, type LocalizedName } from '@/lib/utils';
+import { formatCurrency, formatPercent, formatDate, formatDateTime, errorMessage, type LocalizedName, LEDGER_CURRENCY } from '@/lib/utils';
 import { MultiCurrencyValue } from '@/components/ui/MultiCurrencyValue';
 import { Button, buttonStyle } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -69,9 +69,9 @@ const numberOf = (inv: InvoiceRow) => inv.invoiceNumber || inv.docNumber || '—
 const dueOf = (inv: InvoiceRow) => Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0));
 
 export default function SalesPage() {
+  const tx = useTranslations('screens.salesPage');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const router = useRouter();
   const tl = useTranslations('rd.list');
@@ -148,10 +148,10 @@ export default function SalesPage() {
       await apiFetch(`/sales/invoices/${deletingInvoice.id}`, { method: 'DELETE', token, tenantId: company.id, locale });
       setDeletingInvoice(null);
       if (previewId === deletingInvoice.id) setPreviewId(null);
-      toast.success(isRu ? 'Накладная успешно удалена' : 'Nukladnoy muvaffaqiyatli o‘chirildi');
+      toast.success(tx('nukladnoyMuvaffaqiyatliOchirildi'));
       refresh();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении накладной' : 'Nukladnoyni o‘chirishda xatolik'));
+      toast.error(errorMessage(err) || (tx('nukladnoyniOchirishdaXatolik')));
     } finally {
       setDeleteLoading(false);
     }
@@ -254,7 +254,7 @@ export default function SalesPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Продажи' : 'Sotuvlar'}
+        title={tx('sotuvlar')}
         subtitle={ts('subtitle')}
         actions={
           <Link href="/sales/new" style={buttonStyle('primary')}>
@@ -267,7 +267,7 @@ export default function SalesPage() {
         <StatCard
           label={ts('sigDebt')}
           loading={statsQuery.isPending}
-          value={stats?.totalCustomerDebtByCurrency?.some((i) => i.amount !== 0) ? <MultiCurrencyValue inherit items={stats.totalCustomerDebtByCurrency} locale={locale} /> : formatCurrency(0, locale, 'UZS')}
+          value={stats?.totalCustomerDebtByCurrency?.some((i) => i.amount !== 0) ? <MultiCurrencyValue inherit items={stats.totalCustomerDebtByCurrency} locale={locale} /> : formatCurrency(0, locale, LEDGER_CURRENCY)}
           secondary={ts('sigDebtHint', { count: stats?.customersWithDebtCount ?? 0 })}
         />
         <StatCard label={ts('sigDrafts')} loading={draftsQuery.isPending} value={draftCount} secondary={ts('sigDraftsHint')} />
@@ -457,22 +457,18 @@ export default function SalesPage() {
           onClose={() => setDeletingInvoice(null)}
           title={
             deletingInvoice.status === 'POSTED'
-              ? isRu
-                ? 'Удаление проведённого документа'
-                : 'Tasdiqlangan hujjatni o‘chirish'
+              ? tx('tasdiqlanganHujjatniOchirish')
               : deletingInvoice.status === 'CANCELLED'
-                ? isRu
-                  ? 'Удаление отменённого документа'
-                  : 'Bekor qilingan hujjatni o‘chirish'
+                ? tx('bekorQilinganHujjatniOchirish')
                 : ts('deleteTitleDraft')
           }
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setDeletingInvoice(null)} disabled={deleteLoading}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tx('bekorQilish')}
               </Button>
-              <Button variant="danger" onClick={handleDeleteInvoice} loading={deleteLoading} loadingText={isRu ? 'Удаление...' : 'O‘chirilmoqda...'}>
-                {isRu ? 'Удалить' : 'O‘chirish'}
+              <Button variant="danger" onClick={handleDeleteInvoice} loading={deleteLoading} loadingText={tx('ochirilmoqda')}>
+                {tx('ochirish')}
               </Button>
             </>
           }

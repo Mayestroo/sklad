@@ -33,7 +33,7 @@ import { CreateProductDrawer } from '@/components/products/CreateProductDrawer';
 const FILTER_DEFAULTS = { stock: '', warehouseId: '', type: '', categoryId: '' };
 
 export default function InventoryPage() {
-  const t = useTranslations('inventory');
+  const tr = useTranslations('screens.inventoryPage');
   const locale = useLocale() as 'uz' | 'ru';
   const { token, company, hasPermission } = useAuth();
   const canEditProducts = hasPermission('inventory:edit');
@@ -97,7 +97,6 @@ export default function InventoryPage() {
     (p) => (!filterLowStockOnly || p.isLowStock) && (!selectedType || p.type === selectedType),
   );
 
-  const isRu = locale === 'ru';
 
   const tIn = useTranslations('rd.inline');
 
@@ -202,18 +201,18 @@ export default function InventoryPage() {
     },
     { key: 'warehouseId', kind: 'select', label: tl('warehouse'), options: safeWarehouses.map((w) => ({ value: w.id, label: getLocalizedName(w.name) })) },
     { key: 'type', kind: 'select', label: tIn('turi'), options: productTypeOptions(locale).filter((o) => o.value !== 'SERVICE') },
-    { key: 'categoryId', kind: 'select', label: isRu ? 'Категория' : 'Kategoriya', searchable: true, options: safeCategories.map((cat) => ({ value: cat.id, label: getLocalizedName(cat.name) })) },
+    { key: 'categoryId', kind: 'select', label: tr('kategoriya'), searchable: true, options: safeCategories.map((cat) => ({ value: cat.id, label: getLocalizedName(cat.name) })) },
   ];
 
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Склад и остатки' : t('title')}
+        title={tr('pageTitle')}
         subtitle={ti('subtitle')}
         actions={
           <>
             <Button variant="outline" onClick={() => setShowScanner(true)}>
-              <QrCode size={16} aria-hidden /> {isRu ? 'Сканер штрихкода' : 'Shtrix-kod skaner'}
+              <QrCode size={16} aria-hidden /> {tr('shtrixKodSkaner')}
             </Button>
             <Link href="/inventory/transfers" style={buttonStyle('outline')}>
               <ArrowRightLeft size={16} aria-hidden /> {tIn('omborlararo_transfer')}
@@ -280,8 +279,8 @@ export default function InventoryPage() {
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0, 0, 0, 0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
           <div style={{ width: '100%', maxWidth: '420px', backgroundColor: 'var(--color-bg-secondary)', borderRadius: 'var(--radius-xl)', padding: 'var(--space-6)', boxShadow: 'var(--shadow-xl)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
-              <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Поиск по штрих-коду / QR' : 'Shtrix-kod / QR bo‘yicha qidirish'}</h3>
-              <button aria-label={isRu ? 'Закрыть' : 'Yopish'} title={isRu ? 'Закрыть' : 'Yopish'} type="button" onClick={() => setShowScanner(false)} style={{ border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+              <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-semibold)' }}>{tr('shtrixKodQrBoyichaQidirish')}</h3>
+              <button aria-label={tr('yopish')} title={tr('yopish')} type="button" onClick={() => setShowScanner(false)} style={{ border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
             </div>
 
             <div style={{ display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>

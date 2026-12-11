@@ -9,6 +9,7 @@ import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { formatCurrency, formatDate, errorMessage } from '@/lib/utils';
+import { findPricingPlan } from '@shared/constants/billing';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -56,20 +57,20 @@ function readMrr(metrics: GlobalMetrics): MrrState {
 }
 
 function MrrValue({ metrics, locale }: { metrics: GlobalMetrics | null; locale: 'uz' | 'ru' }) {
-  const isRu = locale === 'ru';
+  const tx = useTranslations('screens.adminPage');
   if (!metrics) return <>—</>;
   const state = readMrr(metrics);
   if (state.kind === 'missing-currency') {
     return (
       <span role="alert" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-medium)', color: 'var(--color-error-700)' }}>
-        {isRu ? 'Валюта не указана — сумму показать нельзя' : "Valyuta ko'rsatilmagan — summani ko'rsatib bo'lmaydi"}
+        {tx('valyutaKorsatilmaganSummaniKorsatibBolma')}
       </span>
     );
   }
   if (state.kind === 'empty') {
     return (
       <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)' }}>
-        {isRu ? 'Нет активных подписок' : "Faol obuna yo'q"}
+        {tx('faolObunaYoq')}
       </span>
     );
   }
@@ -85,8 +86,8 @@ function MrrValue({ metrics, locale }: { metrics: GlobalMetrics | null; locale: 
 const FILTER_DEFAULTS = { status: '', plan: '' };
 
 export default function SuperAdminTenantsPage() {
+  const tx = useTranslations('screens.adminPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, startImpersonation } = useAuth();
 
   const invalidateApi = useInvalidateApi();
@@ -161,13 +162,13 @@ export default function SuperAdminTenantsPage() {
       }
 
       toast.success(
-        isRu ? 'Предприятие успешно создано' : 'Yangi korxona muvaffaqiyatli yaratildi',
+        tx('yangiKorxonaMuvaffaqiyatliYaratildi'),
       );
       setCreateModalOpen(false);
       resetCreateForm();
       refreshPlatform();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при создании' : 'Xatolik yuz berdi'));
+      toast.error(errorMessage(err) || (tx('xatolikYuzBerdi')));
     } finally {
       setCreateLoading(false);
     }
@@ -207,12 +208,12 @@ export default function SuperAdminTenantsPage() {
       });
 
       toast.success(
-        isRu ? 'Данные предприятия обновлены' : 'Korxona maʼlumotlari yangilandi',
+        tx('korxonaMalumotlariYangilandi'),
       );
       setEditModalOpen(false);
       refreshPlatform();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка сохранения' : 'Xatolik yuz berdi'));
+      toast.error(errorMessage(err) || (tx('xatolikYuzBerdi2')));
     } finally {
       setEditLoading(false);
     }
@@ -229,14 +230,12 @@ export default function SuperAdminTenantsPage() {
       });
 
       toast.success(
-        isRu
-          ? `Вход в кабинет «${typeof t.name === 'string' ? t.name : t.name[locale] || t.name.uz}»`
-          : `«${typeof t.name === 'string' ? t.name : t.name[locale] || t.name.uz}» kabinetiga kirilmoqda...`,
+        tx('kabinetigaKirilmoqda', { value: String(typeof t.name === 'string' ? t.name : t.name[locale] || t.name.uz) }),
       );
 
       startImpersonation(res);
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка входа в кабинет' : 'Kabinetga kirishda xatolik yuz berdi'));
+      toast.error(errorMessage(err) || (tx('kabinetgaKirishdaXatolikYuzBerdi')));
     } finally {
       setImpersonateLoadingId(null);
     }
@@ -270,7 +269,7 @@ export default function SuperAdminTenantsPage() {
         return (
           <Badge variant="success">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <CheckCircle2 size={12} /> {isRu ? 'Активен' : 'Faol'}
+              <CheckCircle2 size={12} /> {tx('faol')}
             </span>
           </Badge>
         );
@@ -278,7 +277,7 @@ export default function SuperAdminTenantsPage() {
         return (
           <Badge variant="info">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Clock size={12} /> {isRu ? 'Пробный (Trial)' : 'Sinov (Trial)'}
+              <Clock size={12} /> {tx('sinovTrial')}
             </span>
           </Badge>
         );
@@ -286,7 +285,7 @@ export default function SuperAdminTenantsPage() {
         return (
           <Badge variant="warning">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <AlertTriangle size={12} /> {isRu ? 'Приостановлен' : 'To‘xtatilgan'}
+              <AlertTriangle size={12} /> {tx('toxtatilgan')}
             </span>
           </Badge>
         );
@@ -294,7 +293,7 @@ export default function SuperAdminTenantsPage() {
         return (
           <Badge variant="error">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <XCircle size={12} /> {isRu ? 'Заблокирован' : 'Bloklangan'}
+              <XCircle size={12} /> {tx('bloklangan')}
             </span>
           </Badge>
         );
@@ -303,25 +302,24 @@ export default function SuperAdminTenantsPage() {
     }
   };
 
-  const PLAN_NAMES: Record<string, { uz: string; ru: string; price: string; variant: 'neutral' | 'info' | 'success' }> = {
-    STARTER: { uz: 'Boshlang‘ich', ru: 'Стартовый', price: '490 000', variant: 'neutral' },
-    PROFESSIONAL: { uz: 'Professional', ru: 'Профессиональный', price: '990 000', variant: 'info' },
-    ENTERPRISE: { uz: 'Korporativ', ru: 'Корпоративный', price: '1 990 000', variant: 'success' },
+  const PLAN_VARIANTS: Record<string, 'neutral' | 'info' | 'success'> = {
+    STARTER: 'neutral',
+    PROFESSIONAL: 'info',
+    ENTERPRISE: 'success',
   };
-  const planName = (plan: string) => (PLAN_NAMES[plan] ? (isRu ? PLAN_NAMES[plan].ru : PLAN_NAMES[plan].uz) : plan);
-  const getPlanBadge = (plan: string) => <Badge variant={PLAN_NAMES[plan]?.variant ?? 'neutral'}>{planName(plan)}</Badge>;
-  const planOptions = Object.keys(PLAN_NAMES).map((p) => ({ value: p, label: planName(p) }));
-  const STATUS_NAMES: Record<string, { uz: string; ru: string }> = {
-    ACTIVE: { uz: 'Faol', ru: 'Активна' },
-    TRIAL: { uz: 'Sinov davri', ru: 'Пробный период' },
-    SUSPENDED: { uz: 'To‘xtatilgan', ru: 'Приостановлена' },
-    BLOCKED: { uz: 'Bloklangan', ru: 'Заблокирована' },
+  const planPrice = (plan: string) => {
+    const pricing = findPricingPlan(plan);
+    return pricing ? `${formatCurrency(pricing.priceMonthly, locale, pricing.currency)} / ${tx('oy')}` : '';
   };
-  const statusOptions = Object.keys(STATUS_NAMES).map((s) => ({ value: s, label: isRu ? STATUS_NAMES[s].ru : STATUS_NAMES[s].uz }));
+  const planName = (plan: string) => (plan in PLAN_VARIANTS ? tx(`plan.${plan}`) : plan);
+  const getPlanBadge = (plan: string) => <Badge variant={PLAN_VARIANTS[plan] ?? 'neutral'}>{planName(plan)}</Badge>;
+  const planOptions = Object.keys(PLAN_VARIANTS).map((p) => ({ value: p, label: planName(p) }));
+  const STATUS_KEYS = ['ACTIVE', 'TRIAL', 'SUSPENDED', 'BLOCKED'];
+  const statusOptions = STATUS_KEYS.map((s) => ({ value: s, label: tx(`status.${s}`) }));
   const filtered = Boolean(searchQuery || lf.activeCount > 0);
   const filterDefs: FilterDef[] = [
-    { key: 'status', kind: 'segmented', label: isRu ? 'Статус' : 'Holat', options: statusOptions.map((o) => ({ ...o, count: countBy(o.value) })) },
-    { key: 'plan', kind: 'select', label: isRu ? 'Тариф' : 'Tarif', options: planOptions },
+    { key: 'status', kind: 'segmented', label: tx('holat'), options: statusOptions.map((o) => ({ ...o, count: countBy(o.value) })) },
+    { key: 'plan', kind: 'select', label: tx('tarif'), options: planOptions },
   ];
   const formGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 'var(--space-3)' };
   const th: React.CSSProperties = { padding: '12px 16px', fontWeight: 'var(--font-medium)' };
@@ -331,11 +329,11 @@ export default function SuperAdminTenantsPage() {
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
           showBreadcrumbs={false}
-          title={isRu ? 'Компании' : 'Korxonalar'}
-          subtitle={isRu ? 'Все компании платформы: статус, тариф, сотрудники. «Войти» открывает кабинет компании от имени администратора.' : 'Platformadagi barcha korxonalar: holat, tarif, xodimlar. «Kirish» korxona kabinetini administrator nomidan ochadi.'}
+          title={tx('korxonalar')}
+          subtitle={tx('platformadagiBarchaKorxonalarHolatTarif')}
           actions={
             <Button onClick={() => setCreateModalOpen(true)} variant="primary">
-              <Plus size={16} aria-hidden /> {isRu ? 'Новая компания' : 'Yangi korxona'}
+              <Plus size={16} aria-hidden /> {tx('yangiKorxona')}
             </Button>
           }
         />
@@ -344,18 +342,18 @@ export default function SuperAdminTenantsPage() {
       {/* What needs the owner's attention, then the money in one line */}
       <StatCardGrid label={ta('attention')} count={4}>
         <StatCard label={ta('trialEnding')} loading={tenantsQuery.isPending} value={trialEnding.length} secondary={ta('trialEndingHint')} />
-        <StatCard label={isRu ? 'Приостановлена' : 'To‘xtatilgan'} loading={tenantsQuery.isPending} value={countBy('SUSPENDED')} />
-        <StatCard label={isRu ? 'Заблокирована' : 'Bloklangan'} loading={tenantsQuery.isPending} value={countBy('BLOCKED')} />
-        <StatCard label={isRu ? 'Активные компании' : 'Faol korxonalar'} loading={tenantsQuery.isPending} value={metrics?.activeTenantsCount ?? countBy('ACTIVE')} secondary={ta('users', { count: metrics?.totalUsersCount ?? 0 })} />
+        <StatCard label={tx('toxtatilgan2')} loading={tenantsQuery.isPending} value={countBy('SUSPENDED')} />
+        <StatCard label={tx('bloklangan2')} loading={tenantsQuery.isPending} value={countBy('BLOCKED')} />
+        <StatCard label={tx('faolKorxonalar')} loading={tenantsQuery.isPending} value={metrics?.activeTenantsCount ?? countBy('ACTIVE')} secondary={ta('users', { count: metrics?.totalUsersCount ?? 0 })} />
       </StatCardGrid>
       <p data-mrr-card style={{ margin: 0, display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-        <span>{isRu ? 'Доход в месяц (MRR)' : 'Oylik daromad (MRR)'}</span>
+        <span>{tx('oylikDaromadMrr')}</span>
         <strong style={{ color: 'var(--color-text-primary)' }}><MrrValue metrics={metrics} locale={locale} /></strong>
       </p>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: 'var(--space-4)', borderBottom: '1px solid var(--color-border-light)' }}>
-          <FilterBar state={lf} defs={filterDefs} searchPlaceholder={isRu ? 'Название или slug компании' : 'Korxona nomi yoki slug'} resultCount={tenantsQuery.isPending ? null : filteredTenants.length} />
+          <FilterBar state={lf} defs={filterDefs} searchPlaceholder={tx('korxonaNomiYokiSlug')} resultCount={tenantsQuery.isPending ? null : filteredTenants.length} />
         </div>
 
         {tenantsQuery.isError ? (
@@ -364,13 +362,13 @@ export default function SuperAdminTenantsPage() {
           <SkeletonRows rows={5} columns={6} />
         ) : filteredTenants.length === 0 ? (
           filtered ? (
-            <EmptyState compact title={isRu ? 'Ничего не найдено' : 'Hech narsa topilmadi'} description={isRu ? 'Измените поиск или фильтры.' : 'Qidiruv yoki filtrlarni o‘zgartiring.'} />
+            <EmptyState compact title={tx('hechNarsaTopilmadi')} description={tx('qidiruvYokiFiltrlarniOzgartiring')} />
           ) : (
             <EmptyState
               icon={Building2}
-              title={isRu ? 'Компаний пока нет' : 'Hozircha korxonalar yo‘q'}
-              description={isRu ? 'Добавьте первую компанию — для неё сразу создаётся администратор.' : 'Birinchi korxonani qo‘shing — unga darhol administrator yaratiladi.'}
-              action={<Button onClick={() => setCreateModalOpen(true)}><Plus size={16} aria-hidden /> {isRu ? 'Новая компания' : 'Yangi korxona'}</Button>}
+              title={tx('hozirchaKorxonalarYoq')}
+              description={tx('birinchiKorxonaniQoshingUngaDarhol')}
+              action={<Button onClick={() => setCreateModalOpen(true)}><Plus size={16} aria-hidden /> {tx('yangiKorxona')}</Button>}
             />
           )
         ) : (
@@ -378,13 +376,13 @@ export default function SuperAdminTenantsPage() {
             <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                  <th scope="col" style={th}>{isRu ? 'Компания' : 'Korxona'}</th>
+                  <th scope="col" style={th}>{tx('korxona')}</th>
                   <th scope="col" style={th}>Slug</th>
-                  <th scope="col" style={th}>{isRu ? 'Статус' : 'Holat'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Тариф' : 'Tarif'}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Сотрудники' : 'Xodimlar'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Создана' : 'Yaratilgan'}</th>
-                  <th scope="col" style={th}><span className="sr-only">{isRu ? 'Действия' : 'Amallar'}</span></th>
+                  <th scope="col" style={th}>{tx('holat')}</th>
+                  <th scope="col" style={th}>{tx('tarif')}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('xodimlar')}</th>
+                  <th scope="col" style={th}>{tx('yaratilgan')}</th>
+                  <th scope="col" style={th}><span className="sr-only">{tx('amallar')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -396,15 +394,15 @@ export default function SuperAdminTenantsPage() {
                         <div style={{ fontWeight: 'var(--font-semibold)' }}>{companyName}</div>
                         {t.trialEndsAt && t.status === 'TRIAL' && (
                           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: 2, fontWeight: 'var(--font-normal)' }}>
-                            {isRu ? 'Пробный до ' : 'Sinov muddati: '}{formatDate(t.trialEndsAt, locale)}
+                            {tx('sinovMuddati')}{formatDate(t.trialEndsAt, locale)}
                           </div>
                         )}
                       </td>
                       <td data-label="Slug" style={{ padding: '12px 16px', color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{t.slug}</td>
-                      <td data-label={isRu ? 'Статус' : 'Holat'} style={{ padding: '12px 16px' }}>{getStatusBadge(t.status)}</td>
-                      <td data-label={isRu ? 'Тариф' : 'Tarif'} style={{ padding: '12px 16px' }}>{getPlanBadge(t.plan)}</td>
-                      <td data-label={isRu ? 'Сотрудники' : 'Xodimlar'} style={{ padding: '12px 16px', textAlign: 'right' }} className="tabular-nums">{t.userCount}</td>
-                      <td data-label={isRu ? 'Создана' : 'Yaratilgan'} style={{ padding: '12px 16px', color: 'var(--color-text-secondary)' }}>{formatDate(t.createdAt, locale)}</td>
+                      <td data-label={tx('holat')} style={{ padding: '12px 16px' }}>{getStatusBadge(t.status)}</td>
+                      <td data-label={tx('tarif')} style={{ padding: '12px 16px' }}>{getPlanBadge(t.plan)}</td>
+                      <td data-label={tx('xodimlar')} style={{ padding: '12px 16px', textAlign: 'right' }} className="tabular-nums">{t.userCount}</td>
+                      <td data-label={tx('yaratilgan')} style={{ padding: '12px 16px', color: 'var(--color-text-secondary)' }}>{formatDate(t.createdAt, locale)}</td>
                       <td style={{ padding: '8px 16px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
                           <Button
@@ -412,16 +410,16 @@ export default function SuperAdminTenantsPage() {
                             variant="outline"
                             onClick={() => void handleImpersonate(t)}
                             loading={impersonateLoadingId === t.id}
-                            loadingText={isRu ? 'Вход…' : 'Kirilmoqda…'}
-                            aria-label={isRu ? `Войти в кабинет «${companyName}»` : `«${companyName}» kabinetiga kirish`}
+                            loadingText={tx('kirilmoqda')}
+                            aria-label={tx('kabinetigaKirish', { companyName: String(companyName) })}
                           >
-                            <LogIn size={14} aria-hidden /> {isRu ? 'Войти' : 'Kirish'}
+                            <LogIn size={14} aria-hidden /> {tx('kirish')}
                           </Button>
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(t)}
-                            aria-label={isRu ? `Статус и тариф: ${companyName}` : `Holat va tarif: ${companyName}`}
-                            title={isRu ? 'Статус и тариф' : 'Holat va tarif'}
+                            aria-label={tx('holatVaTarif', { companyName: String(companyName) })}
+                            title={tx('holatVaTarif2')}
                             style={{ width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
                           >
                             <Edit2 size={14} aria-hidden />
@@ -440,39 +438,39 @@ export default function SuperAdminTenantsPage() {
       <Modal onSubmitShortcut={() => (document.getElementById('sa-create-tenant') as HTMLFormElement | null)?.requestSubmit()} icon={<Building2 size={20} />}
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
-        title={isRu ? 'Новая компания' : 'Yangi korxona'}
+        title={tx('yangiKorxona')}
         size="lg"
         footer={
           <>
-            <Button data-dialog-cancel variant="outline" onClick={() => setCreateModalOpen(false)}>{isRu ? 'Отмена' : 'Bekor qilish'}</Button>
-            <Button variant="primary" type="submit" form="sa-create-tenant" loading={createLoading} loadingText={isRu ? 'Создание…' : 'Yaratilmoqda…'}>
-              {isRu ? 'Создать компанию' : 'Korxonani yaratish'}
+            <Button data-dialog-cancel variant="outline" onClick={() => setCreateModalOpen(false)}>{tx('bekorQilish')}</Button>
+            <Button variant="primary" type="submit" form="sa-create-tenant" loading={createLoading} loadingText={tx('yaratilmoqda')}>
+              {tx('korxonaniYaratish')}
             </Button>
           </>
         }
       >
         <form id="sa-create-tenant" onSubmit={handleCreateTenant} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <div style={formGrid}>
-            <Input autoFocus required label={isRu ? 'Название (по-узбекски) *' : 'Nomi (o‘zbekcha) *'} value={companyNameUz} onChange={(e) => setCompanyNameUz(e.target.value)} placeholder="Orient Trading MCHJ" />
-            <Input label={isRu ? 'Название (по-русски)' : 'Nomi (ruscha)'} value={companyNameRu} onChange={(e) => setCompanyNameRu(e.target.value)} placeholder="ООО Orient Trading" />
+            <Input autoFocus required label={tx('nomiOzbekcha')} value={companyNameUz} onChange={(e) => setCompanyNameUz(e.target.value)} placeholder="Orient Trading MCHJ" />
+            <Input label={tx('nomiRuscha')} value={companyNameRu} onChange={(e) => setCompanyNameRu(e.target.value)} placeholder="ООО Orient Trading" />
           </div>
           <div style={formGrid}>
-            <Input required label={isRu ? 'Slug (адрес компании) *' : 'Slug (korxona manzili) *'} value={companySlug} onChange={(e) => setCompanySlug(e.target.value)} placeholder="orient-trading" />
+            <Input required label={tx('slugKorxonaManzili')} value={companySlug} onChange={(e) => setCompanySlug(e.target.value)} placeholder="orient-trading" />
             <Select
-              label={isRu ? 'Тариф' : 'Tarif'}
+              label={tx('tarif')}
               value={companyPlan}
               onChange={(value) => setCompanyPlan(value as typeof companyPlan)}
               style={{ width: '100%' }}
-              options={Object.keys(PLAN_NAMES).map((p) => ({ value: p, label: `${planName(p)} — ${PLAN_NAMES[p].price} UZS / ${isRu ? 'мес.' : 'oy'}` }))}
+              options={Object.keys(PLAN_VARIANTS).map((p) => ({ value: p, label: `${planName(p)} — ${planPrice(p)}` }))}
             />
           </div>
           <fieldset style={{ border: 'none', borderTop: '1px solid var(--color-border-light)', margin: 0, padding: 'var(--space-4) 0 0' }}>
             <legend style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)', padding: 0, marginBottom: 'var(--space-3)' }}>
-              {isRu ? 'Главный администратор компании' : 'Korxonaning bosh administratori'}
+              {tx('korxonaningBoshAdministratori')}
             </legend>
             <div style={{ ...formGrid, marginBottom: 'var(--space-3)' }}>
-              <Input required autoComplete="off" label={isRu ? 'Имя *' : 'Ism *'} value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} placeholder="Jasur" />
-              <Input required autoComplete="off" label={isRu ? 'Фамилия *' : 'Familiya *'} value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} placeholder="Alimov" />
+              <Input required autoComplete="off" label={tx('ism')} value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} placeholder="Jasur" />
+              <Input required autoComplete="off" label={tx('familiya')} value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} placeholder="Alimov" />
             </div>
             <div style={formGrid}>
               <Input required type="email" autoComplete="off" label="Email *" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="admin@orient.uz" />
@@ -480,10 +478,10 @@ export default function SuperAdminTenantsPage() {
                 type="text"
                 minLength={8}
                 autoComplete="new-password"
-                label={isRu ? 'Начальный пароль' : 'Dastlabki parol'}
+                label={tx('dastlabkiParol')}
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
-                placeholder={isRu ? 'Пусто — сгенерировать' : 'Bo‘sh — avtomatik yaratiladi'}
+                placeholder={tx('boshAvtomatikYaratiladi')}
               />
             </div>
           </fieldset>
@@ -493,7 +491,7 @@ export default function SuperAdminTenantsPage() {
       <Modal icon={<KeyRound size={20} />}
         isOpen={!!createdCredentials}
         onClose={() => setCreatedCredentials(null)}
-        title={isRu ? 'Пароль администратора' : 'Administrator paroli'}
+        title={tx('administratorParoli')}
         size="md"
         footer={
           createdCredentials ? (
@@ -503,13 +501,13 @@ export default function SuperAdminTenantsPage() {
                 onClick={() => {
                   navigator.clipboard
                     .writeText(createdCredentials.password)
-                    .then(() => toast.success(isRu ? 'Пароль скопирован' : 'Parol nusxalandi'))
-                    .catch(() => toast.error(isRu ? 'Не удалось скопировать' : 'Nusxa olib bo‘lmadi'));
+                    .then(() => toast.success(tx('parolNusxalandi')))
+                    .catch(() => toast.error(tx('nusxaOlibBolmadi')));
                 }}
               >
-                {isRu ? 'Копировать пароль' : 'Parolni nusxalash'}
+                {tx('parolniNusxalash')}
               </Button>
-              <Button variant="primary" onClick={() => setCreatedCredentials(null)}>{isRu ? 'Я сохранил пароль' : 'Parolni saqladim'}</Button>
+              <Button variant="primary" onClick={() => setCreatedCredentials(null)}>{tx('parolniSaqladim')}</Button>
             </>
           ) : undefined
         }
@@ -519,15 +517,13 @@ export default function SuperAdminTenantsPage() {
             <p role="note" className="doc-banner is-warning" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start' }}>
               <AlertTriangle size={18} aria-hidden style={{ flexShrink: 0 }} />
               <span>
-                {isRu
-                  ? 'Пароль показывается только один раз. Сохраните его и передайте администратору — после закрытия окна его нельзя будет посмотреть.'
-                  : 'Parol faqat bir marta ko‘rsatiladi. Uni saqlab, administratorga yetkazing — oyna yopilgandan keyin uni qayta ko‘rib bo‘lmaydi.'}
+                {tx('parolFaqatBirMartaKorsatiladi')}
               </span>
             </p>
             <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px', fontSize: 'var(--text-sm)' }}>
               <dt style={{ color: 'var(--color-text-secondary)' }}>Email</dt>
               <dd style={{ fontWeight: 'var(--font-semibold)' }}>{createdCredentials.email}</dd>
-              <dt style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Пароль' : 'Parol'}</dt>
+              <dt style={{ color: 'var(--color-text-secondary)' }}>{tx('parol')}</dt>
               <dd><code style={{ fontSize: 'var(--text-base)', userSelect: 'all' }}>{createdCredentials.password}</code></dd>
             </dl>
           </div>
@@ -537,25 +533,25 @@ export default function SuperAdminTenantsPage() {
       <Modal onSubmitShortcut={() => (document.getElementById('sa-edit-tenant') as HTMLFormElement | null)?.requestSubmit()} icon={<Building2 size={20} />}
         isOpen={editModalOpen && !!selectedTenant}
         onClose={() => setEditModalOpen(false)}
-        title={selectedTenant ? (typeof selectedTenant.name === 'string' ? selectedTenant.name : selectedTenant.name?.[locale] || selectedTenant.name?.uz || selectedTenant.slug) : isRu ? 'Компания' : 'Korxona'}
+        title={selectedTenant ? (typeof selectedTenant.name === 'string' ? selectedTenant.name : selectedTenant.name?.[locale] || selectedTenant.name?.uz || selectedTenant.slug) : tx('korxona')}
         size="md"
         footer={
           <>
-            <Button data-dialog-cancel variant="outline" onClick={() => setEditModalOpen(false)}>{isRu ? 'Отмена' : 'Bekor qilish'}</Button>
-            <Button variant="primary" type="submit" form="sa-edit-tenant" loading={editLoading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}>
-              {isRu ? 'Сохранить' : 'Saqlash'}
+            <Button data-dialog-cancel variant="outline" onClick={() => setEditModalOpen(false)}>{tx('bekorQilish')}</Button>
+            <Button variant="primary" type="submit" form="sa-edit-tenant" loading={editLoading} loadingText={tx('saqlanmoqda')}>
+              {tx('saqlash')}
             </Button>
           </>
         }
       >
         <form id="sa-edit-tenant" onSubmit={handleUpdateTenant} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <Select label={isRu ? 'Статус' : 'Holat'} value={editStatus} onChange={(value) => setEditStatus(value as typeof editStatus)} style={{ width: '100%' }} options={statusOptions} />
+          <Select label={tx('holat')} value={editStatus} onChange={(value) => setEditStatus(value as typeof editStatus)} style={{ width: '100%' }} options={statusOptions} />
           {(editStatus === 'SUSPENDED' || editStatus === 'BLOCKED') && (
             <p role="note" className="doc-banner is-warning">
-              {isRu ? 'Сотрудники компании не смогут работать в системе, пока статус не изменят.' : 'Holat o‘zgartirilmaguncha korxona xodimlari tizimda ishlay olmaydi.'}
+              {tx('holatOzgartirilmagunchaKorxonaXodimlariT')}
             </p>
           )}
-          <Select label={isRu ? 'Тариф' : 'Tarif'} value={editPlan} onChange={(value) => setEditPlan(value as typeof editPlan)} style={{ width: '100%' }} options={planOptions} />
+          <Select label={tx('tarif')} value={editPlan} onChange={(value) => setEditPlan(value as typeof editPlan)} style={{ width: '100%' }} options={planOptions} />
         </form>
       </Modal>
     </div>

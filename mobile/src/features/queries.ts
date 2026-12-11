@@ -23,6 +23,7 @@ import type { Counterparty, SalesInvoice, SalesReturn } from '@shared/types/sale
 import type { ReturnableItem } from '@/lib/sales-return-math';
 import { api } from '@/lib/api';
 import { listOf } from '@/lib/api-url';
+import { type SupportedCurrency } from '@shared/constants/currency';
 
 export interface Warehouse {
   id: string;
@@ -397,7 +398,7 @@ export interface Deal {
   stage: DealStage;
   amount: number;
   /** Null only on legacy deals saved before the column existed. */
-  currency: 'UZS' | 'USD' | null;
+  currency: SupportedCurrency | null;
   counterpartyId: string;
   counterparty?: { id: string; name: string } | null;
   assignedUser?: { id: string; firstName: string; lastName: string } | null;

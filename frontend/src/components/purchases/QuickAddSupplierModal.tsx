@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -15,8 +15,8 @@ interface QuickAddSupplierModalProps {
 }
 
 export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSupplierModalProps) {
+  const tr = useTranslations('screens.QuickAddSupplierModal');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
 
   const [name, setName] = useState('');
@@ -32,7 +32,7 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError(isRu ? 'Введите название поставщика' : 'Yetkazib beruvchi nomini kiriting');
+      setError(tr('yetkazibBeruvchiNominiKiriting'));
       return;
     }
 
@@ -69,7 +69,7 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : undefined;
-      setError(msg || (isRu ? 'Ошибка при создании поставщика' : 'Yetkazib beruvchini yaratishda xatolik'));
+      setError(msg || (tr('yetkazibBeruvchiniYaratishdaXatolik')));
     } finally {
       setLoading(false);
     }
@@ -85,14 +85,14 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
             </div>
             <div>
               <h3 className="font-semibold text-text-primary text-base">
-                {isRu ? 'Быстрое добавление поставщика' : 'Yangi yetkazib beruvchi qo‘shish'}
+                {tr('yangiYetkazibBeruvchiQoshish')}
               </h3>
               <p className="text-xs text-text-muted">
-                {isRu ? 'Заполните основные реквизиты' : 'Asosiy ma’lumotlarni kiriting'}
+                {tr('asosiyMalumotlarniKiriting')}
               </p>
             </div>
           </div>
-          <button aria-label={isRu ? 'Закрыть' : 'Yopish'} title={isRu ? 'Закрыть' : 'Yopish'}
+          <button aria-label={tr('yopish')} title={tr('yopish')}
             onClick={onClose}
             type="button"
             className="text-text-muted hover:text-text-primary p-1.5 rounded-lg hover:bg-surface-hover transition-colors"
@@ -110,12 +110,12 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
 
           <div>
             <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-              {isRu ? 'Название компании / ФИО *' : 'Kompaniya nomi / F.I.Sh *'}
+              {tr('kompaniyaNomiFISh')}
             </label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={isRu ? 'Например: OOO "Data Center"' : 'Masalan: MCHJ "Data Center"'}
+              placeholder={tr('masalanMchjDataCenter')}
               required
               autoFocus
             />
@@ -124,7 +124,7 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'ИНН (СТИР)' : 'INN (STIR)'}
+                {tr('innStir')}
               </label>
               <Input
                 value={inn}
@@ -135,7 +135,7 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
             </div>
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'Телефон' : 'Telefon'}
+                {tr('telefon')}
               </label>
               <Input
                 value={phone}
@@ -148,7 +148,7 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'Email' : 'Email'}
+                Email
               </label>
               <Input
                 type="email"
@@ -159,22 +159,22 @@ export function QuickAddSupplierModal({ isOpen, onClose, onSuccess }: QuickAddSu
             </div>
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'Адрес' : 'Manzil'}
+                {tr('manzil')}
               </label>
               <Input
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder={isRu ? 'г. Ташкент' : 'Toshkent sh.'}
+                placeholder={tr('toshkentSh')}
               />
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
             <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tr('bekorQilish')}
             </Button>
             <Button type="submit" variant="primary" disabled={loading}>
-              {loading ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : isRu ? 'Добавить' : 'Qo‘shish'}
+              {loading ? (tr('saqlanmoqda')) : tr('qoshish')}
             </Button>
           </div>
         </form>

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import createNextIntlPlugin from 'next-intl/plugin';
 import { staticSecurityHeaders } from './src/lib/security-headers';
 
@@ -24,4 +25,11 @@ const nextConfig = {
   },
 };
 
-export default withNextIntl(nextConfig);
+export default function config(phase: string) {
+  // NEXT_PUBLIC_API_URL is inlined at build time. A production build without
+  // it would call http://localhost:3001 from the customer's browser (ADR 0022).
+  if (phase === PHASE_PRODUCTION_BUILD && !process.env.NEXT_PUBLIC_API_URL?.trim()) {
+    throw new Error('NEXT_PUBLIC_API_URL must be set for a production build (e.g. https://api.example.uz/api).');
+  }
+  return withNextIntl(nextConfig);
+}

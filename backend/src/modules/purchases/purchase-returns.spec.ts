@@ -18,25 +18,18 @@ jest.mock('../../common/sequences/document-sequence');
 jest.mock('../../common/prisma/assert-tenant-owned');
 jest.mock('../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invariant Test Suite (#108)', () => {
   let service: PurchasesService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-  let settlementAllocationService: { recordAllocation: jest.Mock };
-
-  const tenantId = 'tenant-ret-test';
-  const userId = 'user-ret-test';
-  const warehouseId = 'wh-central';
-  const counterpartyId = 'supp-main';
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    settlementAllocationService = {
-      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
       purchaseReceipt: {
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
@@ -111,8 +104,28 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       company: {
         findFirst: jest.fn().mockResolvedValue({ settings: {} }),
       },
-      $transaction: jest.fn((cb: any) => cb(prisma)),
+      $transaction: jest.fn((cb: (tx: unknown) => unknown): unknown =>
+        cb(prisma),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+  let settlementAllocationService: { recordAllocation: jest.Mock };
+
+  const tenantId = 'tenant-ret-test';
+  const userId = 'user-ret-test';
+  const warehouseId = 'wh-central';
+  const counterpartyId = 'supp-main';
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    settlementAllocationService = {
+      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -183,12 +196,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       });
       prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
       prisma.productBatch.findMany.mockResolvedValue(receipt.batches ?? []);
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'ret-100',
-          ...data,
-        }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-100',
+        ...data,
+      }));
       prisma.stockLevel.update.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
@@ -197,12 +208,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       ]);
       prisma.productBatch.update.mockResolvedValue({});
       prisma.purchaseReceipt.update.mockResolvedValue({});
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
 
@@ -399,12 +408,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
         id: 'stock-alu',
         quantity: 100,
       });
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'ret-standalone-1',
-          ...data,
-        }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-standalone-1',
+        ...data,
+      }));
       prisma.stockLevel.update.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
 
@@ -427,12 +434,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       };
       prisma.productBatch.findMany.mockResolvedValue([batch1, batch2]);
       prisma.productBatch.update.mockResolvedValue({});
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
 
@@ -559,12 +564,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       });
       prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
       prisma.productBatch.findMany.mockResolvedValue(receipt.batches ?? []);
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'ret-variance',
-          ...data,
-        }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-variance',
+        ...data,
+      }));
       prisma.stockLevel.update.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
@@ -573,12 +576,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       ]);
       prisma.productBatch.update.mockResolvedValue({});
       prisma.purchaseReceipt.update.mockResolvedValue({});
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
 
@@ -620,14 +621,14 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       // 1. Supplier payable falls by the base price: 5 * 100,000 = 500,000 (Dt 6010 / Kt 2910)
       expect(
         lines.find(
-          (l: any) =>
+          (l: PostedLine) =>
             l.debitAccountId === 'acc-6010' && l.creditAccountId === 'acc-2910',
         )?.amount,
       ).toBe(500000);
 
       // 2. Variance loss recognized: 600,000 - 500,000 = 100,000 (Dt 9430 / Kt 2910)
       const varianceLine = lines.find(
-        (l: any) =>
+        (l: PostedLine) =>
           l.debitAccountId === 'acc-9430' && l.creditAccountId === 'acc-2910',
       );
       expect(varianceLine).toBeDefined();
@@ -635,8 +636,8 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
 
       // 3. Together 2910 is credited exactly the landed cost that left: 5 * 120,000.
       const inventoryCredit = lines
-        .filter((l: any) => l.creditAccountId === 'acc-2910')
-        .reduce((sum: number, l: any) => sum + l.amount, 0);
+        .filter((l: PostedLine) => l.creditAccountId === 'acc-2910')
+        .reduce((sum: number, l: PostedLine) => sum + l.amount, 0);
       expect(inventoryCredit).toBe(600000);
     });
 
@@ -692,12 +693,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       ]);
       prisma.purchaseReceipt.update.mockResolvedValue({});
       prisma.journalEntry.deleteMany.mockResolvedValue({});
-      prisma.purchaseReturn.update.mockImplementation(
-        ({ data }: { data: any }) => ({
-          ...pReturn,
-          ...data,
-        }),
-      );
+      prisma.purchaseReturn.update.mockImplementation(({ data }) => ({
+        ...pReturn,
+        ...data,
+      }));
       prisma.auditLog.create.mockResolvedValue({});
 
       prisma.batchConsumption.findMany.mockResolvedValue([
@@ -825,12 +824,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
       prisma.purchaseReceipt.update.mockResolvedValue({});
       prisma.productBatch.update.mockResolvedValue({});
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
     });
@@ -877,9 +874,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
       prisma.purchaseReceiptItem.findMany.mockResolvedValue([
         { id: 'rec-usd-item', quantity: 10, returnedQuantity: 5 },
       ]);
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({ id: 'ret-usd-linked', ...data }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-usd-linked',
+        ...data,
+      }));
 
       await service.createReturn(tenantId, userId, {
         receiptId: 'rec-usd',
@@ -922,9 +920,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
           landedCost: 130000,
         },
       ]);
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({ id: 'ret-usd-standalone', ...data }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-usd-standalone',
+        ...data,
+      }));
 
       await expect(
         service.createReturn(tenantId, userId, {
@@ -1015,9 +1014,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
         prisma.purchaseReceiptItem.findMany.mockResolvedValue([
           { id: 'rec-low-item', quantity: 10, returnedQuantity: 5 },
         ]);
-        prisma.purchaseReturn.create.mockImplementation(
-          ({ data }: { data: any }) => ({ id: 'ret-low', ...data }),
-        );
+        prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+          id: 'ret-low',
+          ...data,
+        }));
       });
 
       it('fails with a clear error when no gain account is configured', async () => {
@@ -1047,11 +1047,10 @@ describe('Purchase Returns (Yetkazib Beruvchiga Qaytarish) Comprehensive Invaria
         prisma.company.findFirst.mockResolvedValue({
           settings: { accounting: { purchaseReturnGainAccountCode: '9999' } },
         });
-        prisma.account.findFirst.mockImplementation(
-          ({ where }: { where: any }) =>
-            where.code === '9999'
-              ? null
-              : { id: `acc-${where.code}`, code: where.code },
+        prisma.account.findFirst.mockImplementation(({ where }) =>
+          where.code === '9999'
+            ? null
+            : { id: `acc-${where.code}`, code: where.code },
         );
         await expect(
           service.createReturn(tenantId, userId, returnDto),

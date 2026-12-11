@@ -8,10 +8,8 @@ import { UpdateCompanySettingsDto } from './dto';
 
 describe('TenantsService - Settings Management', () => {
   let service: TenantsService;
-  let prisma: any;
-
-  beforeEach(async () => {
-    prisma = {
+  function buildPrisma() {
+    return {
       company: {
         findUnique: jest.fn(),
         update: jest.fn(),
@@ -23,6 +21,11 @@ describe('TenantsService - Settings Management', () => {
         findFirst: jest.fn(),
       },
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+
+  beforeEach(async () => {
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [TenantsService, { provide: PrismaService, useValue: prisma }],
@@ -111,7 +114,7 @@ describe('TenantsService - Settings Management', () => {
         }),
       });
 
-      expect((res as any)?.sales?.enableMultiTierPriceLists).toBe(true);
+      expect(res).toMatchObject({ sales: { enableMultiTierPriceLists: true } });
     });
   });
   describe('D2: purchase-return gain account setting', () => {
@@ -120,7 +123,7 @@ describe('TenantsService - Settings Management', () => {
         id: 'tenant-1',
         settings: {},
       });
-      prisma.company.update.mockImplementation(({ data }: { data: any }) => ({
+      prisma.company.update.mockImplementation(({ data }) => ({
         id: 'tenant-1',
         settings: data.settings,
       }));

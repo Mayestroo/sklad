@@ -128,9 +128,9 @@ const PRESET_COLORS = [
 const FILTER_DEFAULTS = { balance: '', type: '', hasDebt: '' };
 
 export default function CounterpartiesPage() {
+  const tx = useTranslations('screens.counterpartiesPage');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
 
   const invalidateApi = useInvalidateApi();
@@ -230,9 +230,9 @@ export default function CounterpartiesPage() {
       });
       setDeletingCounterparty(null);
       refreshCounterparties();
-      toast.success(isRu ? 'Контрагент успешно удален' : 'Kontragent muvaffaqiyatli o‘chirildi');
+      toast.success(tx('kontragentMuvaffaqiyatliOchirildi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении контрагента' : 'Kontragentni o‘chirishda xatolik'));
+      toast.error(errorMessage(err) || (tx('kontragentniOchirishdaXatolik')));
     } finally {
       setDeleteCounterpartyLoading(false);
     }
@@ -286,7 +286,7 @@ export default function CounterpartiesPage() {
   const handleSaveFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!folderName.trim()) {
-      setFolderError(isRu ? 'Введите название папки' : 'Papka nomini kiriting');
+      setFolderError(tx('papkaNominiKiriting'));
       return;
     }
 
@@ -315,7 +315,7 @@ export default function CounterpartiesPage() {
       setIsFolderModalOpen(false);
       refreshCounterparties();
     } catch (err) {
-      setFolderError(errorMessage(err) || (isRu ? 'Ошибка сохранения' : 'Saqlashda xatolik yuz berdi'));
+      setFolderError(errorMessage(err) || (tx('saqlashdaXatolikYuzBerdi')));
     } finally {
       setFolderSubmitting(false);
     }
@@ -374,11 +374,11 @@ export default function CounterpartiesPage() {
   const getTypeBadge = (t: string) => {
     switch (t) {
       case 'CUSTOMER':
-        return <Badge variant="info">{isRu ? 'Клиент' : 'Mijoz'}</Badge>;
+        return <Badge variant="info">{tx('mijoz')}</Badge>;
       case 'SUPPLIER':
-        return <Badge variant="warning">{isRu ? 'Поставщик' : 'Yetkazib beruvchi'}</Badge>;
+        return <Badge variant="warning">{tx('yetkazibBeruvchi')}</Badge>;
       case 'BOTH':
-        return <Badge variant="success">{isRu ? 'Клиент и Поставщик' : 'Mijoz & Yetkazib beruvchi'}</Badge>;
+        return <Badge variant="success">{tx('mijozYetkazibBeruvchi')}</Badge>;
       default:
         return <Badge variant="neutral">{t}</Badge>;
     }
@@ -393,7 +393,7 @@ export default function CounterpartiesPage() {
   const cpColumns: Column<Counterparty>[] = [
     {
       key: 'name',
-      label: isRu ? 'Наименование' : 'Kontragent nomi',
+      label: tx('kontragentNomi'),
       primary: true,
       locked: true,
       sortValue: (c) => c.name,
@@ -404,23 +404,23 @@ export default function CounterpartiesPage() {
         </div>
       ),
     },
-    { key: 'folder', label: isRu ? 'Папка' : 'Papka', sortValue: (c) => c.folder?.name ?? '', render: (c) => c.folder?.name ?? '—' },
-    { key: 'inn', label: isRu ? 'ИНН / STIR' : 'STIR / INN', sortValue: (c) => c.inn ?? '', render: (c) => <span className="tabular-nums">{c.inn || '—'}</span> },
+    { key: 'folder', label: tx('papka'), sortValue: (c) => c.folder?.name ?? '', render: (c) => c.folder?.name ?? '—' },
+    { key: 'inn', label: tx('stirInn'), sortValue: (c) => c.inn ?? '', render: (c) => <span className="tabular-nums">{c.inn || '—'}</span> },
     {
       key: 'balance',
-      label: isRu ? 'Баланс расчётов' : 'Qarz balansi',
+      label: tx('qarzBalansi'),
       numeric: true,
       sortValue: absBalance,
       render: (c) => {
         const balances = (c.balancesByCurrency || []).filter((b) => Number(b.netBalance) !== 0);
-        if (balances.length === 0) return <span style={{ color: 'var(--color-text-tertiary)' }}>{isRu ? 'Расчёты закрыты' : 'Hisob yopiq'}</span>;
+        if (balances.length === 0) return <span style={{ color: 'var(--color-text-tertiary)' }}>{tx('hisobYopiq')}</span>;
         return (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
             {balances.map((b) => {
               const net = Number(b.netBalance) || 0;
               return (
                 <span key={b.currency} style={{ whiteSpace: 'nowrap' }}>
-                  <span className="rd-sub" style={{ marginRight: 6 }}>{net > 0 ? (isRu ? 'Нам должны' : 'Bizga qarz') : isRu ? 'Мы должны' : 'Bizning qarz'}</span>
+                  <span className="rd-sub" style={{ marginRight: 6 }}>{net > 0 ? (tx('bizgaQarz')) : tx('bizningQarz')}</span>
                   <strong className="tabular-nums" style={{ color: net > 0 ? 'var(--color-success-700)' : 'var(--color-error-700)' }}>{formatCurrency(Math.abs(net), locale, b.currency)}</strong>
                 </span>
               );
@@ -451,7 +451,7 @@ export default function CounterpartiesPage() {
             <ActionsMenu
               label={tl('rowActions')}
               actions={[
-                { label: isRu ? 'Акт сверки' : 'Akt sverka', onSelect: () => setStatementCounterpartyId(c.id) },
+                { label: tx('aktSverka'), onSelect: () => setStatementCounterpartyId(c.id) },
                 { label: tIn('kartochka'), onSelect: () => setDetailItem(c) },
                 { label: tc('anyPayment'), onSelect: () => openQuickPayment(c) },
                 { label: tIn('papkaga_kochirish'), onSelect: () => { setMoveItem(c); setTargetFolderId(c.folderId || ''); } },
@@ -486,24 +486,24 @@ export default function CounterpartiesPage() {
     {
       key: 'balance',
       kind: 'segmented',
-      label: isRu ? 'Расчёты' : 'Hisob-kitob',
+      label: tx('hisobKitob'),
       options: [
-        { value: 'receivables', label: isRu ? 'Нам должны' : 'Haqdorlar', count: summary?.receivables.count },
-        { value: 'payables', label: isRu ? 'Наш долг' : 'Qarzdorlar', count: summary?.payables.count },
-        { value: 'settled', label: isRu ? 'Расчет окончен' : 'Hisob-kitob yopilgan' },
+        { value: 'receivables', label: tx('haqdorlar'), count: summary?.receivables.count },
+        { value: 'payables', label: tx('qarzdorlar'), count: summary?.payables.count },
+        { value: 'settled', label: tx('hisobKitobYopilgan') },
       ],
     },
     {
       key: 'type',
       kind: 'select',
-      label: isRu ? 'Тип' : 'Turi',
+      label: tx('turi'),
       options: [
-        { value: 'CUSTOMER', label: isRu ? 'Только клиенты' : 'Faqat mijozlar' },
-        { value: 'SUPPLIER', label: isRu ? 'Только поставщики' : 'Faqat yetkazib beruvchilar' },
-        { value: 'BOTH', label: isRu ? 'Клиент и Поставщик' : 'Mijoz va yetkazib beruvchi' },
+        { value: 'CUSTOMER', label: tx('faqatMijozlar') },
+        { value: 'SUPPLIER', label: tx('faqatYetkazibBeruvchilar') },
+        { value: 'BOTH', label: tx('mijozVaYetkazibBeruvchi') },
       ],
     },
-    { key: 'hasDebt', kind: 'toggle', label: isRu ? 'Только с долгом' : 'Faqat qarzi borlar' },
+    { key: 'hasDebt', kind: 'toggle', label: tx('faqatQarziBorlar') },
   ];
 
   return (
@@ -512,18 +512,18 @@ export default function CounterpartiesPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
         <div>
           <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>
-            {isRu ? 'Контрагенты' : 'Kontragentlar'}
+            {tx('kontragentlar')}
           </h1>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           {folders.length === 0 && (
             <Button variant="secondary" onClick={handleOpenCreateFolder}>
-              <FolderPlus size={16} aria-hidden /> {isRu ? 'Создать папку' : 'Papka yaratish'}
+              <FolderPlus size={16} aria-hidden /> {tx('papkaYaratish')}
             </Button>
           )}
           <Button onClick={handleOpenCreateModal} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Plus size={16} />
-            {isRu ? 'Новый контрагент' : 'Yangi kontragent'}
+            {tx('yangiKontragent')}
           </Button>
         </div>
       </div>
@@ -537,11 +537,11 @@ export default function CounterpartiesPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 'var(--space-2)', borderBottom: '1px solid var(--color-border-light)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
               <Folder size={18} style={{ color: 'var(--color-primary-600)' }} />
-              {isRu ? 'Папки' : 'Papkalar'}
+              {tx('papkalar')}
             </div>
             <button
               onClick={handleOpenCreateFolder}
-              title={isRu ? 'Создать папку' : 'Papka yaratish'}
+              title={tx('papkaYaratish')}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -581,7 +581,7 @@ export default function CounterpartiesPage() {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <FolderOpen size={16} />
-                <span>{isRu ? 'Все контрагенты' : 'Barcha kontragentlar'}</span>
+                <span>{tx('barchaKontragentlar')}</span>
               </div>
               <span style={{ fontSize: 'var(--text-xs)', opacity: 0.7, background: 'var(--color-bg-subtle)', padding: '2px 6px', borderRadius: 10 }}>
                 {totalCount}
@@ -609,7 +609,7 @@ export default function CounterpartiesPage() {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Inbox size={16} />
-                <span>{isRu ? 'Без папки' : 'Papkada bo\'lmaganlar'}</span>
+                <span>{tx('papkadaBolmaganlar')}</span>
               </div>
               <span style={{ fontSize: 'var(--text-xs)', opacity: 0.7, background: 'var(--color-bg-subtle)', padding: '2px 6px', borderRadius: 10 }}>
                 {unassignedCount}
@@ -621,7 +621,7 @@ export default function CounterpartiesPage() {
             {/* Custom Folders */}
             {folders.length === 0 ? (
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)', padding: '12px 8px', textAlign: 'center' }}>
-                {isRu ? 'Папок пока нет' : 'Hozircha papkalar yo\'q'}
+                {tx('hozirchaPapkalarYoq')}
               </div>
             ) : (
               folders.map((f) => {
@@ -669,7 +669,7 @@ export default function CounterpartiesPage() {
                       </span>
                       <button
                         onClick={(e) => handleOpenEditFolder(f, e)}
-                        title={isRu ? 'Редактировать' : 'Tahrirlash'}
+                        title={tx('tahrirlash')}
                         style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)', padding: 2 }}
                       >
                         <Edit2 size={12} />
@@ -679,7 +679,7 @@ export default function CounterpartiesPage() {
                           e.stopPropagation();
                           setDeleteFolderId(f.id);
                         }}
-                        title={isRu ? 'Удалить' : 'O\'chirish'}
+                        title={tx('ochirish')}
                         style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--color-error-700)', padding: 2 }}
                       >
                         <Trash2 size={12} />
@@ -695,25 +695,25 @@ export default function CounterpartiesPage() {
 
         {/* Right Main Panel: KPIs, Filters, Table */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
-          <StatCardGrid label={isRu ? 'Сводка' : 'Qisqacha'} count={4}>
-            <StatCard label={isRu ? 'Клиенты' : 'Mijozlar'} value={summary?.total_customers ?? totalCustomers} secondary={isRu ? 'активных клиентов' : 'ta faol mijoz'} />
-            <StatCard label={isRu ? 'Поставщики' : 'Yetkazib beruvchilar'} value={summary?.total_suppliers ?? totalSuppliers} secondary={isRu ? 'активных поставщиков' : 'ta yetkazib beruvchi'} />
+          <StatCardGrid label={tx('qisqacha')} count={4}>
+            <StatCard label={tx('mijozlar')} value={summary?.total_customers ?? totalCustomers} secondary={tx('taFaolMijoz')} />
+            <StatCard label={tx('yetkazibBeruvchilar')} value={summary?.total_suppliers ?? totalSuppliers} secondary={tx('taYetkazibBeruvchi')} />
             <StatCard
-              label={isRu ? 'Нам должны' : 'Bizga qarzdorlar'}
+              label={tx('bizgaQarzdorlar')}
               value={<MultiCurrencyValue inherit items={summary?.receivables.byCurrency} locale={locale} />}
-              secondary={isRu ? `Клиентов: ${summary?.receivables.count ?? 0}` : `${summary?.receivables.count ?? 0} ta mijoz`}
+              secondary={tx('taMijoz', { value: String(summary?.receivables.count ?? 0) })}
             />
             <StatCard
-              label={isRu ? 'Наш долг' : 'Bizning qarzimiz'}
+              label={tx('bizningQarzimiz')}
               value={<MultiCurrencyValue inherit items={summary?.payables.byCurrency} locale={locale} />}
-              secondary={isRu ? `Поставщиков: ${summary?.payables.count ?? 0}` : `${summary?.payables.count ?? 0} ta yetkazib beruvchi`}
+              secondary={tx('taYetkazibBeruvchi2', { value: String(summary?.payables.count ?? 0) })}
             />
           </StatCardGrid>
 
           <FilterBar
             state={lf}
             defs={filterDefs}
-            searchPlaceholder={isRu ? 'Наименование, ИНН, телефон' : 'Nomi, STIR yoki telefon'}
+            searchPlaceholder={tx('nomiStirYokiTelefon')}
             resultCount={listQuery.isPending ? null : items.length}
             columns={<ColumnChooser columns={cpColumns.map((c) => ({ key: c.key, label: c.label, locked: c.locked }))} hidden={cpHidden} onChange={setCpHidden} />}
           />
@@ -734,7 +734,7 @@ export default function CounterpartiesPage() {
                 selectedKey={statementCounterpartyId}
                 loading={listQuery.isPending}
                 caption={tc('rowHint')}
-                empty={<EmptyState icon={Users} title={isRu ? 'Контрагенты не найдены' : 'Kontragentlar topilmadi'} description={tl('nothingFoundHint')} />}
+                empty={<EmptyState icon={Users} title={tx('kontragentlarTopilmadi')} description={tl('nothingFoundHint')} />}
               />
             )}
           </div>
@@ -762,17 +762,17 @@ export default function CounterpartiesPage() {
 
       {/* Create / Edit Folder Modal */}
       {isFolderModalOpen && (
-        <Modal icon={<FolderPlus size={20} />} description={isRu ? 'Для группировки контрагентов' : 'Kontragentlarni guruhlarga ajratish uchun'}
+        <Modal icon={<FolderPlus size={20} />} description={tx('kontragentlarniGuruhlargaAjratishUchun')}
           isOpen={true}
           onClose={() => setIsFolderModalOpen(false)}
-          title={folderModalMode === 'create' ? (isRu ? 'Создание папки' : 'Yangi papka yaratish') : (isRu ? 'Редактирование папки' : 'Papkani tahrirlash')}
+          title={folderModalMode === 'create' ? (tx('yangiPapkaYaratish')) : (tx('papkaniTahrirlash'))}
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setIsFolderModalOpen(false)} disabled={folderSubmitting}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tx('bekorQilish')}
           </Button>
           <Button type="submit" form="page-form" disabled={folderSubmitting}>
-            {folderSubmitting ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : (isRu ? 'Сохранить' : 'Saqlash')}
+            {folderSubmitting ? (tx('saqlanmoqda')) : (tx('saqlash'))}
           </Button>
         </>
       }
@@ -786,16 +786,16 @@ export default function CounterpartiesPage() {
             )}
 
             <Input
-              label={isRu ? 'Название папки *' : 'Papka nomi *'}
+              label={tx('papkaNomi')}
               value={folderName}
               onChange={(e) => setFolderName(e.target.value)}
-              placeholder={isRu ? 'Например: VIP Клиенты' : 'Mas: VIP Mijozlar'}
+              placeholder={tx('masVipMijozlar')}
               required
             />
 
             <div>
               <label style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 8 }}>
-                {isRu ? 'Цветовая метка' : 'Papka rangi'}
+                {tx('papkaRangi')}
               </label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {PRESET_COLORS.map((c) => (
@@ -821,23 +821,21 @@ export default function CounterpartiesPage() {
 
       {/* Delete Folder Modal */}
       {deleteFolderId && (
-        <Modal icon={<Trash2 size={20} />} tone="error" isOpen={true} onClose={() => setDeleteFolderId(null)} title={isRu ? 'Удаление папки' : 'Papkani o\'chirish'}
+        <Modal icon={<Trash2 size={20} />} tone="error" isOpen={true} onClose={() => setDeleteFolderId(null)} title={tx('papkaniOchirish')}
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setDeleteFolderId(null)} disabled={deleteSubmitting}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tx('bekorQilish')}
               </Button>
               <Button variant="danger" onClick={handleDeleteFolder} disabled={deleteSubmitting}>
-                {deleteSubmitting ? (isRu ? 'Удаление...' : 'O\'chirilmoqda...') : (isRu ? 'Удалить папку' : 'Papkani o\'chirish')}
+                {deleteSubmitting ? (tx('ochirilmoqda')) : (tx('papkaniOchirish2'))}
               </Button>
             </>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-              {isRu
-                ? 'Вы действительно хотите удалить эту папку? Контрагенты внутри нее НЕ будут удалены, а перейдут в раздел "Без папки".'
-                : 'Ushbu papkani o\'chirishni tasdiqlaysizmi? Ichidagi kontragentlar o\'chib ketmaydi, "Papkada bo\'lmaganlar" bo\'limiga o\'tadi.'}
+              {tx('ushbuPapkaniOchirishniTasdiqlaysizmiIchi')}
             </p>
           </div>
         </Modal>
@@ -848,7 +846,7 @@ export default function CounterpartiesPage() {
         <Modal icon={<Trash2 size={20} />} tone="error"
           isOpen={true}
           onClose={() => setDeletingCounterparty(null)}
-          title={isRu ? 'Удаление контрагента' : 'Kontragentni o\'chirish'}
+          title={tx('kontragentniOchirish')}
           footer={
             <>
               <Button data-dialog-cancel
@@ -856,7 +854,7 @@ export default function CounterpartiesPage() {
                 onClick={() => setDeletingCounterparty(null)}
                 disabled={deleteCounterpartyLoading}
               >
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tx('bekorQilish')}
               </Button>
               <Button
                 variant="danger"
@@ -864,17 +862,15 @@ export default function CounterpartiesPage() {
                 disabled={deleteCounterpartyLoading}
               >
                 {deleteCounterpartyLoading
-                  ? (isRu ? 'Удаление...' : 'O\'chirilmoqda...')
-                  : (isRu ? 'Удалить' : 'O\'chirish')}
+                  ? (tx('ochirilmoqda'))
+                  : (tx('ochirish'))}
               </Button>
             </>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-              {isRu
-                ? `Вы действительно хотите удалить контрагента "${deletingCounterparty.name}"? Если с этим контрагентом связаны документы или операции, система отклонит удаление.`
-                : `Haqiqatan ham "${deletingCounterparty.name}" kontragentini o'chirmoqchimisiz? Agar ushbu kontragent bo'yicha operatsiyalar yoki hujjatlar mavjud bo'lsa, tizim o'chirishga ruxsat bermaydi.`}
+              {tx('haqiqatanHamKontragentiniOchirmoqchimisi', { name: String(deletingCounterparty.name) })}
             </p>
           </div>
         </Modal>
@@ -882,14 +878,14 @@ export default function CounterpartiesPage() {
 
       {/* Move Counterparty Modal */}
       {moveItem && (
-        <Modal icon={<FolderInput size={20} />} isOpen={true} onClose={() => setMoveItem(null)} title={`${isRu ? 'Переместить:' : 'Papkaga ko\'chirish:'} ${moveItem.name}`}
+        <Modal icon={<FolderInput size={20} />} isOpen={true} onClose={() => setMoveItem(null)} title={`${tx('papkagaKochirish')} ${moveItem.name}`}
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setMoveItem(null)} disabled={moveSubmitting}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tx('bekorQilish')}
           </Button>
           <Button type="submit" form="page-form-2" disabled={moveSubmitting}>
-            {moveSubmitting ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : (isRu ? 'Переместить' : 'Ko‘chirish')}
+            {moveSubmitting ? (tx('saqlanmoqda')) : (tx('kochirish'))}
           </Button>
         </>
       }
@@ -897,11 +893,11 @@ export default function CounterpartiesPage() {
     >
           <form id="page-form-2" onSubmit={handleMoveCounterparty} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <Select
-              label={isRu ? 'Выберите целевую папку' : 'Maqsaddagi papkani tanlang'}
+              label={tx('maqsaddagiPapkaniTanlang')}
               value={targetFolderId}
               onChange={(val) => setTargetFolderId(val)}
               options={[
-                { value: 'unassigned', label: isRu ? '— Без папки —' : '— Papkasiz (Guruhlanmagan) —' },
+                { value: 'unassigned', label: tx('papkasizGuruhlanmagan') },
                 ...folders.map((f) => ({ value: f.id, label: f.name })),
               ]}
             />
@@ -911,15 +907,15 @@ export default function CounterpartiesPage() {
 
       {/* Detail Modal */}
       {detailItem && (
-        <Modal icon={<UserRound size={20} />} isOpen={true} onClose={() => setDetailItem(null)} title={`${isRu ? 'Профиль:' : 'Kontragent profili:'} ${detailItem.name}`} size="lg">
+        <Modal icon={<UserRound size={20} />} isOpen={true} onClose={() => setDetailItem(null)} title={`${tx('kontragentProfili')} ${detailItem.name}`} size="lg">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 'var(--space-4)', padding: 'var(--space-4)', borderRadius: 'var(--radius-lg)', backgroundColor: 'var(--color-bg-subtle)' }}>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Тип' : 'Turi'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('turi')}</div>
                 <div style={{ marginTop: 4 }}>{getTypeBadge(detailItem.type)}</div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Папка' : 'Papka'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('papka')}</div>
                 <div style={{ marginTop: 4 }}>
                   {detailItem.folder ? (
                     <span style={{ color: detailItem.folder.color || 'var(--color-info-700)', fontWeight: 600, fontSize: 'var(--text-sm)' }}>
@@ -931,11 +927,11 @@ export default function CounterpartiesPage() {
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'ИНН' : 'STIR / INN'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('stirInn2')}</div>
                 <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', marginTop: 4 }}>{detailItem.inn || '—'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Телефон' : 'Telefon'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('telefon')}</div>
                 <div style={{ fontSize: 'var(--text-sm)', marginTop: 4 }}>{detailItem.phone || '—'}</div>
               </div>
               <div>
@@ -943,26 +939,26 @@ export default function CounterpartiesPage() {
                 <div style={{ fontSize: 'var(--text-sm)', marginTop: 4 }}>{detailItem.email || '—'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Прайс-лист' : 'Narx jadvali'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('narxJadvali')}</div>
                 <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', marginTop: 4, color: 'var(--color-primary-600)' }}>
-                  {detailItem.priceList ? (typeof detailItem.priceList.name === 'object' ? (detailItem.priceList.name[locale] || detailItem.priceList.name.ru || detailItem.priceList.name.uz) : detailItem.priceList.name) : (isRu ? 'Основной' : 'Standart')}
+                  {detailItem.priceList ? (typeof detailItem.priceList.name === 'object' ? (detailItem.priceList.name[locale] || detailItem.priceList.name.ru || detailItem.priceList.name.uz) : detailItem.priceList.name) : (tx('standart'))}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Постоянная скидка' : 'Doimiy chegirma'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('doimiyChegirma')}</div>
                 <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', marginTop: 4, color: Number(detailItem.discountPercent || 0) > 0 ? 'var(--color-success-700)' : 'inherit' }}>
                   {Number(detailItem.discountPercent || 0)}%
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Баланс по валютам и сторонам' : 'Valyuta va tomonlar bo‘yicha balans'}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('valyutaVaTomonlarBoyichaBalans')}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                   {(detailItem.balancesByCurrency || []).length > 0
                     ? detailItem.balancesByCurrency?.map((balance) => (
                         <div key={balance.currency} style={{ fontSize: 'var(--text-xs)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <strong>{balance.currency} · {isRu ? 'Нетто' : 'Net'} {formatCurrency(balance.netBalance, locale, balance.currency)}</strong>
-                          <span style={{ color: 'var(--color-success-700)' }}>{isRu ? 'Клиент' : 'Mijoz'}: {formatCurrency(balance.customerDebt, locale, balance.currency)}</span>
-                          <span style={{ color: 'var(--color-error-700)' }}>{isRu ? 'Поставщик' : 'Ta’minotchi'}: {formatCurrency(balance.supplierDebt, locale, balance.currency)}</span>
+                          <strong>{balance.currency} · {tx('net')} {formatCurrency(balance.netBalance, locale, balance.currency)}</strong>
+                          <span style={{ color: 'var(--color-success-700)' }}>{tx('mijoz')}: {formatCurrency(balance.customerDebt, locale, balance.currency)}</span>
+                          <span style={{ color: 'var(--color-error-700)' }}>{tx('taminotchi')}: {formatCurrency(balance.supplierDebt, locale, balance.currency)}</span>
                         </div>
                       ))
                     : <span style={{ color: 'var(--color-text-secondary)' }}>—</span>}
@@ -974,11 +970,11 @@ export default function CounterpartiesPage() {
             {(detailItem.bankName || detailItem.bankAccount || detailItem.mfo) && (
               <div style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-light)' }}>
                 <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-                  {isRu ? 'Банковские реквизиты' : 'Bank rekvizitlari'}
+                  {tx('bankRekvizitlari')}
                 </div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div><strong>{isRu ? 'Банк:' : 'Bank:'}</strong> {detailItem.bankName || '—'}</div>
-                  <div><strong>{isRu ? 'Расчётный счёт:' : 'Hisob raqam:'}</strong> {detailItem.bankAccount || '—'}</div>
+                  <div><strong>{tx('bank')}</strong> {detailItem.bankName || '—'}</div>
+                  <div><strong>{tx('hisobRaqam')}</strong> {detailItem.bankAccount || '—'}</div>
                   <div><strong>MFO:</strong> {detailItem.mfo || '—'}</div>
                 </div>
               </div>
@@ -988,22 +984,22 @@ export default function CounterpartiesPage() {
             <div style={{ marginTop: 'var(--space-2)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <h4 style={{ margin: 0, fontSize: 'var(--text-sm)', fontWeight: 600 }}>
-                  {isRu ? 'История заказов клиента' : 'Mijozning buyurtmalar tarixi'}
+                  {tx('mijozningBuyurtmalarTarixi')}
                 </h4>
                 {customerOrdersData?.summary && (
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                    {isRu ? 'Всего заказов:' : 'Jami buyurtmalar:'} <strong>{customerOrdersData.summary.totalOrders}</strong> | {isRu ? 'Сумма:' : 'Jami summa:'} <strong>{customerOrdersData.summary.totalsByCurrency.length > 0 ? customerOrdersData.summary.totalsByCurrency.map((t) => formatCurrency(t.totalAmount, locale, t.currency)).join(' · ') : '—'}</strong>
+                    {tx('jamiBuyurtmalar')} <strong>{customerOrdersData.summary.totalOrders}</strong> | {tx('jamiSumma')} <strong>{customerOrdersData.summary.totalsByCurrency.length > 0 ? customerOrdersData.summary.totalsByCurrency.map((t) => formatCurrency(t.totalAmount, locale, t.currency)).join(' · ') : '—'}</strong>
                   </span>
                 )}
               </div>
 
               {ordersLoading ? (
                 <div style={{ padding: '16px', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Загрузка заказов...' : 'Buyurtmalar yuklanmoqda...'}
+                  {tx('buyurtmalarYuklanmoqda')}
                 </div>
               ) : !customerOrdersData?.orders || customerOrdersData.orders.length === 0 ? (
                 <div style={{ padding: '16px', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', background: 'var(--color-bg-subtle)', borderRadius: 'var(--radius-md)' }}>
-                  {isRu ? 'У данного клиента нет заказов' : 'Ushbu mijozda hali buyurtmalar mavjud emas'}
+                  {tx('ushbuMijozdaHaliBuyurtmalarMavjud')}
                 </div>
               ) : (
                 <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--color-border-light)', borderRadius: 'var(--radius-md)' }}>
@@ -1011,9 +1007,9 @@ export default function CounterpartiesPage() {
                     <thead>
                       <tr style={{ background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-border-light)', textAlign: 'left' }}>
                         <th style={{ padding: '6px 8px' }}>№</th>
-                        <th style={{ padding: '6px 8px' }}>{isRu ? 'Сумма' : 'Summa'}</th>
-                        <th style={{ padding: '6px 8px' }}>{isRu ? 'Оплачено' : 'To‘langan'}</th>
-                        <th style={{ padding: '6px 8px' }}>{isRu ? 'Статус' : 'Holat'}</th>
+                        <th style={{ padding: '6px 8px' }}>{tx('summa')}</th>
+                        <th style={{ padding: '6px 8px' }}>{tx('tolangan')}</th>
+                        <th style={{ padding: '6px 8px' }}>{tx('holat')}</th>
                       </tr>
                     </thead>
                     <tbody>

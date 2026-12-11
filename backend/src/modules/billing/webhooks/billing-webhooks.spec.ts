@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../../common/prisma';
 import { ClickWebhookService } from './click-webhook.service';
 import { PaymeWebhookService } from './payme-webhook.service';
 
@@ -7,27 +8,34 @@ import { PaymeWebhookService } from './payme-webhook.service';
  * In-memory stand-in for the subscription tables, so replay and idempotency
  * are checked against real state transitions rather than mock call counts.
  */
-function fakePrisma(payments: Record<string, any>[]) {
-  const matches = (row: Record<string, any>, where: Record<string, any>) =>
+type Row = Record<string, unknown>;
+/** A date range filter: `{ gte?, lte? }`. */
+type DateRange = { gte?: Date; lte?: Date };
+type Args = { where: Row; data?: Row };
+
+function fakePrisma(payments: Row[]) {
+  const matches = (row: Row, where: Row) =>
     Object.entries(where).every(([key, cond]) => {
       if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
         const v = row[key] as Date | null;
         if (!v) return false;
-        if (cond.gte && v < cond.gte) return false;
-        if (cond.lte && v > cond.lte) return false;
+        const range = cond as DateRange;
+        if (range.gte && v < range.gte) return false;
+        if (range.lte && v > range.lte) return false;
         return true;
       }
       return row[key] === cond;
     });
-  const prisma: any = {
+  const prisma = {
     subscriptionPayment: {
       findFirst: jest.fn(
-        async ({ where }) => payments.find((p) => matches(p, where)) ?? null,
+        async ({ where }: Args) =>
+          payments.find((p) => matches(p, where)) ?? null,
       ),
-      findMany: jest.fn(async ({ where }) =>
+      findMany: jest.fn(async ({ where }: Args) =>
         payments.filter((p) => matches(p, where)),
       ),
-      updateMany: jest.fn(async ({ where, data }) => {
+      updateMany: jest.fn(async ({ where, data }: Args) => {
         const hit = payments.filter((p) => matches(p, where));
         hit.forEach((p) => Object.assign(p, data));
         return { count: hit.length };
@@ -35,12 +43,14 @@ function fakePrisma(payments: Record<string, any>[]) {
     },
     subscription: { update: jest.fn(async () => ({})) },
     company: { update: jest.fn(async () => ({})) },
+    $transaction: jest.fn(
+      async (cb: (tx: unknown) => unknown): Promise<unknown> => cb(prisma),
+    ),
   };
-  prisma.$transaction = jest.fn(async (cb: (tx: any) => unknown) => cb(prisma));
   return prisma;
 }
 
-function draftPayment(overrides: Record<string, any> = {}) {
+function draftPayment(overrides: Row = {}) {
   return {
     id: 'pay-1',
     tenantId: 'tenant-1',
@@ -115,15 +125,15 @@ describe('Click webhook', () => {
     return body;
   }
 
-  let payments: Record<string, any>[];
-  let prisma: any;
+  let payments: Row[];
+  let prisma: ReturnType<typeof fakePrisma>;
   let service: ClickWebhookService;
 
   beforeEach(() => {
     payments = [draftPayment()];
     prisma = fakePrisma(payments);
     service = new ClickWebhookService(
-      prisma,
+      prisma as unknown as PrismaService,
       config({ CLICK_SECRET_KEY: SECRET, CLICK_SERVICE_ID: SERVICE_ID }),
     );
   });
@@ -182,7 +192,10 @@ describe('Click webhook', () => {
   });
 
   it('rejects every call when the secret is not configured', async () => {
-    service = new ClickWebhookService(prisma, config({}));
+    service = new ClickWebhookService(
+      prisma as unknown as PrismaService,
+      config({}),
+    );
     expect((await service.handle(prepareBody())).error).toBe(-1);
     expect(prisma.subscriptionPayment.findFirst).not.toHaveBeenCalled();
   });
@@ -233,8 +246,8 @@ describe('Payme webhook', () => {
   const auth = (key: string) =>
     'Basic ' + Buffer.from(`Paycom:${key}`).toString('base64');
 
-  let payments: Record<string, any>[];
-  let prisma: any;
+  let payments: Row[];
+  let prisma: ReturnType<typeof fakePrisma>;
   let service: PaymeWebhookService;
 
   const rpc = (method: string, params: Record<string, unknown>, id = 1) => ({
@@ -255,7 +268,7 @@ describe('Payme webhook', () => {
     payments = [draftPayment({ method: 'PAYME' })];
     prisma = fakePrisma(payments);
     service = new PaymeWebhookService(
-      prisma,
+      prisma as unknown as PrismaService,
       config({ PAYME_SECRET_KEY: KEY }),
     );
   });
@@ -298,7 +311,10 @@ describe('Payme webhook', () => {
   });
 
   it('rejects every call when the key is not configured', async () => {
-    service = new PaymeWebhookService(prisma, config({}));
+    service = new PaymeWebhookService(
+      prisma as unknown as PrismaService,
+      config({}),
+    );
     expect((await service.handle(auth(''), create())).error?.code).toBe(-32504);
   });
 

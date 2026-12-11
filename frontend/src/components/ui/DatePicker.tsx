@@ -1,8 +1,11 @@
 'use client';
 
-import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
+
+const subscribeNever = () => () => {};
 import { createPortal } from 'react-dom';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, ChevronDown } from 'lucide-react';
 
 export interface DatePickerProps {
@@ -54,6 +57,7 @@ export function DatePicker({
   minDate,
   maxDate,
 }: DatePickerProps) {
+  const tr = useTranslations('screens.DatePicker');
   let locale = 'uz';
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -61,11 +65,11 @@ export function DatePicker({
   } catch {
     // fallback
   }
-  const isRu = locale === 'ru';
-  const effectivePlaceholder = placeholder ?? (isRu ? 'Дата...' : 'Sana...');
+  const effectivePlaceholder = placeholder ?? (tr('sana'));
 
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  // The calendar is portalled into document.body, which exists only in the browser.
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [viewMode, setViewMode] = useState<'days' | 'months' | 'years'>('days');
 
   const [coords, setCoords] = useState<{
@@ -78,11 +82,6 @@ export function DatePicker({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-    setMounted(true);
-  }, []);
 
   // Parse current value or use today for initial view
   const initialDate = useMemo(() => {
@@ -98,17 +97,16 @@ export function DatePicker({
   const [yearPageStart, setYearPageStart] = useState<number>(Math.floor(initialDate.getFullYear() / 12) * 12);
 
   // Sync calendar view when value changes externally
-  useEffect(() => {
+  useSyncOnChange([value], () => {
     if (value) {
       const d = new Date(value + 'T00:00:00');
       if (!isNaN(d.getTime())) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
         setViewYear(d.getFullYear());
         setViewMonth(d.getMonth());
         setYearPageStart(Math.floor(d.getFullYear() / 12) * 12);
       }
     }
-  }, [value]);
+  });
 
   const updatePosition = () => {
     if (!containerRef.current) return;
@@ -179,12 +177,11 @@ export function DatePicker({
   }, [isOpen]);
 
   // Reset viewMode to days on popup open
-  useEffect(() => {
+  useSyncOnChange([isOpen], () => {
     if (isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setViewMode('days');
     }
-  }, [isOpen]);
+  });
 
   // Calendar math
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -520,8 +517,8 @@ export function DatePicker({
           <button
             type="button"
             onClick={handleClear}
-            title={isRu ? 'Очистить' : 'Tozalash'}
-            aria-label={isRu ? 'Очистить дату' : 'Sanani tozalash'}
+            title={tr('tozalash')}
+            aria-label={tr('sananiTozalash')}
             style={{
               position: 'absolute',
               right: 6,
@@ -579,7 +576,7 @@ export function DatePicker({
         >
           {/* Header Navigation Bar */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <button aria-label={isRu ? 'Назад' : 'Oldingi'} title={isRu ? 'Назад' : 'Oldingi'}
+            <button aria-label={tr('oldingi')} title={tr('oldingi')}
               type="button"
               onClick={handlePrevMonth}
               disabled={viewMode === 'months'}
@@ -666,7 +663,7 @@ export function DatePicker({
               </button>
             </div>
 
-            <button aria-label={isRu ? 'Вперёд' : 'Keyingi'} title={isRu ? 'Вперёд' : 'Keyingi'}
+            <button aria-label={tr('keyingi')} title={tr('keyingi')}
               type="button"
               onClick={handleNextMonth}
               disabled={viewMode === 'months'}
@@ -834,7 +831,7 @@ export function DatePicker({
                 e.currentTarget.style.backgroundColor = 'transparent';
               }}
             >
-              {isRu ? 'Очистить' : 'Tozalash'}
+              {tr('tozalash')}
             </button>
 
             <button
@@ -858,7 +855,7 @@ export function DatePicker({
                 e.currentTarget.style.backgroundColor = 'transparent';
               }}
             >
-              {isRu ? 'Сегодня' : 'Bugun'}
+              {tr('bugun')}
             </button>
           </div>
         </div>,

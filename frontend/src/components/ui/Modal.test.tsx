@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { Modal } from './Modal';
 import { Drawer } from './Drawer';
 
-vi.mock('next-intl', () => ({ useLocale: () => 'uz', useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 
 function renderModal(props: { confirmDiscard?: boolean; onClose?: () => void } = {}) {
   const onClose = props.onClose ?? vi.fn();

@@ -1,3 +1,4 @@
+import { PrismaService } from '../../../common/prisma';
 import { BadRequestException } from '@nestjs/common';
 import { CrmService } from './crm.service';
 
@@ -7,14 +8,14 @@ jest.mock('../../../common/prisma/assert-tenant-owned', () => ({
 
 /** ADR 0022: a deal amount carries its currency; it is never guessed. */
 describe('CrmService deal currency', () => {
-  const prisma: any = {
+  const prisma = {
     deal: {
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve(data)),
       update: jest.fn().mockImplementation(({ data }) => Promise.resolve(data)),
       findFirst: jest.fn(),
     },
   };
-  const service = new CrmService(prisma);
+  const service = new CrmService(prisma as unknown as PrismaService);
 
   it('refuses a nonzero amount without a currency', async () => {
     await expect(

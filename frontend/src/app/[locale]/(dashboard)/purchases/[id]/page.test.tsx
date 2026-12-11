@@ -7,10 +7,7 @@ const apiFetch = vi.fn();
 vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 const auth = { token: 'tok', company: { id: 'tenant-1' } };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/components/purchases/PurchaseDocumentForm', () => ({
   PurchaseDocumentForm: ({ initialData }: { initialData: { receiptNumber: string } }) => (
     <div>form:{initialData.receiptNumber}</div>

@@ -11,6 +11,7 @@ import { icons } from '@/ui/Icon';
 import { GroupedScreen, Row, Section } from '@/ui/List';
 import { Text } from '@/ui/Text';
 import { type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 /**
  * One movement: which accounts it debited and credited and by how much, the
@@ -72,7 +73,7 @@ export default function JournalEntryCard() {
         {(e.lines ?? []).map((line) => {
           const dt = line.debitAccount;
           const kt = line.creditAccount;
-          const orig = line.currency && line.currency !== 'UZS' ? ` (${money(line.amountOrig, line.currency)})` : '';
+          const orig = line.currency && line.currency !== LEDGER_CURRENCY ? ` (${money(line.amountOrig, line.currency)})` : '';
           return (
             <Row
               key={line.id}

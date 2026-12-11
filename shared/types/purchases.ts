@@ -1,3 +1,5 @@
+import type { TranslatableField } from './i18n';
+import type { SalesInvoiceItem } from './sales';
 export type PurchaseDocStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
 
 export type PurchasePaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
@@ -28,7 +30,7 @@ export interface PurchaseReceiptItem {
   returnedQuantity: number;
   product?: {
     id: string;
-    name: any;
+    name: TranslatableField;
     sku: string;
     unitOfMeasure: string;
     weight?: number;
@@ -91,7 +93,7 @@ export interface PurchaseReceipt {
   };
   warehouse?: {
     id: string;
-    name: any;
+    name: TranslatableField;
   };
   createdBy?: {
     id: string;
@@ -114,7 +116,7 @@ export interface PurchaseReturnItem {
   totalPrice: number;
   product?: {
     id: string;
-    name: any;
+    name: TranslatableField;
     sku: string;
     type?: string;
   };
@@ -143,7 +145,7 @@ export interface PurchaseReturn {
   };
   warehouse?: {
     id: string;
-    name: any;
+    name: TranslatableField;
   };
   receipt?: PurchaseReceipt;
   items?: PurchaseReturnItem[];
@@ -197,7 +199,7 @@ export interface AdditionalExpenseItem {
   baseUnitDelta?: number | null;
   product?: {
     id: string;
-    name: any;
+    name: TranslatableField;
     sku: string;
     unitOfMeasure: string;
     weight?: number;
@@ -237,7 +239,7 @@ export interface AdditionalExpense {
   receipt?: PurchaseReceipt;
   cashAccount?: {
     id: string;
-    name: any;
+    name: TranslatableField;
     currency: string;
   };
   createdBy?: {
@@ -261,8 +263,8 @@ export interface BatchConsumption {
   quantity: number;
   unitCost: number;
   createdAt: string;
-  salesInvoiceItem?: any;
-  batch?: any;
+  salesInvoiceItem?: SalesInvoiceItem;
+  batch?: { id: string };
 }
 
 export type ExpenseRateSource = 'SAME_CURRENCY' | 'DOCUMENT';
@@ -271,7 +273,7 @@ export type ExpenseRateSource = 'SAME_CURRENCY' | 'DOCUMENT';
 export interface AllocationPreviewItem {
   receiptItemId: string;
   productId: string;
-  productName: any;
+  productName: TranslatableField;
   sku: string;
   unitOfMeasure: string;
   quantity: number;

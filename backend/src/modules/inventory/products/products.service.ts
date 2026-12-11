@@ -16,6 +16,7 @@ import { readCompanySettings } from '../../../common/utils/company-settings';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 import { unitOptionsFor } from '../../../../../shared/production/costing';
 import { refreshEstimatedCosts } from '../../production/estimated-cost';
+import { LEDGER_CURRENCY } from '../../../../../shared/constants/currency';
 
 const productInclude = {
   category: true,
@@ -104,10 +105,10 @@ export class ProductsService {
       );
     }
     // A zero cost carries no currency; the column default labels it.
-    const costPriceCurrency = dto.costPriceCurrency ?? 'UZS';
+    const costPriceCurrency = dto.costPriceCurrency ?? LEDGER_CURRENCY;
     const costPriceExchangeRateInput = Number(dto.costPriceExchangeRate);
     const costPriceExchangeRate =
-      costPriceCurrency === 'UZS'
+      costPriceCurrency === LEDGER_CURRENCY
         ? 1
         : Number(dto.costPrice ?? 0) === 0 &&
             (!Number.isFinite(costPriceExchangeRateInput) ||
@@ -149,7 +150,7 @@ export class ProductsService {
         // TZ 3.3: a finished product's cost comes from its recipe and
         // production, never typed in.
         costPrice: isFinished ? 0 : dto.costPrice || 0,
-        costPriceCurrency: isFinished ? 'UZS' : costPriceCurrency,
+        costPriceCurrency: isFinished ? LEDGER_CURRENCY : costPriceCurrency,
         costPriceExchangeRate: isFinished ? 1 : costPriceExchangeRate,
         isSemiFinished: isFinished && Boolean(dto.isSemiFinished),
         ...(units.length
@@ -408,7 +409,7 @@ export class ProductsService {
         ? Number(dto.costPriceExchangeRate)
         : Number(product.costPriceExchangeRate);
     const costPriceExchangeRate =
-      costPriceCurrency === 'UZS'
+      costPriceCurrency === LEDGER_CURRENCY
         ? 1
         : nextCostPrice === 0 &&
             (!Number.isFinite(costPriceExchangeRateInput) ||
@@ -512,7 +513,7 @@ export class ProductsService {
           ...(isFinished && product.type !== 'FINISHED_PRODUCT'
             ? {
                 costPrice: 0,
-                costPriceCurrency: 'UZS',
+                costPriceCurrency: LEDGER_CURRENCY,
                 costPriceExchangeRate: 1,
                 costSource: 'MANUAL' as const,
               }

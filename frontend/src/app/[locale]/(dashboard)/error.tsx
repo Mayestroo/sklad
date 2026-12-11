@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, RefreshCw, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
@@ -12,8 +12,7 @@ export default function DashboardError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const locale = useLocale();
-  const isRu = locale === 'ru';
+  const tr = useTranslations('screens.error');
 
   useEffect(() => {
     console.error('Dashboard Error Boundary Caught:', error);
@@ -70,7 +69,7 @@ export default function DashboardError({
             margin: 0,
           }}
         >
-          {isRu ? 'Не удалось загрузить страницу' : 'Sahifani yuklab bo‘lmadi'}
+          {tr('sahifaniYuklabBolmadi')}
         </h2>
 
         <p
@@ -81,9 +80,7 @@ export default function DashboardError({
             lineHeight: 1.5,
           }}
         >
-          {isRu
-            ? 'Произошла непредвиденная ошибка при обработке данных. Попробуйте обновить страницу или вернуться назад.'
-            : 'Ma‘lumotlarni yuklashda kutilmagan xatolik yuz berdi. Sahifani qayta yuklang yoki orqaga qayting.'}
+          {tr('malumotlarniYuklashdaKutilmaganXatolikYu')}
         </p>
 
         {error?.message && (
@@ -118,14 +115,14 @@ export default function DashboardError({
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <ArrowLeft size={16} />
-            {isRu ? 'Назад' : 'Orqaga'}
+            {tr('orqaga')}
           </Button>
           <Button
             onClick={() => reset()}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <RefreshCw size={16} />
-            {isRu ? 'Повторить' : 'Qayta urinish'}
+            {tr('qaytaUrinish')}
           </Button>
         </div>
       </div>

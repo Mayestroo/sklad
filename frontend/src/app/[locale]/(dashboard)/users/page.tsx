@@ -34,9 +34,9 @@ interface StaffUser {
 }
 
 export default function UsersPage() {
+  const tr = useTranslations('screens.usersPage');
   const tCommon = useTranslations('common');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const { token, company, hasPermission } = useAuth();
 
@@ -100,7 +100,7 @@ export default function UsersPage() {
       setLastName('');
       fetchUsers();
     } catch (err) {
-      setCreateError(errorMessage(err) || (isRu ? 'Ошибка создания сотрудника' : 'Xodim qo‘shishda xatolik'));
+      setCreateError(errorMessage(err) || (tr('xodimQoshishdaXatolik')));
     } finally {
       setCreateLoading(false);
     }
@@ -135,9 +135,9 @@ export default function UsersPage() {
       });
       setEditingUser(null);
       fetchUsers();
-      toast.success(isRu ? 'Пользователь успешно обновлен' : 'Foydalanuvchi muvaffaqiyatli yangilandi');
+      toast.success(tr('foydalanuvchiMuvaffaqiyatliYangilandi'));
     } catch (err) {
-      setEditError(errorMessage(err) || (isRu ? 'Ошибка обновления' : 'Yangilashda xatolik'));
+      setEditError(errorMessage(err) || (tr('yangilashdaXatolik')));
     } finally {
       setEditLoading(false);
     }
@@ -156,9 +156,9 @@ export default function UsersPage() {
       });
       setDeletingUser(null);
       fetchUsers();
-      toast.success(isRu ? 'Пользователь успешно удален' : 'Foydalanuvchi muvaffaqiyatli o‘chirildi');
+      toast.success(tr('foydalanuvchiMuvaffaqiyatliOchirildi'));
     } catch (err) {
-      setDeleteError(errorMessage(err) || (isRu ? 'Ошибка удаления' : "O'chirishda xatolik"));
+      setDeleteError(errorMessage(err) || (tr('ochirishdaXatolik')));
     } finally {
       setDeleteLoading(false);
     }
@@ -178,10 +178,10 @@ export default function UsersPage() {
       });
       fetchUsers();
       toast.success(
-        isRu ? 'Статус пользователя успешно изменен' : 'Foydalanuvchi holati muvaffaqiyatli o‘zgartirildi'
+        tr('foydalanuvchiHolatiMuvaffaqiyatliOzgarti')
       );
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка обновления статуса' : 'Holatni yangilab bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('holatniYangilabBolmadi')));
     }
   };
 
@@ -216,7 +216,7 @@ export default function UsersPage() {
   const columns: Column<StaffUser>[] = [
     {
       key: 'name',
-      label: isRu ? 'Сотрудник' : 'Xodim',
+      label: tr('xodim'),
       primary: true,
       locked: true,
       sortValue: (u) => `${u.firstName} ${u.lastName}`,
@@ -243,7 +243,7 @@ export default function UsersPage() {
       ),
     },
     { key: 'lang', label: tIn('til'), render: (u) => (u.preferredLanguage === 'ru' ? 'Русский' : 'O‘zbekcha') },
-    { key: 'status', label: tl('status'), sortValue: (u) => (u.isActive ? 0 : 1), render: (u) => (u.isActive ? <Badge variant="success">{isRu ? 'Активный' : 'Faol'}</Badge> : <Badge variant="neutral">{isRu ? 'Неактивный' : 'Nofaol'}</Badge>) },
+    { key: 'status', label: tl('status'), sortValue: (u) => (u.isActive ? 0 : 1), render: (u) => (u.isActive ? <Badge variant="success">{tr('faol')}</Badge> : <Badge variant="neutral">{tr('nofaol')}</Badge>) },
     {
       key: 'actions',
       label: tIn('amallar'),
@@ -254,7 +254,7 @@ export default function UsersPage() {
             label={tl('rowActions')}
             actions={[
               { label: tl('edit'), onSelect: () => handleOpenEdit(u), hidden: !hasPermission('users:edit') },
-              { label: u.isActive ? (isRu ? 'Деактивировать' : 'Deaktivatsiya') : isRu ? 'Активировать' : 'Aktivlashtirish', onSelect: () => void toggleUserStatus(u.id, u.isActive), hidden: !hasPermission('users:edit') },
+              { label: u.isActive ? (tr('deaktivatsiya')) : tr('aktivlashtirish'), onSelect: () => void toggleUserStatus(u.id, u.isActive), hidden: !hasPermission('users:edit') },
               { label: tl('delete'), onSelect: () => { setDeletingUser(u); setDeleteError(null); }, danger: true, hidden: !hasPermission('users:delete') },
             ]}
           />
@@ -271,7 +271,7 @@ export default function UsersPage() {
         actions={
           hasPermission('users:create') ? (
             <Button variant="primary" onClick={() => inviteAs('salesperson')}>
-              <UserPlus size={16} aria-hidden /> {isRu ? 'Добавить сотрудника' : 'Xodim qo‘shish'}
+              <UserPlus size={16} aria-hidden /> {tr('xodimQoshish')}
             </Button>
           ) : undefined
         }
@@ -311,20 +311,20 @@ export default function UsersPage() {
             rowKey={(u) => u.id}
             onRowClick={hasPermission('users:edit') ? (u) => handleOpenEdit(u) : undefined}
             loading={loading}
-            empty={<EmptyState title={isRu ? 'Сотрудников пока нет' : 'Hozircha xodimlar yo‘q'} description={tu('emptyHint')} />}
+            empty={<EmptyState title={tr('hozirchaXodimlarYoq')} description={tu('emptyHint')} />}
           />
         )}
       </div>
 
       {/* Invite User Modal */}
-      <Modal icon={<UserPlus size={20} />} description={isRu ? 'Сотрудник войдёт по этому email и временному паролю' : 'Xodim shu e-pochta va vaqtinchalik parol bilan kiradi'} isOpen={Boolean(showModal)} onClose={() => setShowModal(false)} title={isRu ? 'Добавить нового сотрудника' : 'Yangi xodim biriktirish'} size="md"
+      <Modal icon={<UserPlus size={20} />} description={tr('xodimShuEPochtaVa')} isOpen={Boolean(showModal)} onClose={() => setShowModal(false)} title={tr('yangiXodimBiriktirish')} size="md"
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setShowModal(false)}>
             {tCommon('cancel')}
           </Button>
           <Button type="submit" form="page-form" variant="primary" disabled={createLoading}>
-            {createLoading ? tCommon('loading') : (isRu ? 'Сохранить' : 'Biriktirish')}
+            {createLoading ? tCommon('loading') : (tr('biriktirish'))}
           </Button>
         </>
       }
@@ -341,7 +341,7 @@ export default function UsersPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>
-                {isRu ? 'Имя' : 'Ism'}
+                {tr('ism')}
               </label>
               <input
                 type="text"
@@ -354,7 +354,7 @@ export default function UsersPage() {
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>
-                {isRu ? 'Фамилия' : 'Familiya'}
+                {tr('familiya')}
               </label>
               <input
                 type="text"
@@ -381,7 +381,7 @@ export default function UsersPage() {
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>
-              {isRu ? 'Временный пароль' : 'Vaqtinchalik parol'}
+              {tr('vaqtinchalikParol')}
             </label>
             <input
               type="password"
@@ -396,14 +396,14 @@ export default function UsersPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <Select
-              label={isRu ? 'Системная роль' : 'Tizim roli'}
+              label={tr('tizimRoli')}
               options={[...ROLES, 'viewer'].map((r) => ({ value: r, label: r === 'viewer' ? tu('role_viewer') : roleName(r), description: r === 'viewer' ? tu('roleDesc_viewer') : tu(`roleDesc_${r}`) }))}
               value={roleSlug}
               onChange={(val) => setRoleSlug(val)}
             />
 
             <Select
-              label={isRu ? 'Предпочитаемый язык' : 'Afzal til'}
+              label={tr('afzalTil')}
               options={[
                 { value: 'uz', label: 'O\'zbekcha (UZ)' },
                 { value: 'ru', label: 'Русский (RU)' },
@@ -417,14 +417,14 @@ export default function UsersPage() {
 
       {/* Edit User Modal */}
       {editingUser && (
-      <Modal icon={<UserCog size={20} />} isOpen={Boolean(editingUser)} onClose={() => setEditingUser(null)} title={isRu ? 'Редактировать сотрудника' : 'Xodimni tahrirlash'} size="md"
+      <Modal icon={<UserCog size={20} />} isOpen={Boolean(editingUser)} onClose={() => setEditingUser(null)} title={tr('xodimniTahrirlash')} size="md"
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setEditingUser(null)}>
             {tCommon('cancel')}
           </Button>
           <Button type="submit" form="page-form-2" variant="primary" disabled={editLoading}>
-            {editLoading ? tCommon('loading') : (isRu ? 'Сохранить изменения' : 'O\'zgarishlarni saqlash')}
+            {editLoading ? tCommon('loading') : (tr('ozgarishlarniSaqlash'))}
           </Button>
         </>
       }
@@ -442,7 +442,7 @@ export default function UsersPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>
-                {isRu ? 'Имя' : 'Ism'}
+                {tr('ism')}
               </label>
               <input
                 type="text"
@@ -454,7 +454,7 @@ export default function UsersPage() {
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>
-                {isRu ? 'Фамилия' : 'Familiya'}
+                {tr('familiya')}
               </label>
               <input
                 type="text"
@@ -478,14 +478,14 @@ export default function UsersPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <Select
-              label={isRu ? 'Системная роль' : 'Tizim roli'}
+              label={tr('tizimRoli')}
               options={[...ROLES, 'viewer'].map((r) => ({ value: r, label: r === 'viewer' ? tu('role_viewer') : roleName(r), description: r === 'viewer' ? tu('roleDesc_viewer') : tu(`roleDesc_${r}`) }))}
               value={editRoleSlug}
               onChange={(val) => setEditRoleSlug(val)}
             />
 
             <Select
-              label={isRu ? 'Предпочитаемый язык' : 'Afzal til'}
+              label={tr('afzalTil')}
               options={[
                 { value: 'uz', label: 'O\'zbekcha (UZ)' },
                 { value: 'ru', label: 'Русский (RU)' },
@@ -525,7 +525,7 @@ export default function UsersPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: 'var(--space-4)', color: 'var(--color-error-700)' }}>
               <Trash2 size={24} />
               <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-                {isRu ? 'Удалить сотрудника?' : 'Foydalanuvchini o‘chirish?'}
+                {tr('foydalanuvchiniOchirish')}
               </h2>
             </div>
 
@@ -537,9 +537,7 @@ export default function UsersPage() {
             )}
 
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-6)', lineHeight: 1.5 }}>
-              {isRu
-                ? `Вы действительно хотите удалить сотрудника ${deletingUser.firstName} ${deletingUser.lastName} (${deletingUser.email})? При наличии связанных документов учетная запись будет безопасно деактивирована.`
-                : `Haqiqatan ham ${deletingUser.firstName} ${deletingUser.lastName} (${deletingUser.email}) foydalanuvchisini o‘chirmoqchimisiz? Agar foydalanuvchiga tegishli arxiv hujjatlar mavjud bo‘lsa, u xavfsiz faolsizlantiriladi.`}
+              {tr('haqiqatanHamFoydalanuvchisiniOchirmoqchi', { firstName: String(deletingUser.firstName), lastName: String(deletingUser.lastName), email: String(deletingUser.email) })}
             </p>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)' }}>
@@ -551,7 +549,7 @@ export default function UsersPage() {
                 onClick={handleDeleteUser}
                 disabled={deleteLoading}
               >
-                {deleteLoading ? tCommon('loading') : (isRu ? 'Да, удалить' : 'Ha, o‘chirish')}
+                {deleteLoading ? tCommon('loading') : (tr('haOchirish'))}
               </Button>
             </div>
           </div>

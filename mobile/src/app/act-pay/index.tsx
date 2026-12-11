@@ -16,6 +16,7 @@ import { ErrorState, FormKeyboardToolbar, Loading, money } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { radius, type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 /**
  * Pays a posted service act from / into a cash account in the act currency,
@@ -55,7 +56,7 @@ export default function PayAct() {
           counterpartyId: act!.counterpartyId,
           amount: amount!,
           currency: act!.currency,
-          ...(act!.currency !== 'UZS' ? { exchangeRate: Number(act!.exchangeRate) } : {}),
+          ...(act!.currency !== LEDGER_CURRENCY ? { exchangeRate: Number(act!.exchangeRate) } : {}),
           sourceDocType: 'ServiceAct',
           sourceDocId: act!.id,
           comment: note.trim() || undefined,
@@ -86,7 +87,7 @@ export default function PayAct() {
     else if (!isIncome && account && Number(account.balance) < amount) {
       problems.push(t('purchases.lowBalance', { balance: money(account.balance, account.currency) }));
     }
-    if (act && act.currency !== 'UZS' && !(Number(act.exchangeRate) > 0)) problems.push(t('sales.problem.noExchangeRate'));
+    if (act && act.currency !== LEDGER_CURRENCY && !(Number(act.exchangeRate) > 0)) problems.push(t('sales.problem.noExchangeRate'));
     if (problems.length) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       showAlert(t('common.error'), problems.map((p) => `• ${p}`).join('\n'));

@@ -8,7 +8,7 @@ import { FilterBar, useFilterState } from '@/components/ui/filters';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
-import { formatPriceOrUnset, formatPercent, CURRENCY_OPTIONS, errorMessage, type LocalizedName } from '@/lib/utils';
+import { formatPriceOrUnset, formatPercent, CURRENCY_OPTIONS, errorMessage, type LocalizedName, type SupportedCurrency } from '@/lib/utils';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -39,16 +39,16 @@ interface Product {
   sku: string;
   salePrice: number;
   /** null on legacy prices whose currency was never set (F8). */
-  salePriceCurrency: 'USD' | 'UZS' | null;
+  salePriceCurrency: SupportedCurrency | null;
   costPrice: number;
 }
 
 const FILTER_DEFAULTS = { show: '' };
 
 export default function PricesPage() {
+  const tx = useTranslations('screens.salesPricesPage');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const invalidateApi = useInvalidateApi();
   const priceListsQuery = useApiQuery<PriceList[]>('/sales/price-lists');
@@ -119,7 +119,7 @@ export default function PricesPage() {
   const handleCreatePL = async () => {
     if (!token || !company || !newPLNameUz) return;
     if (!newPLCurrency) {
-      toast.error(isRu ? 'Пожалуйста, выберите валюту' : 'Iltimos, valyutani tanlang');
+      toast.error(tx('iltimosValyutaniTanlang'));
       return;
     }
     setCreateLoading(true);
@@ -139,11 +139,11 @@ export default function PricesPage() {
       setNewPLNameUz('');
       setNewPLNameRu('');
       setNewPLDefault(false);
-      toast.success(isRu ? 'Прайс-лист создан' : 'Narx jadvali yaratildi');
+      toast.success(tx('narxJadvaliYaratildi'));
       void invalidateApi('/sales/price-lists');
       if (created) selectPriceList(created.id);
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка создания прайс-листа' : 'Narx jadvalini yaratishda xatolik'));
+      toast.error(errorMessage(err) || (tx('narxJadvaliniYaratishdaXatolik')));
     } finally {
       setCreateLoading(false);
     }
@@ -160,7 +160,7 @@ export default function PricesPage() {
   const handleSaveEditPL = async () => {
     if (!selectedPL || !token || !company || !editPLNameUz) return;
     if (!editPLCurrency) {
-      toast.error(isRu ? 'Пожалуйста, выберите валюту' : 'Iltimos, valyutani tanlang');
+      toast.error(tx('iltimosValyutaniTanlang'));
       return;
     }
     setEditLoading(true);
@@ -177,10 +177,10 @@ export default function PricesPage() {
         }),
       });
       setShowEditPL(false);
-      toast.success(isRu ? 'Прайс-лист сохранён' : 'Narx jadvali saqlandi');
+      toast.success(tx('narxJadvaliSaqlandi'));
       void invalidateApi('/sales/price-lists');
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка обновления прайс-листа' : 'Narx jadvalini tahrirlashda xatolik'));
+      toast.error(errorMessage(err) || (tx('narxJadvaliniTahrirlashdaXatolik')));
     } finally {
       setEditLoading(false);
     }
@@ -191,21 +191,19 @@ export default function PricesPage() {
   const handleDeletePL = async (pl: PriceList) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Удалить прайс-лист?' : 'Narx jadvali o‘chirilsinmi?',
-      description: isRu
-        ? `Прайс-лист «${plNameOf(pl)}» и все цены в нём будут удалены. Уже проведённые продажи не изменятся.`
-        : `«${plNameOf(pl)}» narx jadvali va undagi barcha narxlar o‘chiriladi. Tasdiqlangan sotuvlar o‘zgarmaydi.`,
+      title: tx('narxJadvaliOchirilsinmi'),
+      description: tx('narxJadvaliVaUndagiBarcha', { value: String(plNameOf(pl)) }),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('ochirish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!ok) return;
     try {
       await apiFetch(`/sales/price-lists/${pl.id}`, { method: 'DELETE', token, tenantId: company.id, locale });
-      toast.success(isRu ? `Прайс-лист «${plNameOf(pl)}» удалён` : `«${plNameOf(pl)}» o‘chirildi`);
+      toast.success(tx('ochirildi', { value: String(plNameOf(pl)) }));
       void invalidateApi('/sales/price-lists');
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось удалить прайс-лист' : 'Narx jadvalini o‘chirib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tx('narxJadvaliniOchiribBolmadi')));
     }
   };
 
@@ -260,9 +258,9 @@ export default function PricesPage() {
         return next;
       });
 
-      toast.success(isRu ? 'Цена сохранена' : 'Narx saqlandi');
+      toast.success(tx('narxSaqlandi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка сохранения цены' : 'Narxni saqlashda xatolik'));
+      toast.error(errorMessage(err) || (tx('narxniSaqlashdaXatolik')));
     } finally {
       setSavingPrice(null);
     }
@@ -276,11 +274,11 @@ export default function PricesPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
-          title={isRu ? 'Прайс-листы' : 'Narx jadvallari'}
-          subtitle={isRu ? 'Разные цены для разных клиентов (розница, опт, дилеры). Цена из прайс-листа подставляется в продажу.' : 'Turli mijozlar uchun turli narxlar (chakana, ulgurji, diler). Jadvaldagi narx sotuvga o‘zi qo‘yiladi.'}
+          title={tx('narxJadvallari')}
+          subtitle={tx('turliMijozlarUchunTurliNarxlar')}
           actions={
             <Button id="create-price-list-btn" onClick={() => setShowCreatePL(true)}>
-              <Plus size={16} aria-hidden /> {isRu ? 'Новый прайс-лист' : 'Yangi narx jadvali'}
+              <Plus size={16} aria-hidden /> {tx('yangiNarxJadvali')}
             </Button>
           }
         />
@@ -301,14 +299,14 @@ export default function PricesPage() {
         {(priceLists.length > 0 || priceListsQuery.isPending) && (
         <Card style={{ padding: 'var(--space-3)' }}>
           <h2 style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 8, padding: '0 4px' }}>
-            {isRu ? 'Прайс-листы' : 'Narx jadvallari'}
+            {tx('narxJadvallari')}
           </h2>
           {priceLists.length === 0 ? (
             priceListsQuery.isPending ? (
               <SkeletonRows rows={3} columns={1} />
             ) : (
               <p style={{ padding: '8px 4px', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
-                {isRu ? 'Пока нет ни одного прайс-листа.' : 'Hozircha narx jadvali yo‘q.'}
+                {tx('hozirchaNarxJadvaliYoq')}
               </p>
             )
           ) : (
@@ -343,7 +341,7 @@ export default function PricesPage() {
                   <div>
                     <div>{plName}</div>
                     <div style={{ fontSize: 'var(--text-xs)', color: isActive ? 'var(--color-primary-700)' : 'var(--color-text-secondary)', marginTop: 2 }}>
-                      {pl.currency} {pl.isDefault ? (isRu ? '• Основной' : '• Asosiy') : ''}
+                      {pl.currency} {pl.isDefault ? (tx('asosiy')) : ''}
                     </div>
                   </div>
                 </button>
@@ -361,11 +359,11 @@ export default function PricesPage() {
             ) : (
               <EmptyState
                 icon={Tag}
-                title={isRu ? 'Прайс-листов пока нет' : 'Hozircha narx jadvallari yo‘q'}
-                description={isRu ? 'Создайте прайс-лист, например «Опт», и укажите в нём цены товаров.' : 'Narx jadvalini yarating, masalan «Ulgurji», va unda tovar narxlarini kiriting.'}
+                title={tx('hozirchaNarxJadvallariYoq')}
+                description={tx('narxJadvaliniYaratingMasalanUlgurji')}
                 action={
                   <Button onClick={() => setShowCreatePL(true)}>
-                    <Plus size={16} aria-hidden /> {isRu ? 'Новый прайс-лист' : 'Yangi narx jadvali'}
+                    <Plus size={16} aria-hidden /> {tx('yangiNarxJadvali')}
                   </Button>
                 }
               />
@@ -378,7 +376,7 @@ export default function PricesPage() {
                     {typeof selectedPL.name === 'object' ? (selectedPL.name[locale] || selectedPL.name.ru || selectedPL.name.uz) : selectedPL.name}
                   </h3>
                   <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-                    {selectedPL.currency}{selectedPL.isDefault ? (isRu ? ' · основной' : ' · asosiy') : ''} · {isRu ? `цены у ${selectedPL.prices?.length ?? 0} из ${products.length} товаров` : `${products.length} ta tovardan ${selectedPL.prices?.length ?? 0} tasiga narx qo‘yilgan`}
+                    {selectedPL.currency}{selectedPL.isDefault ? (tx('asosiy2')) : ''} · {tx('taTovardanTasigaNarxQoyilgan', { value: String(selectedPL.prices?.length ?? 0), length: String(products.length) })}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -388,7 +386,7 @@ export default function PricesPage() {
                     onClick={() => handleOpenEditPL(selectedPL)}
                     style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                   >
-                    <Edit2 size={14} aria-hidden /> {isRu ? 'Изменить' : 'Tahrirlash'}
+                    <Edit2 size={14} aria-hidden /> {tx('tahrirlash')}
                   </Button>
                   {!selectedPL.isDefault && (
                     <Button
@@ -397,7 +395,7 @@ export default function PricesPage() {
                       style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                       onClick={() => void handleDeletePL(selectedPL)}
                     >
-                      <Trash2 size={14} aria-hidden /> {isRu ? 'Удалить' : 'O‘chirish'}
+                      <Trash2 size={14} aria-hidden /> {tx('ochirish')}
                     </Button>
                   )}
                 </div>
@@ -417,7 +415,7 @@ export default function PricesPage() {
                         ],
                       },
                     ]}
-                    searchPlaceholder={isRu ? 'Товар или артикул' : 'Tovar yoki artikul'}
+                    searchPlaceholder={tx('tovarYokiArtikul')}
                     resultCount={visibleProducts.length}
                   />
                   <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -432,17 +430,17 @@ export default function PricesPage() {
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-border-light)' }}>
                     {[
-                      isRu ? 'Товар' : 'Tovar',
-                      isRu ? 'Артикул' : 'Artikul',
-                      isRu ? 'Базовая цена' : 'Asosiy narx',
-                      isRu ? 'Цена в прайсе' : 'Jadvaldagi narx',
-                      isRu ? 'Разница' : 'Farq',
+                      tx('tovar'),
+                      tx('artikul'),
+                      tx('asosiyNarx'),
+                      tx('jadvaldagiNarx'),
+                      tx('farq'),
                     ].map((h) => (
                       <th key={h} scope="col" style={{ padding: '10px 14px', textAlign: 'left', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)' }}>
                         {h}
                       </th>
                     ))}
-                    <th scope="col"><span className="sr-only">{isRu ? 'Действия' : 'Amallar'}</span></th>
+                    <th scope="col"><span className="sr-only">{tx('amallar')}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -450,17 +448,15 @@ export default function PricesPage() {
                     <tr>
                       <td colSpan={6} style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
                         {productsQuery.isPending
-                          ? isRu ? 'Загрузка...' : 'Yuklanmoqda...'
-                          : isRu
-                          ? 'Товаров пока нет. Добавьте товары в разделе «Товары», затем задайте им цены здесь.'
-                          : 'Hozircha tovarlar yo‘q. Avval «Tovarlar» bo‘limida tovar qo‘shing, so‘ng bu yerda narx belgilang.'}
+                          ? tx('yuklanmoqda')
+                          : tx('hozirchaTovarlarYoqAvvalTovarlar')}
                       </td>
                     </tr>
                   )}
                   {products.length > 0 && visibleProducts.length === 0 && (
                     <tr>
                       <td colSpan={6} style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-                        {isRu ? 'Ничего не найдено. Измените поиск или фильтр.' : 'Hech narsa topilmadi. Qidiruv yoki filtrni o‘zgartiring.'}
+                        {tx('hechNarsaTopilmadiQidiruvYoki')}
                       </td>
                     </tr>
                   )}
@@ -477,10 +473,10 @@ export default function PricesPage() {
                     if (listPrice > 0 && basePrice > 0 && sameCurrency) {
                       if (listPrice < basePrice) {
                         const disc = formatPercent(((basePrice - listPrice) / basePrice) * 100);
-                        discountBadge = <Badge variant="success">-{disc} {isRu ? 'скидка' : 'chegirma'}</Badge>;
+                        discountBadge = <Badge variant="success">-{disc} {tx('chegirma')}</Badge>;
                       } else if (listPrice > basePrice) {
                         const markup = formatPercent(((listPrice - basePrice) / basePrice) * 100);
-                        discountBadge = <Badge variant="warning">+{markup} {isRu ? 'наценка' : 'ustama'}</Badge>;
+                        discountBadge = <Badge variant="warning">+{markup} {tx('ustama')}</Badge>;
                       } else {
                         discountBadge = <Badge variant="neutral">0%</Badge>;
                       }
@@ -489,11 +485,11 @@ export default function PricesPage() {
                     return (
                       <tr key={prod.id} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
                         <td data-primary style={{ padding: '10px 14px', fontWeight: 500 }}>{getProductName(prod)}</td>
-                        <td data-label={isRu ? 'Артикул' : 'Artikul'} style={{ padding: '10px 14px', color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{prod.sku || '—'}</td>
-                        <td data-label={isRu ? 'Базовая цена' : 'Asosiy narx'} style={{ padding: '10px 14px' }} className="tabular-nums">
+                        <td data-label={tx('artikul')} style={{ padding: '10px 14px', color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{prod.sku || '—'}</td>
+                        <td data-label={tx('asosiyNarx')} style={{ padding: '10px 14px' }} className="tabular-nums">
                           {formatPriceOrUnset(basePrice, locale, prod.salePriceCurrency)}
                         </td>
-                        <td data-label={isRu ? 'Цена в прайсе' : 'Jadvaldagi narx'} style={{ padding: '6px 14px' }} className="tabular-nums">
+                        <td data-label={tx('jadvaldagiNarx')} style={{ padding: '6px 14px' }} className="tabular-nums">
                           {/* Spreadsheet-style: the price is always editable; Enter saves and moves down, Esc undoes */}
                           <div
                             data-price-row={rowIndex}
@@ -513,7 +509,7 @@ export default function PricesPage() {
                           >
                           <CurrencyInput
                             id={`price-input-${prod.id}`}
-                            aria-label={isRu ? `Цена: ${getProductName(prod)}` : `Narx: ${getProductName(prod)}`}
+                            aria-label={tx('narx', { value: String(getProductName(prod)) })}
                             value={isEditing ? editingPrices[prod.id] ?? '' : listPrice > 0 ? listPrice : ''}
                             decimals={2}
                             placeholder="—"
@@ -522,16 +518,16 @@ export default function PricesPage() {
                           />
                           </div>
                         </td>
-                        <td data-label={isRu ? 'Разница' : 'Farq'} style={{ padding: '10px 14px' }}>
+                        <td data-label={tx('farq')} style={{ padding: '10px 14px' }}>
                           {discountBadge || <span style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)' }}>—</span>}
                         </td>
                         <td style={{ padding: '6px 14px', textAlign: 'right' }}>
                           {isEditing ? (
                             <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                              <Button id={`save-price-${prod.id}`} size="sm" onClick={() => void handleSavePrice(prod.id)} loading={isSaving} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}>
-                                <Check size={13} aria-hidden /> {isRu ? 'Сохранить' : 'Saqlash'}
+                              <Button id={`save-price-${prod.id}`} size="sm" onClick={() => void handleSavePrice(prod.id)} loading={isSaving} loadingText={tx('saqlanmoqda')}>
+                                <Check size={13} aria-hidden /> {tx('saqlash')}
                               </Button>
-                              <Button size="sm" variant="ghost" onClick={() => cancelEdit(prod.id)} aria-label={isRu ? 'Отменить' : 'Bekor qilish'} title={isRu ? 'Отменить (Esc)' : 'Bekor qilish (Esc)'}>
+                              <Button size="sm" variant="ghost" onClick={() => cancelEdit(prod.id)} aria-label={tx('bekorQilish2')} title={tx('bekorQilishEsc')}>
                                 <X size={14} aria-hidden />
                               </Button>
                             </div>
@@ -563,17 +559,17 @@ export default function PricesPage() {
         isOpen={showCreatePL}
         onSubmitShortcut={() => { if (newPLNameUz && !createLoading) void handleCreatePL(); }}
         onClose={() => setShowCreatePL(false)}
-        title={isRu ? 'Новый прайс-лист' : 'Yangi narx jadvali'}
-        description={isRu ? 'Создание новой категории цен (розница, опт, дилерские)' : 'Yangi narx toifasini yaratish (chakana, ulgurji, dilerlik)'}
+        title={tx('yangiNarxJadvali')}
+        description={tx('yangiNarxToifasiniYaratishChakana')}
         icon={<Tag size={20} />}
         size="md"
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', width: '100%' }}>
             <Button data-dialog-cancel id="cancel-pl-btn" variant="secondary" onClick={() => setShowCreatePL(false)} disabled={createLoading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tx('bekorQilish')}
             </Button>
-            <Button id="submit-pl-btn" onClick={handleCreatePL} disabled={!newPLNameUz} loading={createLoading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}>
-              {isRu ? 'Создать' : 'Yaratish'}
+            <Button id="submit-pl-btn" onClick={handleCreatePL} disabled={!newPLNameUz} loading={createLoading} loadingText={tx('saqlanmoqda')}>
+              {tx('yaratish')}
             </Button>
           </div>
         }
@@ -581,23 +577,23 @@ export default function PricesPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <Input
             id="pl-name-uz"
-            label={isRu ? 'Название (по-узбекски) *' : 'Nomi (o‘zbekcha) *'}
+            label={tx('nomiOzbekcha')}
             value={newPLNameUz}
             onChange={(e) => setNewPLNameUz(e.target.value)}
-            placeholder={isRu ? 'Напр. Розница / Оптовая' : 'Mas. Chakana / Ulgurji narxlar'}
+            placeholder={tx('masChakanaUlgurjiNarxlar')}
           />
           <Input
             id="pl-name-ru"
-            label={isRu ? 'Название (по-русски)' : 'Nomi (ruscha)'}
+            label={tx('nomiRuscha')}
             value={newPLNameRu}
             onChange={(e) => setNewPLNameRu(e.target.value)}
-            placeholder={isRu ? 'Напр. Розничные цены' : 'Mas. Розничные цены'}
+            placeholder={tx('mas')}
           />
           <Select
             id="pl-currency"
-            label={isRu ? 'Валюта *' : 'Valyuta *'}
+            label={tx('valyuta')}
             value={newPLCurrency}
-            placeholder={isRu ? 'Валюта' : 'Valyuta'}
+            placeholder={tx('valyuta2')}
             onChange={(val) => setNewPLCurrency(val)}
             options={CURRENCY_OPTIONS}
           />
@@ -605,8 +601,8 @@ export default function PricesPage() {
             id="pl-is-default"
             checked={newPLDefault}
             onChange={(e) => setNewPLDefault(e.target.checked)}
-            label={isRu ? 'Основной прайс-лист' : 'Asosiy narx jadvali'}
-            description={isRu ? 'Подставляется в продажу, если у клиента нет своего прайс-листа.' : 'Mijozning o‘z jadvali bo‘lmasa, sotuvga shu qo‘yiladi.'}
+            label={tx('asosiyNarxJadvali')}
+            description={tx('mijozningOzJadvaliBolmasaSotuvga')}
           />
         </div>
       </Modal>
@@ -616,17 +612,17 @@ export default function PricesPage() {
         isOpen={showEditPL}
         onSubmitShortcut={() => { if (editPLNameUz && !editLoading) void handleSaveEditPL(); }}
         onClose={() => setShowEditPL(false)}
-        title={isRu ? 'Редактирование прайс-листа' : 'Narx jadvalini tahrirlash'}
-        description={isRu ? 'Изменение параметров прайс-листа' : 'Narx jadvali parametrlarini o\'zgartirish'}
+        title={tx('narxJadvaliniTahrirlash')}
+        description={tx('narxJadvaliParametrlariniOzgartirish')}
         icon={<Tag size={20} />}
         size="md"
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', width: '100%' }}>
             <Button data-dialog-cancel variant="secondary" onClick={() => setShowEditPL(false)} disabled={editLoading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tx('bekorQilish')}
             </Button>
-            <Button onClick={handleSaveEditPL} disabled={!editPLNameUz} loading={editLoading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}>
-              {isRu ? 'Сохранить' : 'Saqlash'}
+            <Button onClick={handleSaveEditPL} disabled={!editPLNameUz} loading={editLoading} loadingText={tx('saqlanmoqda')}>
+              {tx('saqlash')}
             </Button>
           </div>
         }
@@ -634,23 +630,23 @@ export default function PricesPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <Input
             id="edit-pl-name-uz"
-            label={isRu ? 'Название (по-узбекски) *' : 'Nomi (o‘zbekcha) *'}
+            label={tx('nomiOzbekcha')}
             value={editPLNameUz}
             onChange={(e) => setEditPLNameUz(e.target.value)}
-            placeholder={isRu ? 'Напр. Розница / Оптовая' : 'Mas. Chakana / Ulgurji narxlar'}
+            placeholder={tx('masChakanaUlgurjiNarxlar')}
           />
           <Input
             id="edit-pl-name-ru"
-            label={isRu ? 'Название (по-русски)' : 'Nomi (ruscha)'}
+            label={tx('nomiRuscha')}
             value={editPLNameRu}
             onChange={(e) => setEditPLNameRu(e.target.value)}
-            placeholder={isRu ? 'Напр. Розничные цены' : 'Mas. Розничные цены'}
+            placeholder={tx('mas')}
           />
           <Select
             id="edit-pl-currency"
-            label={isRu ? 'Валюта *' : 'Valyuta *'}
+            label={tx('valyuta')}
             value={editPLCurrency}
-            placeholder={isRu ? 'Валюта' : 'Valyuta'}
+            placeholder={tx('valyuta2')}
             onChange={(val) => setEditPLCurrency(val)}
             options={CURRENCY_OPTIONS}
           />
@@ -658,8 +654,8 @@ export default function PricesPage() {
             id="edit-pl-is-default"
             checked={editPLDefault}
             onChange={(e) => setEditPLDefault(e.target.checked)}
-            label={isRu ? 'Основной прайс-лист' : 'Asosiy narx jadvali'}
-            description={isRu ? 'Подставляется в продажу, если у клиента нет своего прайс-листа.' : 'Mijozning o‘z jadvali bo‘lmasa, sotuvga shu qo‘yiladi.'}
+            label={tx('asosiyNarxJadvali')}
+            description={tx('mijozningOzJadvaliBolmasaSotuvga')}
           />
         </div>
       </Modal>

@@ -15,6 +15,7 @@ import { ErrorState, Loading, money, PillButton, StatusPill } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, Row, Section } from '@/ui/List';
 import { type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 export default function InvoiceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -83,7 +84,7 @@ export default function InvoiceDetail() {
           onPress={inv.counterparty ? () => router.push(`/more/counterparty/${inv.counterpartyId}`) : undefined}
         />
         <Row title={t('sales.warehouse')} value={localized(inv.warehouse?.name, locale) || '—'} />
-        {inv.currency !== 'UZS' ? (
+        {inv.currency !== LEDGER_CURRENCY ? (
           <Row title={t('sales.currency')} value={`1 ${inv.currency} = ${formatQuantity(inv.exchangeRate)} UZS`} />
         ) : null}
         {inv.returnStatus && inv.returnStatus !== 'NONE' ? (
@@ -114,7 +115,7 @@ export default function InvoiceDetail() {
           <Row title={t('sales.due')} value={money(due, inv.currency)} valueColor={c.red} />
         ) : null}
         {inv.status === 'POSTED' && can('analytics:view') ? (
-          <Row title={t('sales.profit')} value={money(inv.grossProfit, 'UZS')} />
+          <Row title={t('sales.profit')} value={money(inv.grossProfit, LEDGER_CURRENCY)} />
         ) : null}
       </Section>
 

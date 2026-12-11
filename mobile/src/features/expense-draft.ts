@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { AllocationMethod, ExpenseType } from '@/lib/expense-math';
 import type { PurchaseExpense } from './queries';
 import type { Currency } from './sale-draft';
+import { isSupportedCurrency, requiresExchangeRate } from '@shared/constants/currency';
 
 export interface ExpenseDraft {
   /** Set when the sheet edits a draft expense. */
@@ -10,7 +11,8 @@ export interface ExpenseDraft {
   counterparty: { id: string; name: string } | null;
   expenseType: ExpenseType;
   amountText: string;
-  currency: Currency;
+  /** Null until the operator picks one: never a default currency (ADR 0022). */
+  currency: Currency | null;
   rateText: string;
   /** Visible and editable, so 0 is a shown choice, not a hidden default. */
   vatText: string;
@@ -26,7 +28,7 @@ const empty = (): ExpenseDraft => ({
   counterparty: null,
   expenseType: 'TRANSPORT',
   amountText: '',
-  currency: 'UZS',
+  currency: null,
   rateText: '',
   vatText: '0',
   method: 'BY_AMOUNT',
@@ -55,8 +57,9 @@ export const expenseDraft = {
       counterparty: e.counterparty ? { id: e.counterparty.id, name: e.counterparty.name } : null,
       expenseType: e.expenseType,
       amountText: String(e.amount),
-      currency: e.currency === 'USD' ? 'USD' : 'UZS',
-      rateText: e.currency !== 'UZS' ? String(e.exchangeRate) : '',
+      // An unsupported stored currency stays unpicked instead of becoming UZS (ADR 0022).
+      currency: isSupportedCurrency(e.currency) ? e.currency : null,
+      rateText: requiresExchangeRate(e.currency) ? String(e.exchangeRate) : '',
       vatText: String(e.vatRate ?? 0),
       method: e.allocationMethod,
       isPaid: e.isPaid,

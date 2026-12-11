@@ -20,6 +20,7 @@ import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { type, useColors } from '@/ui/theme';
+import { requiresExchangeRate } from '@shared/constants/currency';
 
 export default function NewSale() {
   const c = useColors();
@@ -89,7 +90,7 @@ export default function NewSale() {
         counterpartyId: d.counterparty!.id,
         warehouseId: d.warehouseId!,
         currency: d.currency,
-        ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
+        ...(d.currency && requiresExchangeRate(d.currency) ? { exchangeRate: rate! } : {}),
         paymentCondition: d.paymentCondition,
         ...(d.paymentCondition === 'PARTIAL' ? { requiredPaymentPercent: percent! } : {}),
         items: items(),
@@ -139,7 +140,7 @@ export default function NewSale() {
           counterpartyId: d.counterparty!.id,
           warehouseId: d.warehouseId!,
           currency: d.currency,
-          ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
+          ...(d.currency && requiresExchangeRate(d.currency) ? { exchangeRate: rate! } : {}),
           comment: d.comment.trim() || undefined,
           postImmediately: post,
           items: items(),
@@ -252,9 +253,9 @@ export default function NewSale() {
               }}
             />
           </View>
-          {d.currency !== 'UZS' ? (
+          {d.currency && requiresExchangeRate(d.currency) ? (
             <FieldRow
-              label={t('sales.rate', { currency: d.currency })}
+              label={t('sales.rate', { currency: d.currency ?? '' })}
               value={d.rateText}
               onChangeText={saleDraft.setRate}
               onEndEditing={() => void repriceDraft()}
@@ -300,7 +301,7 @@ export default function NewSale() {
 
         <Section title={t('sales.items')}>
           {d.lines.map((l, i) => (
-            <LineEditor key={l.key} line={l} currency={d.currency} total={Number.isFinite(lines[i].unitPrice) && lines[i].quantity > 0 ? lineAmounts(lines[i]).total : null} />
+            <LineEditor key={l.key} line={l} currency={d.currency ?? ''} total={Number.isFinite(lines[i].unitPrice) && lines[i].quantity > 0 ? lineAmounts(lines[i]).total : null} />
           ))}
           <Row icon={icons.plus} iconColor={c.tint} tint title={t('sales.addItem')} onPress={() => router.push('/sale-new/pick-product')} />
           {can('inventory:view') ? (
@@ -326,7 +327,7 @@ export default function NewSale() {
         <View style={styles.totalRow}>
           <Text style={[type.subhead, { color: c.secondaryLabel }]}>{t('sales.total')}</Text>
           <Text style={[type.title3, { color: c.label, fontVariant: ['tabular-nums'] }]}>
-            {totals ? money(totals.total, d.currency) : '—'}
+            {totals && d.currency ? money(totals.total, d.currency) : '—'}
           </Text>
         </View>
         <View style={styles.buttons}>

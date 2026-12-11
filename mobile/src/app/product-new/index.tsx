@@ -27,6 +27,7 @@ import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { type, useColors } from '@/ui/theme';
+import { type SupportedCurrency } from '@shared/constants/currency';
 
 /**
  * New product card: name, type, unit, barcode (typed or scanned), prices
@@ -269,7 +270,7 @@ function ProductFormBody({ original }: { original: Product | null }) {
 }
 
 /** UZS / USD, with nothing chosen until the operator picks (no default currency, ADR 0022). */
-function CurrencyPicker({ value, onChange }: { value: 'UZS' | 'USD' | null; onChange: (v: 'UZS' | 'USD') => void }) {
+function CurrencyPicker({ value, onChange }: { value: SupportedCurrency | null; onChange: (v: SupportedCurrency) => void }) {
   const { t } = useSession();
   return (
     <Segmented

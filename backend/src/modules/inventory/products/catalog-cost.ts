@@ -1,3 +1,7 @@
+import {
+  LEDGER_CURRENCY,
+  type SupportedCurrency,
+} from '../../../../../shared/constants/currency';
 /**
  * ADR 0007: the product card's cost price follows the latest landed cost.
  *
@@ -18,7 +22,7 @@ export interface CatalogCostCard {
 
 export interface CatalogCostUpdate {
   costPrice: number;
-  costPriceCurrency: 'UZS' | 'USD';
+  costPriceCurrency: SupportedCurrency;
   costPriceExchangeRate: number;
 }
 
@@ -55,5 +59,9 @@ export function catalogCostFromUzs(
       costPriceExchangeRate: cardRate,
     };
   }
-  return { costPrice: uzs, costPriceCurrency: 'UZS', costPriceExchangeRate: 1 };
+  return {
+    costPrice: uzs,
+    costPriceCurrency: LEDGER_CURRENCY,
+    costPriceExchangeRate: 1,
+  };
 }

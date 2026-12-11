@@ -124,6 +124,7 @@ const uz = {
   'sales.problem.badQuantity': "Miqdor noldan katta bo'lishi kerak",
   'sales.problem.badPrice': "Narx noto'g'ri",
   'sales.problem.badDiscount': "Chegirma 0 dan 100 % gacha bo'lishi kerak",
+  'sales.problem.noCurrency': 'Valyutani tanlang',
   'sales.problem.noExchangeRate': 'Valyuta kursini kiriting',
   'sales.order.status': 'Holati',
   'sales.order.delivery': 'Yetkazish sanasi',
@@ -222,6 +223,7 @@ const uz = {
   'purchases.problem.badQuantity': "Miqdor noldan katta bo'lishi kerak",
   'purchases.problem.badPrice': "Narx noto'g'ri",
   'purchases.problem.badDiscount': "Chegirma 0 dan qator summasigacha bo'lishi kerak",
+  'purchases.problem.noCurrency': 'Valyutani tanlang',
   'purchases.problem.noExchangeRate': 'Valyuta kursini kiriting',
 
   'finance.title': 'Moliya',
@@ -506,6 +508,7 @@ const uz = {
   'acts.problem.badQuantity': "Miqdor 0 dan katta bo'lishi kerak",
   'acts.problem.badPrice': "Narx noto'g'ri",
   'acts.problem.badVat': "QQS 0 dan 100 gacha bo'lishi kerak",
+  'acts.problem.noCurrency': "Valyutani tanlang",
   'acts.problem.noExchangeRate': "Valyuta kursini kiriting",
 
   'production.title': "Ishlab chiqarish",
@@ -606,6 +609,7 @@ const uz = {
   'expenses.problem.noReceipt': "Xarid hujjatini tanlang",
   'expenses.problem.noCounterparty': "Xizmat ko'rsatuvchini tanlang",
   'expenses.problem.badAmount': "Summa 0 dan katta bo'lishi kerak",
+  'expenses.problem.noCurrency': "Valyutani tanlang",
   'expenses.problem.noExchangeRate': "Valyuta kursini kiriting",
   'expenses.problem.badVat': "QQS 0 dan 100 gacha bo'lishi kerak",
   'expenses.problem.noAccount': "Xarajat valyutasidagi kassani tanlang",
@@ -889,6 +893,7 @@ const ru: Record<MessageKey, string> = {
   'sales.problem.badQuantity': 'Количество должно быть больше нуля',
   'sales.problem.badPrice': 'Неверная цена',
   'sales.problem.badDiscount': 'Скидка должна быть от 0 до 100 %',
+  'sales.problem.noCurrency': 'Выберите валюту',
   'sales.problem.noExchangeRate': 'Укажите курс валюты',
   'sales.order.status': 'Статус',
   'sales.order.delivery': 'Дата доставки',
@@ -987,6 +992,7 @@ const ru: Record<MessageKey, string> = {
   'purchases.problem.badQuantity': 'Количество должно быть больше нуля',
   'purchases.problem.badPrice': 'Неверная цена',
   'purchases.problem.badDiscount': 'Скидка должна быть от 0 до суммы строки',
+  'purchases.problem.noCurrency': 'Выберите валюту',
   'purchases.problem.noExchangeRate': 'Укажите курс валюты',
 
   'finance.title': 'Финансы',
@@ -1271,6 +1277,7 @@ const ru: Record<MessageKey, string> = {
   'acts.problem.badQuantity': "Количество должно быть больше 0",
   'acts.problem.badPrice': "Неверная цена",
   'acts.problem.badVat': "НДС должен быть от 0 до 100",
+  'acts.problem.noCurrency': "Выберите валюту",
   'acts.problem.noExchangeRate': "Укажите курс валюты",
 
   'production.title': "Производство",
@@ -1371,6 +1378,7 @@ const ru: Record<MessageKey, string> = {
   'expenses.problem.noReceipt': "Выберите приходный документ",
   'expenses.problem.noCounterparty': "Выберите исполнителя",
   'expenses.problem.badAmount': "Сумма должна быть больше 0",
+  'expenses.problem.noCurrency': "Выберите валюту",
   'expenses.problem.noExchangeRate': "Укажите курс валюты",
   'expenses.problem.badVat': "НДС должен быть от 0 до 100",
   'expenses.problem.noAccount': "Выберите кассу в валюте расхода",

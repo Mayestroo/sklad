@@ -1,3 +1,5 @@
+import { requiresExchangeRate } from '../../../shared/constants/currency.ts';
+
 /**
  * Service act (xizmatlar dalolatnomasi) preview and checks. Mirrors
  * backend services.service.ts calculateItem: line = qty × price, VAT on top
@@ -36,17 +38,19 @@ export type ActProblem =
   | 'badQuantity'
   | 'badPrice'
   | 'badVat'
+  | 'noCurrency'
   | 'noExchangeRate';
 
 export function actProblems(input: {
   counterpartyId: string | null;
-  currency: string;
+  currency: string | null;
   exchangeRate: number | null;
   lines: (ActLine & { name: string })[];
 }): ActProblem[] {
   const problems: ActProblem[] = [];
   if (!input.counterpartyId) problems.push('noCounterparty');
-  if (input.currency !== 'UZS' && !(input.exchangeRate !== null && input.exchangeRate > 0)) problems.push('noExchangeRate');
+  if (!input.currency) problems.push('noCurrency');
+  else if (requiresExchangeRate(input.currency) && !(input.exchangeRate !== null && input.exchangeRate > 0)) problems.push('noExchangeRate');
   if (input.lines.length === 0) {
     problems.push('noLines');
     return problems;

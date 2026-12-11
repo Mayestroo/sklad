@@ -1,7 +1,7 @@
 'use client';
 
 import { QuantityInput } from '@/components/ui/QuantityInput';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { readRemembered, remember, usePersistentState } from '@/lib/usePersistentState';
 import { useDocumentShortcuts } from '@/lib/useDocumentShortcuts';
 import { DocChecklist, linesKeyDown } from '@/components/ui/DocChecklist';
@@ -17,7 +17,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { formatCurrency, formatNumber, CURRENCY_OPTIONS } from '@/lib/utils';
+import { formatCurrency, formatNumber, CURRENCY_OPTIONS, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
 import { documentUnitPriceFromProductCost } from '@/lib/inventory-cost';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import {
@@ -70,7 +70,7 @@ interface ProductOption {
   sku: string;
   barcode?: string;
   costPrice: number;
-  costPriceCurrency?: 'USD' | 'UZS';
+  costPriceCurrency?: SupportedCurrency;
   costPriceExchangeRate?: number;
   unitOfMeasure?: string;
   type?: string;
@@ -90,8 +90,8 @@ interface PurchaseDocumentFormProps {
 }
 
 export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentFormProps) {
+  const tx = useTranslations('screens.PurchaseDocumentForm');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const tf = useTranslations('rd.docForm');
   const [showDiscVatPref, setShowDiscVatPref] = usePersistentState<boolean>('docForm.showDiscVat', false);
@@ -201,7 +201,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       sku: string;
       barcode?: string;
       costPrice: number;
-      costPriceCurrency?: 'USD' | 'UZS';
+      costPriceCurrency?: SupportedCurrency;
       costPriceExchangeRate?: number;
       salePrice?: number;
       unitOfMeasure?: string;
@@ -386,38 +386,36 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     if (!token || !company) return null;
     setAttempted(true);
     if (!counterpartyId) {
-      setError(isRu ? 'Выберите контрагента' : 'Kontragentni tanlang');
+      setError(tx('kontragentniTanlang'));
       return null;
     }
     if (!warehouseId) {
-      setError(isRu ? 'Выберите склад' : 'Omborni tanlang');
+      setError(tx('omborniTanlang'));
       return null;
     }
     if (!currency) {
-      setError(isRu ? 'Выберите валюту' : 'Valyutani tanlang');
+      setError(tx('valyutaniTanlang'));
       return null;
     }
 
-    if (currency !== 'UZS') {
+    if (currency !== LEDGER_CURRENCY) {
       const rateNum = Number(exchangeRate);
       if (!exchangeRate || isNaN(rateNum) || rateNum <= 0) {
-        setError(isRu ? 'Курс валюты должен быть больше 0' : 'Valyuta kursi 0 dan katta bo‘lishi shart');
+        setError(tx('valyutaKursi0DanKatta'));
         return null;
       }
     }
 
     if (items.some((i) => !i.productId || Number(i.quantity) <= 0 || isNaN(Number(i.quantity)))) {
       setError(
-        isRu
-          ? 'Выберите номенклатуру и укажите правильное количество во всех строках'
-          : 'Barcha qatorlarda nomenklatura tanlanishi va miqdor kiritilishi shart'
+        tx('barchaQatorlardaNomenklaturaTanlanishiVa')
       );
       return null;
     }
 
     if (items.some((i) => Number(i.unitPrice) < 0 || isNaN(Number(i.unitPrice)))) {
       setError(
-        isRu ? 'Цена товара не может быть отрицательной' : 'Tovar narxi manfiy bo‘lishi mumkin emas'
+        tx('tovarNarxiManfiyBolishiMumkin')
       );
       return null;
     }
@@ -430,7 +428,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       warehouseId,
       docDate,
       currency,
-      exchangeRate: currency === 'UZS' ? 1 : Number(exchangeRate),
+      exchangeRate: currency === LEDGER_CURRENCY ? 1 : Number(exchangeRate),
       contractNumber: contractNumber || undefined,
       contractDate: contractDate || undefined,
       comment: comment || undefined,
@@ -477,7 +475,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       return saved;
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
-      setError(errMsg || (isRu ? 'Ошибка сохранения документа' : 'Hujjatni saqlashda xatolik yuz berdi'));
+      setError(errMsg || (tx('hujjatniSaqlashdaXatolikYuzBerdi')));
       return null;
     } finally {
       setLoading(false);
@@ -518,7 +516,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
-      setError(errMsg || (isRu ? 'Ошибка проведения документа' : 'Hujjatni tasdiqlashda xatolik yuz berdi'));
+      setError(errMsg || (tx('hujjatniTasdiqlashdaXatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
@@ -543,7 +541,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       setIsDirty(false);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
-      setError(errMsg || (isRu ? 'Ошибка отмены проведения' : 'Tasdiqni bekor qilishda xatolik yuz berdi'));
+      setError(errMsg || (tx('tasdiqniBekorQilishdaXatolikYuz')));
     } finally {
       setLoading(false);
     }
@@ -553,13 +551,11 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const handleUnpostToEdit = async () => {
     if (!receiptId || !token || !company) return;
     const confirmed = await confirm({
-      title: isRu ? 'Отмена проведения' : 'Tasdiqni bekor qilish',
-      description: isRu
-        ? 'Для редактирования проведение документа будет отменено (перевод в черновик). После внесения изменений вы сможете провести его снова. Продолжить?'
-        : 'Hujjatni tahrirlash uchun uning tasdiqlanishi bekor qilinadi (qoralamaga qaytadi). O‘zgartirishlarni kiritgach, qayta tasdiqlashingiz mumkin. Davom etasizmi?',
+      title: tx('tasdiqniBekorQilish'),
+      description: tx('hujjatniTahrirlashUchunUningTasdiqlanish'),
       variant: 'warning',
-      confirmText: isRu ? 'Продолжить' : 'Davom etish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('davomEtish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!confirmed) return;
 
@@ -576,10 +572,10 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       setDocStatus('DRAFT');
       if (unposted) setCurrentReceiptData(unposted);
       setIsDirty(true);
-      toast.success(isRu ? 'Документ переведен в черновик' : 'Hujjat qoralamaga qaytarildi');
+      toast.success(tx('hujjatQoralamagaQaytarildi'));
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
-      const finalMsg = errMsg || (isRu ? 'Ошибка отмены проведения' : 'Tasdiqni bekor qilishda xatolik yuz berdi');
+      const finalMsg = errMsg || (tx('tasdiqniBekorQilishdaXatolikYuz'));
       setError(finalMsg);
       toast.error(finalMsg);
     } finally {
@@ -591,18 +587,14 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const handleDeleteReceipt = async () => {
     if (!receiptId || !token || !company || mode !== 'edit') return;
     const confirmed = await confirm({
-      title: isRu ? 'Удаление документа' : 'Hujjatni o‘chirish',
+      title: tx('hujjatniOchirish'),
       description:
         docStatus === 'POSTED'
-          ? isRu
-            ? 'Накладная уже проведена. Удаление автоматически отменит проводку, скорректирует складские остатки, партии и задолженность перед поставщиком, после чего удалит документ. Вы уверены?'
-            : 'Hujjat tasdiqlangan (o‘tkazilgan). O‘chirish ombor qoldiqlari, partiyalar va yetkazib beruvchi qarzini avtomatik bekor qilib, hujjatni o‘chiradi. Davom etasizmi?'
-          : isRu
-          ? 'Вы уверены, что хотите удалить этот документ?'
-          : 'Ushbu hujjatni o‘chirishga ishonchingiz komilmi?',
+          ? tx('hujjatTasdiqlanganOtkazilganOchirishOmbo')
+          : tx('ushbuHujjatniOchirishgaIshonchingizKomil'),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('ochirish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!confirmed) return;
 
@@ -624,11 +616,11 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
         locale,
       });
       setIsDirty(false);
-      toast.success(isRu ? 'Документ успешно удален' : 'Hujjat muvaffaqiyatli o‘chirildi');
+      toast.success(tx('hujjatMuvaffaqiyatliOchirildi'));
       router.push('/purchases');
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
-      const finalMsg = errMsg || (isRu ? 'Ошибка при удалении документа' : 'Hujjatni o‘chirishda xatolik');
+      const finalMsg = errMsg || (tx('hujjatniOchirishdaXatolik'));
       setError(finalMsg);
       toast.error(finalMsg);
     } finally {
@@ -636,26 +628,26 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     }
   };
 
-  // Auto prompt unpost when edit parameter is present
+  // ?edit=true (the list's "Edit" on a posted document): offer to unpost once, when the document has loaded.
+  const editPromptShown = useRef(false);
+  const promptUnpostToEdit = useEffectEvent(() => {
+    void handleUnpostToEdit();
+  });
   useEffect(() => {
-    if (isEditRequested && docStatus === 'POSTED' && receiptId && !loading) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-      handleUnpostToEdit();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
-  }, [isEditRequested]);
+    if (editPromptShown.current || !isEditRequested || docStatus !== 'POSTED' || !receiptId || loading) return;
+    editPromptShown.current = true;
+    promptUnpostToEdit();
+  }, [isEditRequested, docStatus, receiptId, loading]);
 
   // Back navigation guard
   const handleBackNavigation = async () => {
     if (isDirty) {
       const confirmed = await confirm({
-        title: isRu ? 'Несохраненные изменения' : 'Saqlanmagan o‘zgarishlar',
-        description: isRu
-          ? 'У вас есть несохраненные изменения. Вы уверены, что хотите выйти?'
-          : 'Sizda saqlanmagan o‘zgarishlar bor. Haqiqatan ham chiqib ketmoqchimisiz?',
+        title: tx('saqlanmaganOzgarishlar'),
+        description: tx('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
         variant: 'warning',
-        confirmText: isRu ? 'Выйти' : 'Chiqish',
-        cancelText: isRu ? 'Остаться' : 'Qolish',
+        confirmText: tx('chiqish'),
+        cancelText: tx('qolish'),
       });
       if (!confirmed) return;
     }
@@ -676,13 +668,11 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             e.preventDefault();
             e.stopPropagation();
             confirm({
-              title: isRu ? 'Несохраненные изменения' : 'Saqlanmagan o‘zgarishlar',
-              description: isRu
-                ? 'У вас есть несохраненные изменения. Вы уверены, что хотите выйти?'
-                : 'Sizda saqlanmagan o‘zgarishlar bor. Haqiqatan ham chiqib ketmoqchimisiz?',
+              title: tx('saqlanmaganOzgarishlar'),
+              description: tx('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
               variant: 'warning',
-              confirmText: isRu ? 'Выйти' : 'Chiqish',
-              cancelText: isRu ? 'Остаться' : 'Qolish',
+              confirmText: tx('chiqish'),
+              cancelText: tx('qolish'),
             }).then((confirmed) => {
               if (confirmed) {
                 setIsDirty(false);
@@ -698,7 +688,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
     document.addEventListener('click', handleAnchorClick, true);
     return () => document.removeEventListener('click', handleAnchorClick, true);
-  }, [isDirty, isRu, confirm, router]);
+  }, [isDirty, tx, confirm, router]);
 
   const supplierOptions: SelectOption[] = counterparties.map((c) => ({
     value: c.id,
@@ -731,7 +721,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             flexShrink: 0,
           }}
         >
-          {isRu ? 'Сырьё' : 'Xomashyo'}
+          {tx('xomashyo')}
         </span>
       );
     }
@@ -753,7 +743,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             flexShrink: 0,
           }}
         >
-          {isRu ? 'Услуга' : 'Xizmat'}
+          {tx('xizmat')}
         </span>
       );
     }
@@ -774,7 +764,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           flexShrink: 0,
         }}
       >
-        {isRu ? 'Товар' : 'Tovar'}
+        {tx('tovar')}
       </span>
     );
   };
@@ -788,11 +778,11 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const getDocStatusBadge = (st: string) => {
     switch (st) {
       case 'DRAFT':
-        return <Badge variant="warning">{isRu ? 'Черновик' : 'Qoralama'}</Badge>;
+        return <Badge variant="warning">{tx('qoralama')}</Badge>;
       case 'POSTED':
-        return <Badge variant="success">{isRu ? 'Проведён' : 'Tasdiqlangan'}</Badge>;
+        return <Badge variant="success">{tx('tasdiqlangan')}</Badge>;
       case 'CANCELLED':
-        return <Badge variant="error">{isRu ? 'Отменён' : 'Bekor qilingan'}</Badge>;
+        return <Badge variant="error">{tx('bekorQilingan')}</Badge>;
       default:
         return <Badge variant="neutral">{st}</Badge>;
     }
@@ -801,11 +791,11 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const getPaymentBadge = (pst: string) => {
     switch (pst) {
       case 'UNPAID':
-        return <Badge variant="error">{isRu ? 'Не оплачен' : 'To‘lanmagan'}</Badge>;
+        return <Badge variant="error">{tx('tolanmagan')}</Badge>;
       case 'PARTIALLY_PAID':
-        return <Badge variant="warning">{isRu ? 'Частично оплачен' : 'Qisman to‘langan'}</Badge>;
+        return <Badge variant="warning">{tx('qismanTolangan')}</Badge>;
       case 'PAID':
-        return <Badge variant="success">{isRu ? 'Оплачен' : 'To‘liq to‘langan'}</Badge>;
+        return <Badge variant="success">{tx('toliqTolangan')}</Badge>;
       default:
         return null;
     }
@@ -840,24 +830,22 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             onClick={handleBackNavigation}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <ArrowLeft size={18} /> {isRu ? 'К списку закупок' : 'Xaridlar ro‘yxatiga'}
+            <ArrowLeft size={18} /> {tx('xaridlarRoyxatiga')}
           </Button>
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2) var(--space-3)', flexWrap: 'wrap' }}>
               <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
                 {mode === 'create' && !docNumber
-                  ? isRu
-                    ? 'Новый приходный документ'
-                    : 'Yangi xarid hujjati'
-                  : `${isRu ? 'Приходный документ' : 'Xarid hujjati'} ${docNumber}`}
+                  ? tx('yangiXaridHujjati')
+                  : `${tx('xaridHujjati')} ${docNumber}`}
               </h1>
               {getDocStatusBadge(docStatus)}
               {getPaymentBadge(paymentStatus)}
             </div>
             {currency && totals.grandTotal > 0 && (
               <div className="doc-live-total" aria-live="polite">
-                {isRu ? 'Итого' : 'Jami'}: <strong className="tabular-nums">{formatCurrency(totals.grandTotal, locale, currency)}</strong>
+                {tx('jami')}: <strong className="tabular-nums">{formatCurrency(totals.grandTotal, locale, currency)}</strong>
               </div>
             )}
           </div>
@@ -874,7 +862,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                   disabled={loading}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
-                  <Trash2 size={16} aria-hidden /> {isRu ? 'Удалить черновик' : 'Qoralamani o‘chirish'}
+                  <Trash2 size={16} aria-hidden /> {tx('qoralamaniOchirish')}
                 </Button>
               )}
               <Button
@@ -885,7 +873,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 aria-keyshortcuts="Control+S"
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                {!loading && <Save size={16} aria-hidden />} {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+                {!loading && <Save size={16} aria-hidden />} {tx('qoralamaSaqlash')}
               </Button>
               <Button
                 variant="secondary"
@@ -893,17 +881,17 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 disabled={loading}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <CheckCircle2 size={16} aria-hidden /> {isRu ? 'Провести' : 'Tasdiqlash'}
+                <CheckCircle2 size={16} aria-hidden /> {tx('tasdiqlash')}
               </Button>
               <Button
                 onClick={() => handlePost(true)}
                 loading={loading}
-                loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}
+                loadingText={tx('saqlanmoqda')}
                 title="Ctrl+Enter"
                 aria-keyshortcuts="Control+Enter"
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                {!loading && <CheckCircle2 size={16} aria-hidden />} {isRu ? 'Провести и закрыть' : 'Tasdiqlash va yopish'}
+                {!loading && <CheckCircle2 size={16} aria-hidden />} {tx('tasdiqlashVaYopish')}
               </Button>
             </>
           )}
@@ -915,7 +903,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Trash2 size={16} /> {isRu ? 'Удалить документ' : 'Hujjatni o‘chirish'}
+              <Trash2 size={16} /> {tx('hujjatniOchirish2')}
             </Button>
           )}
 
@@ -925,14 +913,14 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               <ActionsMenu
                 label={tIn('boshqa_amallar')}
                 actions={[
-                  { label: isRu ? 'Редактировать' : 'Tahrirlash', onSelect: handleUnpostToEdit },
-                  { label: isRu ? 'Отменить проведение' : 'Tasdiqni bekor qilish', onSelect: handleUnpost },
-                  { label: isRu ? 'Удалить' : 'O‘chirish', onSelect: handleDeleteReceipt, danger: true },
+                  { label: tx('tahrirlash'), onSelect: handleUnpostToEdit },
+                  { label: tx('tasdiqniBekorQilish2'), onSelect: handleUnpost },
+                  { label: tx('ochirish'), onSelect: handleDeleteReceipt, danger: true },
                 ]}
               />
               {paymentStatus !== 'PAID' && (
                 <Button onClick={() => setIsPayOpen(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CreditCard size={16} aria-hidden /> {isRu ? 'Оплатить поставщику' : 'Yetkazib beruvchiga to‘lash'}
+                  <CreditCard size={16} aria-hidden /> {tx('yetkazibBeruvchigaTolash')}
                 </Button>
               )}
 
@@ -943,7 +931,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 onClick={() => router.push(`/purchases/expenses/new?receiptId=${currentReceiptData?.id ?? receiptId}`)}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <Receipt size={16} /> {isRu ? 'Доп. расходы' : 'Qo‘shimcha xarajat'}
+                <Receipt size={16} /> {tx('qoshimchaXarajat')}
               </Button>
 
               <Button
@@ -951,7 +939,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 onClick={() => setIsReturnOpen(true)}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <RotateCcw size={16} /> {isRu ? 'Возврат' : 'Qaytarish'}
+                <RotateCcw size={16} /> {tx('qaytarish')}
               </Button>
 
             </>
@@ -963,7 +951,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             className="app-header-hide-sm"
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <Printer size={16} /> {isRu ? 'Печать' : 'Chop etish'}
+            <Printer size={16} /> {tx('chopEtish')}
           </Button>
         </div>
       </div>
@@ -975,12 +963,10 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <AlertTriangle size={20} color="var(--color-warning-700)" />
             <div>
               <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-                {isRu ? 'Документ проведён и заблокирован от изменений' : 'Hujjat tasdiqlangan va o‘zgarishlardan qulflangan'}
+                {tx('hujjatTasdiqlanganVaOzgarishlardanQulfla')}
               </div>
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                {isRu
-                  ? 'Чтобы изменить товары, количество, цены или поставщика, переведите документ в режим редактирования.'
-                  : 'Tovar, miqdor, narx yoki yetkazib beruvchini o‘zgartirish uchun hujjatni tahrirlash rejimiga o‘tkazing.'}
+                {tx('tovarMiqdorNarxYokiYetkazib')}
               </div>
             </div>
           </div>
@@ -991,7 +977,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             disabled={loading}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <Pencil size={14} /> {isRu ? 'Разрешить редактирование' : 'Tahrirlashga ruxsat berish'}
+            <Pencil size={14} /> {tx('tahrirlashgaRuxsatBerish')}
           </Button>
         </Card>
       )}
@@ -1009,22 +995,22 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       {/* Document Primary Metadata Form Card */}
       <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-          {isRu ? 'Основная информация' : 'Asosiy ma’lumotlar'}
+          {tx('asosiyMalumotlar')}
         </h3>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
           {/* Supplier / Counterparty */}
           <div style={{ minWidth: '200px', flex: '2 1 220px' }}>
             <Select
-              label={isRu ? 'Контрагент *' : 'Kontragent *'}
+              label={tx('kontragent')}
               options={supplierOptions}
               value={counterpartyId}
               onChange={(val) => { markDirty(); setCounterpartyId(val); }}
-              placeholder={isRu ? 'Выберите контрагента' : 'Kontragentni tanlang'}
-              error={attempted && !counterpartyId ? (isRu ? 'Выберите поставщика — на него запишется долг' : 'Yetkazib beruvchini tanlang — qarz shunga yoziladi') : undefined}
+              placeholder={tx('kontragentniTanlang')}
+              error={attempted && !counterpartyId ? (tx('yetkazibBeruvchiniTanlangQarzShunga')) : undefined}
               disabled={isReadOnly}
               onCreateNew={!isReadOnly ? () => setIsQuickSupplierOpen(true) : undefined}
-              createNewLabel={isRu ? 'Добавить контрагента' : 'Kontragent qo‘shish'}
+              createNewLabel={tx('kontragentQoshish')}
             />
             {(() => {
               const selectedSupplier = counterparties.find((c) => c.id === counterpartyId);
@@ -1033,7 +1019,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               return (
                 <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)' }}>
                   <span style={{ color: 'var(--color-text-tertiary)' }}>
-                    {isRu ? 'Баланс долга:' : 'Qarz balansi:'}
+                    {tx('qarzBalansi')}
                   </span>
                   <span
                     style={{
@@ -1051,22 +1037,22 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           {/* Warehouse */}
           <div style={{ minWidth: '150px', flex: '1.5 1 170px' }}>
             <Select
-              label={isRu ? 'Склад *' : 'Ombor *'}
+              label={tx('ombor')}
               options={warehouseOptions}
               value={warehouseId}
               onChange={(val) => { markDirty(); setWarehouseId(val); remember('purchases.warehouseId', val); }}
-              placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
-              error={attempted && !warehouseId ? (isRu ? 'Выберите склад' : 'Omborni tanlang') : undefined}
+              placeholder={tx('omborniTanlang')}
+              error={attempted && !warehouseId ? (tx('omborniTanlang')) : undefined}
               disabled={isReadOnly}
               onCreateNew={!isReadOnly ? () => setIsQuickWarehouseOpen(true) : undefined}
-              createNewLabel={isRu ? 'Создать новый склад' : 'Yangi ombor qo‘shish'}
+              createNewLabel={tx('yangiOmborQoshish')}
             />
           </div>
 
           {/* Document Date */}
           <div style={{ minWidth: '140px', flex: '1 1 150px' }}>
             <DatePicker
-              label={isRu ? 'Дата документа *' : 'Hujjat sanasi *'}
+              label={tx('hujjatSanasi')}
               value={docDate}
               onChange={(val) => { markDirty(); setDocDate(val); }}
               disabled={isReadOnly}
@@ -1076,25 +1062,25 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           {/* Currency */}
           <div style={{ minWidth: '90px', flex: '0.8 1 100px' }}>
             <Select
-              label={isRu ? 'Валюта *' : 'Valyuta *'}
+              label={tx('valyuta')}
               options={CURRENCY_OPTIONS}
               value={currency}
-              placeholder={isRu ? 'Валюта' : 'Valyuta'}
-              error={attempted && !currency ? (isRu ? 'Выберите валюту' : 'Valyutani tanlang') : undefined}
+              placeholder={tx('valyuta2')}
+              error={attempted && !currency ? (tx('valyutaniTanlang')) : undefined}
               onChange={(val) => {
                 markDirty();
                 setCurrency(val);
-                if (val === 'UZS') setExchangeRate(1);
+                if (val === LEDGER_CURRENCY) setExchangeRate(1);
               }}
               disabled={isReadOnly}
             />
           </div>
 
           {/* Exchange Rate (only needed for foreign currency) */}
-          {currency && currency !== 'UZS' && (
+          {currency && currency !== LEDGER_CURRENCY && (
             <div style={{ minWidth: '100px', flex: '0.8 1 110px' }}>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                {isRu ? 'Курс валюты' : 'Valyuta kursi'}
+                {tx('valyutaKursi')}
               </label>
               <CurrencyInput
                 value={exchangeRate}
@@ -1111,7 +1097,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           {/* Contract Number */}
           <div style={{ minWidth: '110px', flex: '1 1 120px' }}>
             <Input
-              label={isRu ? '№ Договора' : 'Shartnoma №'}
+              label={tx('shartnomaNo')}
               value={contractNumber}
               onChange={(e) => { markDirty(); setContractNumber(e.target.value); }}
               placeholder="№ 12-A"
@@ -1122,7 +1108,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           {/* Contract Date */}
           <div style={{ minWidth: '140px', flex: '1 1 150px' }}>
             <DatePicker
-              label={isRu ? 'Дата договора' : 'Shartnoma sanasi'}
+              label={tx('shartnomaSanasi')}
               value={contractDate}
               onChange={(val) => { markDirty(); setContractDate(val); }}
               disabled={isReadOnly}
@@ -1132,12 +1118,12 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           {/* Comment */}
           <div style={{ flex: '2 1 260px' }}>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Комментарий / Примечание' : 'Izoh / Qayd'}
+              {tx('izohQayd')}
             </label>
             <Input
               value={comment}
               onChange={(e) => { markDirty(); setComment(e.target.value); }}
-              placeholder={isRu ? 'Примечание к документу...' : 'Hujjat uchun izoh...'}
+              placeholder={tx('hujjatUchunIzoh')}
               disabled={isReadOnly}
             />
           </div>
@@ -1164,14 +1150,14 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             }}
           >
             {showGtd ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            {isRu ? 'Данные ГТД (Таможня)' : 'Bojxona deklaratsiyasi (GTD) ma’lumotlari'}
+            {tx('bojxonaDeklaratsiyasiGtdMalumotlari')}
           </button>
 
           {showGtd && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-4)', marginTop: 'var(--space-3)' }}>
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                  {isRu ? '№ ГТД' : 'GTD №'}
+                  {tx('gtdNo')}
                 </label>
                 <Input
                   value={gtdNumber}
@@ -1183,7 +1169,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
               <div>
                 <DatePicker
-                  label={isRu ? 'Дата ГТД' : 'GTD sanasi'}
+                  label={tx('gtdSanasi')}
                   value={gtdDate}
                   onChange={(val) => { markDirty(); setGtdDate(val); }}
                   disabled={isReadOnly}
@@ -1192,7 +1178,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                  {isRu ? 'Таможенный пост' : 'Bojxona posti'}
+                  {tx('bojxonaPosti')}
                 </label>
                 <Input
                   value={customsPost}
@@ -1210,7 +1196,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
           <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-            {isRu ? 'Состав документа' : 'Hujjat tarkibi'} ({items.length})
+            {tx('hujjatTarkibi')} ({items.length})
           </h3>
 
           {!isReadOnly && (
@@ -1220,8 +1206,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                   <Input
                     value={barcodeSearch}
                     onChange={(e) => setBarcodeSearch(e.target.value)}
-                    placeholder={isRu ? 'Штрих-код или SKU...' : 'Shtrix-kod yoki SKU...'}
-                    aria-label={isRu ? 'Штрих-код или SKU — Enter добавит товар' : 'Shtrix-kod yoki SKU — Enter tovarni qo‘shadi'}
+                    placeholder={tx('shtrixKodYokiSku')}
+                    aria-label={tx('shtrixKodYokiSkuEnter')}
                     autoComplete="off"
                     enterKeyHint="search"
                     style={{ paddingLeft: '32px' }}
@@ -1229,7 +1215,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                   <Barcode size={16} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-tertiary)' }} />
                 </div>
                 <Button type="submit" variant="secondary" size="sm">
-                  <Search size={14} /> {isRu ? 'Найти' : 'Qidirish'}
+                  <Search size={14} /> {tx('qidirish')}
                 </Button>
               </form>
 
@@ -1255,7 +1241,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                       borderRight: 'none',
                     }}
                   >
-                    <PackagePlus size={14} /> {isRu ? 'Новая позиция' : '+ Yangi tovar'}
+                    <PackagePlus size={14} /> {tx('yangiTovar')}
                   </Button>
                   <Button
                     type="button"
@@ -1272,7 +1258,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                       borderBottomLeftRadius: 0,
                       borderLeft: '1px solid var(--color-border)',
                     }}
-                    aria-label={isRu ? 'Выбрать тип' : 'Turini tanlash'}
+                    aria-label={tx('turiniTanlash')}
                   >
                     <ChevronDown size={14} />
                   </Button>
@@ -1328,7 +1314,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
                         <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-info-600)' }} />
-                        {isRu ? '+ Новый товар' : '+ Yangi Tovar'}
+                        {tx('yangiTovar2')}
                       </button>
                       <button
                         type="button"
@@ -1357,7 +1343,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
                         <span style={{ width: '8px', height: '8px', borderRadius: '50%' }} />
-                        {isRu ? '+ Новое сырьё' : '+ Yangi Xomashyo'}
+                        {tx('yangiXomashyo')}
                       </button>
                       <button
                         type="button"
@@ -1386,7 +1372,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
                         <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-warning-600)' }} />
-                        {isRu ? '+ Новая услуга' : '+ Yangi Xizmat'}
+                        {tx('yangiXizmat')}
                       </button>
                     </div>
                   </>
@@ -1397,35 +1383,35 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
         </div>
 
         {/* Table container */}
-        <div role="region" tabIndex={0} aria-label={isRu ? 'Строки документа' : 'Hujjat qatorlari'} style={{ overflowX: 'auto', minHeight: '320px', paddingBottom: '40px' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '320px', paddingBottom: '40px' }}>
           <table className="doc-lines" style={{ width: '100%', minWidth: showDiscVat ? '900px' : '700px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 <th style={{ padding: '10px 12px', textAlign: 'left', width: '40px' }}>#</th>
                 <th style={{ padding: '10px 12px', textAlign: 'left', minWidth: '240px' }}>
-                  {isRu ? 'Номенклатура / Позиция' : 'Nomenklatura / Mahsulot'}
+                  {tx('nomenklaturaMahsulot')}
                 </th>
                 <th style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>
-                  {isRu ? 'Количество' : 'Miqdor'}
+                  {tx('miqdor')}
                 </th>
                 <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
-                  {isRu ? `Цена за ед.${currency ? ` (${currency})` : ''}` : `Birlik narxi${currency ? ` (${currency})` : ''}`}
+                  {tx('birlikNarxi', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
                 {showDiscVat && (
                 <th style={{ padding: '10px 12px', textAlign: 'right', width: '130px', whiteSpace: 'nowrap' }}>
-                  {isRu ? `Скидка${currency ? ` (${currency})` : ''}` : `Chegirma${currency ? ` (${currency})` : ''}`}
+                  {tx('chegirma', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
                 )}
                 <th style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>
-                  {isRu ? 'НДС %' : 'QQS %'}
+                  {tx('qqs')}
                 </th>
                 {showDiscVat && (
                 <th style={{ padding: '10px 12px', textAlign: 'right', width: '140px', whiteSpace: 'nowrap' }}>
-                  {isRu ? `Сумма НДС${currency ? ` (${currency})` : ''}` : `QQS summasi${currency ? ` (${currency})` : ''}`}
+                  {tx('qqsSummasi', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
                 )}
                 <th style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>
-                  {isRu ? `Итого${currency ? ` (${currency})` : ''}` : `Jami Summa${currency ? ` (${currency})` : ''}`}
+                  {tx('jamiSumma', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
                 {!isReadOnly && <th style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }}></th>}
               </tr>
@@ -1452,7 +1438,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         options={productOptions}
                         value={item.productId}
                         onChange={(val) => handleItemChange(idx, 'productId', val)}
-                        placeholder={isRu ? 'Выберите номенклатуру...' : 'Nomenklaturani tanlang...'}
+                        placeholder={tx('nomenklaturaniTanlang')}
                         disabled={isReadOnly}
                         onCreateNew={
                           !isReadOnly
@@ -1464,7 +1450,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                               }
                             : undefined
                         }
-                        createNewLabel={isRu ? 'Создать новую номенклатуру' : 'Yangi nomenklatura qo‘shish'}
+                        createNewLabel={tx('yangiNomenklaturaQoshish')}
                       />
                     </td>
 
@@ -1475,7 +1461,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         value={item.quantity}
                         onValueChange={(value) => handleItemChange(idx, 'quantity', Number(value) || 0)}
                         disabled={isReadOnly}
-                        aria-label={`${isRu ? 'Количество для строки' : 'Miqdor'} ${idx + 1}`}
+                        aria-label={`${tx('miqdor2')} ${idx + 1}`}
                       />
                     </td>
 
@@ -1485,7 +1471,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         value={item.unitPrice}
                         onChange={(val) => handleItemChange(idx, 'unitPrice', val)}
                         disabled={isReadOnly}
-                        aria-label={isRu ? `Цена за ед. для строки ${idx + 1}` : `Birlik narxi ${idx + 1}`}
+                        aria-label={tx('birlikNarxi2', { value: String(idx + 1) })}
                       />
                     </td>
 
@@ -1496,7 +1482,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         value={item.discount}
                         onChange={(val) => handleItemChange(idx, 'discount', val)}
                         disabled={isReadOnly}
-                        aria-label={isRu ? `Скидка для строки ${idx + 1}` : `Chegirma ${idx + 1}`}
+                        aria-label={tx('chegirma2', { value: String(idx + 1) })}
                       />
                     </td>
                     )}
@@ -1508,7 +1494,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                         min="0"
                         max="100"
                         value={item.vatRate}
-                        aria-label={`${isRu ? 'НДС % для строки' : 'QQS %'} ${idx + 1}`}
+                        aria-label={`${tx('qqs2')} ${idx + 1}`}
                         onChange={(e) => handleItemChange(idx, 'vatRate', Number(e.target.value))}
                         style={{ textAlign: 'right' }}
                         disabled={isReadOnly}
@@ -1525,9 +1511,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     {/* Line Total */}
                     <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
                       <div style={{ whiteSpace: 'nowrap' }}>{currency ? formatCurrency(lineTotal, locale, currency) : '—'}</div>
-                      {currency !== 'UZS' && exchangeRate > 0 && (
+                      {currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
                         <div style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>
-                          ≈ {formatCurrency(lineTotal * exchangeRate, locale, 'UZS')}
+                          ≈ {formatCurrency(lineTotal * exchangeRate, locale, LEDGER_CURRENCY)}
                         </div>
                       )}
                     </td>
@@ -1535,7 +1521,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     {/* Remove button */}
                     {!isReadOnly && (
                       <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                        <button aria-label={isRu ? 'Удалить' : 'O‘chirish'} title={isRu ? 'Удалить' : 'O‘chirish'}
+                        <button aria-label={tx('ochirish')} title={tx('ochirish')}
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
                           disabled={items.length <= 1}
@@ -1564,7 +1550,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             onClick={handleAddItem}
             style={{ width: 'fit-content', display: 'flex', alignItems: 'center', gap: '6px', marginTop: 'var(--space-2)' }}
           >
-            <Plus size={16} /> {isRu ? 'Добавить строку' : 'Qator qo‘shish'}
+            <Plus size={16} /> {tx('qatorQoshish')}
           </Button>
         )}
         <label className="auth-check" style={{ alignSelf: 'flex-end' }}>
@@ -1579,31 +1565,31 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       <aside className="doc-aside" aria-label={tf('sidePanel')}>
         <Card style={{ padding: 'var(--space-5)', width: '100%', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }} aria-live="polite">
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            <span>{isRu ? 'Сумма позиций:' : 'Pozitsiyalar summasi:'}</span>
+            <span>{tx('pozitsiyalarSummasi')}</span>
             <span className="tabular-nums" style={{ fontWeight: 500 }}>{currency ? formatCurrency(totals.subtotal, locale, currency) : '—'}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            <span>{isRu ? 'Общая скидка:' : 'Umumiy chegirma:'}</span>
+            <span>{tx('umumiyChegirma')}</span>
             <span className="tabular-nums" style={{ fontWeight: 500 }}>{currency ? formatCurrency(totals.discount, locale, currency) : '—'}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            <span>{isRu ? 'Сумма НДС:' : 'QQS summasi:'}</span>
+            <span>{tx('qqsSummasi2')}</span>
             <span className="tabular-nums" style={{ fontWeight: 500 }}>{currency ? formatCurrency(totals.vat, locale, currency) : '—'}</span>
           </div>
 
           <div style={{ borderTop: '2px solid var(--color-border-light)', paddingTop: 'var(--space-3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-              {isRu ? 'Итого к оплате:' : 'Jami to‘lanishi kerak:'}
+              {tx('jamiTolanishiKerak')}
             </span>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-primary-600)' }} className="tabular-nums">
                 {currency ? formatCurrency(totals.grandTotal, locale, currency) : '—'}
               </div>
-              {currency && currency !== 'UZS' && exchangeRate > 0 && (
+              {currency && currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
-                  ≈ {formatCurrency(totals.grandTotal * exchangeRate, locale, 'UZS')} ({isRu ? 'курс:' : 'kurs:'} {formatNumber(exchangeRate, { maximumFractionDigits: 4 })})
+                  ≈ {formatCurrency(totals.grandTotal * exchangeRate, locale, LEDGER_CURRENCY)} ({tx('kurs')} {formatNumber(exchangeRate, { maximumFractionDigits: 4 })})
                 </div>
               )}
             </div>
@@ -1615,17 +1601,17 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               items={[
                 { label: tf('ckSupplier'), done: Boolean(counterpartyId) },
                 { label: tf('ckWarehouse'), done: Boolean(warehouseId) },
-                { label: currency && currency !== 'UZS' ? tf('ckCurrencyRate') : tf('ckCurrency'), done: Boolean(currency) && (currency === 'UZS' || Number(exchangeRate) > 0) },
+                { label: currency && currency !== LEDGER_CURRENCY ? tf('ckCurrencyRate') : tf('ckCurrency'), done: Boolean(currency) && (currency === LEDGER_CURRENCY || Number(exchangeRate) > 0) },
                 { label: tf('ckLines'), done: items.some((i) => i.productId) },
                 { label: tf('ckQty'), done: items.some((i) => i.productId) && items.filter((i) => i.productId).every((i) => Number(i.quantity) > 0) },
                 { label: tf('ckPrice'), done: items.some((i) => i.productId) && items.filter((i) => i.productId).every((i) => Number(i.unitPrice) > 0) },
               ]}
             />
-            <Button onClick={() => handlePost(true)} loading={loading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'} style={{ width: '100%' }}>
-              {!loading && <CheckCircle2 size={16} aria-hidden />} {isRu ? 'Провести и закрыть' : 'Tasdiqlash va yopish'}
+            <Button onClick={() => handlePost(true)} loading={loading} loadingText={tx('saqlanmoqda')} style={{ width: '100%' }}>
+              {!loading && <CheckCircle2 size={16} aria-hidden />} {tx('tasdiqlashVaYopish')}
             </Button>
             <Button variant="secondary" onClick={handleSaveDraft} loading={loading} style={{ width: '100%' }}>
-              {!loading && <Save size={16} aria-hidden />} {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+              {!loading && <Save size={16} aria-hidden />} {tx('qoralamaSaqlash')}
             </Button>
             <p className="doc-aside-hint">{tf('shortcutsHint')}</p>
           </Card>
@@ -1644,7 +1630,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             )}
             {paymentStatus !== 'PAID' && (
               <Button onClick={() => setIsPayOpen(true)} style={{ width: '100%' }}>
-                <CreditCard size={16} aria-hidden /> {isRu ? 'Оплатить поставщику' : 'Yetkazib beruvchiga to‘lash'}
+                <CreditCard size={16} aria-hidden /> {tx('yetkazibBeruvchigaTolash')}
               </Button>
             )}
           </Card>

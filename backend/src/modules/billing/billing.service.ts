@@ -5,90 +5,19 @@ import {
 } from '@nestjs/common';
 import { nextDocumentNumber } from '../../common/sequences/document-sequence';
 import { PrismaService } from '../../common/prisma';
-import { PricingPlan } from '../../../../shared/types';
-
-export const PLANS: PricingPlan[] = [
-  {
-    id: 'STARTER',
-    name: { uz: "Starter (Boshlang'ich)", ru: 'Starter (Базовый)' },
-    priceMonthly: 490000,
-    priceYearly: 4900000,
-    features: [
-      {
-        uz: 'Ombor va tovarlar hisobi (MoySklad)',
-        ru: 'Склад и учёт товаров (MoySklad)',
-      },
-      {
-        uz: "Hisob-faktura va sotuvlar bo'limi",
-        ru: 'Счета-фактуры и продажи',
-      },
-      { uz: 'Bitta omborxona', ru: 'Один склад' },
-      {
-        uz: 'Shtrix-kod skaner va PDF eksport',
-        ru: 'Сканер штрих-кодов и экспорт PDF',
-      },
-    ],
-  },
-  {
-    id: 'PROFESSIONAL',
-    name: {
-      uz: 'Professional (Buxgalteriya)',
-      ru: 'Professional (Бухгалтерия)',
-    },
-    priceMonthly: 990000,
-    priceYearly: 9900000,
-    isPopular: true,
-    features: [
-      {
-        uz: 'Starter tarifi barcha imkoniyatlari',
-        ru: 'Все возможности тарифа Starter',
-      },
-      {
-        uz: "Milliy BHMS / NAS 1C Ikki yo'lama buxgalteriya",
-        ru: 'Национальная BHMS / NAS 1C Двойная бухгалтерия',
-      },
-      {
-        uz: 'Shakl 1 (Balans) va Shakl 2 (P&L) hisobotlar',
-        ru: 'Отчёты Форма 1 (Баланс) и Форма 2 (P&L)',
-      },
-      {
-        uz: 'CRM Kanban quvuri va mijozlar tarixi',
-        ru: 'CRM Канбан воронка и история клиентов',
-      },
-    ],
-  },
-  {
-    id: 'ENTERPRISE',
-    name: { uz: 'Enterprise (Korporativ)', ru: 'Enterprise (Корпоративный)' },
-    priceMonthly: 1990000,
-    priceYearly: 19900000,
-    features: [
-      {
-        uz: 'Professional tarifi barcha imkoniyatlari',
-        ru: 'Все возможности тарифа Professional',
-      },
-      {
-        uz: "Ko'p filialli (Multi-Branch) va Multi-Ombor tizimi",
-        ru: 'Многофилиальная и многоскладская система',
-      },
-      {
-        uz: "Yo'ldagi tovarlar (In-Transit 2920) provodkalari",
-        ru: 'Проводки товаров в пути (In-Transit 2920)',
-      },
-      {
-        uz: "VIP texnik qo'llab-quvvatlash va REST API",
-        ru: 'VIP техподдержка и REST API',
-      },
-    ],
-  },
-];
+import type { PricingPlan, SubscriptionPlan } from '../../../../shared/types';
+import {
+  PRICING_PLANS,
+  SUBSCRIPTION_PERIOD_DAYS,
+  findPricingPlan,
+} from '../../../../shared/constants/billing';
 
 @Injectable()
 export class BillingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  getPlans(): PricingPlan[] {
-    return PLANS;
+  getPlans(): readonly PricingPlan[] {
+    return PRICING_PLANS;
   }
 
   async getSubscriptionStatus(tenantId: string) {
@@ -140,10 +69,10 @@ export class BillingService {
 
   async createCheckout(
     tenantId: string,
-    planId: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE',
+    planId: SubscriptionPlan,
     method: 'CLICK' | 'PAYME' | 'BANK_TRANSFER',
   ) {
-    const selectedPlan = PLANS.find((p) => p.id === planId);
+    const selectedPlan = findPricingPlan(planId);
     if (!selectedPlan) {
       throw new BadRequestException('Invalid subscription plan');
     }
@@ -160,7 +89,7 @@ export class BillingService {
     // Create Subscription record
     const startDate = new Date();
     const endDate = new Date();
-    endDate.setDate(endDate.getDate() + 30);
+    endDate.setDate(endDate.getDate() + SUBSCRIPTION_PERIOD_DAYS);
 
     const sub = await this.prisma.subscription.create({
       data: {
@@ -168,7 +97,7 @@ export class BillingService {
         plan: planId,
         status: 'TRIAL',
         amount,
-        currency: 'UZS',
+        currency: selectedPlan.currency,
         startDate,
         endDate,
         nextBillingAt: endDate,

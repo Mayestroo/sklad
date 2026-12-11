@@ -6,6 +6,7 @@ import type {
   FinanceSummaryByCurrency,
   FinanceTransaction,
 } from './finance';
+import type { TopProductItem } from './analytics';
 
 export interface DashboardFinanceKPIs {
   summaryByCurrency: FinanceSummaryByCurrency[];
@@ -88,6 +89,8 @@ export interface FullDashboard {
   debts: DashboardDebts;
   cashFlow: DashboardCashFlow;
   recentTransactions: FinanceTransaction[];
+  /** Best-selling products of the period, by revenue converted to UZS. */
+  topProducts: TopProductItem[];
 }
 
 export type DashboardPeriod =

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 /** Periods the analytics page offers. No range = all time. */
 export const ANALYTICS_RANGES = [
@@ -49,7 +50,7 @@ export function toUzsRate(
   exchangeRate: unknown,
   what: string,
 ): number {
-  if (currency === 'UZS') return 1;
+  if (currency === LEDGER_CURRENCY) return 1;
   const rate = Number(exchangeRate);
   if (!Number.isFinite(rate) || rate <= 0) {
     throw new BadRequestException(

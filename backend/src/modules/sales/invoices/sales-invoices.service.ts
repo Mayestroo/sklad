@@ -41,6 +41,7 @@ import { readCompanySettings } from '../../../common/utils/company-settings';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 import { assertPeriodOpen } from '../../../common/accounting-period/period-lock';
 import { startOfBusinessMonth } from '../../../common/utils/business-day';
+import { LEDGER_CURRENCY } from '../../../../../shared/constants/currency';
 
 @Injectable()
 export class SalesInvoicesService {
@@ -165,7 +166,7 @@ export class SalesInvoicesService {
     }
 
     let exchangeRate = 1;
-    if (dto.currency !== 'UZS') {
+    if (dto.currency !== LEDGER_CURRENCY) {
       if (
         dto.exchangeRate == null ||
         isNaN(Number(dto.exchangeRate)) ||
@@ -328,7 +329,7 @@ export class SalesInvoicesService {
     }
 
     let exchangeRate = 1;
-    if (dto.currency !== 'UZS') {
+    if (dto.currency !== LEDGER_CURRENCY) {
       if (
         dto.exchangeRate == null ||
         !Number.isFinite(Number(dto.exchangeRate)) ||
@@ -512,7 +513,7 @@ export class SalesInvoicesService {
     return this.prisma.$transaction(async (tx) => {
       let totalCogs = 0;
       const ledgerRate =
-        invoice.currency === 'UZS' ? 1 : Number(invoice.exchangeRate);
+        invoice.currency === LEDGER_CURRENCY ? 1 : Number(invoice.exchangeRate);
       if (!Number.isFinite(ledgerRate) || ledgerRate <= 0) {
         throw new BadRequestException(
           `Sotuv hujjati uchun valyuta kursi noto‘g‘ri: ${invoice.currency}`,
@@ -2362,7 +2363,8 @@ export class SalesInvoicesService {
       const cogs = Number(inv.totalCogs || 0);
       const profit = Number(inv.grossProfit || 0);
       const curr = inv.currency;
-      const exchangeRate = curr === 'UZS' ? 1 : Number(inv.exchangeRate);
+      const exchangeRate =
+        curr === LEDGER_CURRENCY ? 1 : Number(inv.exchangeRate);
       if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
         throw new BadRequestException(
           `Posted sales invoice has an invalid ${curr} exchange rate`,
@@ -2399,7 +2401,7 @@ export class SalesInvoicesService {
       const amt = Number(ret.totalAmount || 0);
       const curr = ret.currency;
       const exchangeRate =
-        curr === 'UZS' ? 1 : Number(ret.invoice?.exchangeRate);
+        curr === LEDGER_CURRENCY ? 1 : Number(ret.invoice?.exchangeRate);
       if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
         throw new BadRequestException(
           `Posted sales return has an invalid ${curr} exchange rate`,
@@ -2426,7 +2428,7 @@ export class SalesInvoicesService {
     if (monthlyReturnsByCurrency.length !== 1) monthlyReturnsTotal = 0;
     const monthlyGrossProfitByCurrency =
       profitUzs !== 0 || postedInvoices.length > 0 || postedReturns.length > 0
-        ? [{ currency: 'UZS', amount: profitUzs }]
+        ? [{ currency: LEDGER_CURRENCY, amount: profitUzs }]
         : [];
 
     const counterpartyBalances = await this.prisma.counterpartyBalance.findMany(
@@ -2479,10 +2481,11 @@ export class SalesInvoicesService {
       totalCustomerDebt: rawTotalDebt,
       customersWithDebtCount: customersWithReceivables.size,
       monthlyReturnsTotal,
+      // Only for a single currency; mixed currencies are never summed (ADR 0023).
       currency:
         monthlySalesByCurrency.length === 1
           ? monthlySalesByCurrency[0].currency
-          : 'UZS',
+          : undefined,
       monthlySalesByCurrency,
       totalCustomerDebtByCurrency,
       customerAdvancesByCurrency,
@@ -2574,7 +2577,9 @@ export class SalesInvoicesService {
     for (const salesReturn of postedReturns) {
       const currency = salesReturn.invoice?.currency || salesReturn.currency;
       const exchangeRate =
-        currency === 'UZS' ? 1 : Number(salesReturn.invoice?.exchangeRate);
+        currency === LEDGER_CURRENCY
+          ? 1
+          : Number(salesReturn.invoice?.exchangeRate);
       if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
         throw new BadRequestException(
           `Posted sales return has an invalid ${currency} exchange rate`,
@@ -2623,7 +2628,7 @@ export class SalesInvoicesService {
         totalSalesByCurrency,
         totalPaidByCurrency,
         totalReturnedByCurrency,
-        grossProfitCurrency: 'UZS',
+        grossProfitCurrency: LEDGER_CURRENCY,
         balancesByCurrency,
         customerAdvancesByCurrency,
         totalCogs,

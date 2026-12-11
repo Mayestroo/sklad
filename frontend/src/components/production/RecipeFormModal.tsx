@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Calculator, Info, Plus, Save, Trash2, ListChecks } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
-import { errorMessage, formatCurrency, formatQuantity } from '@/lib/utils';
+import { errorMessage, formatCurrency, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { semiFinishedLabel } from '@/lib/product-types';
 import {
@@ -128,7 +128,7 @@ export function RecipeFormModal({
   const otherRecipe = existingRecipes.find((r) => r.productId === productId && r.id !== recipe?.id && r.isActive !== false);
   const duplicateIds = new Set(rows.map((r) => r.productId).filter((id, i, all) => id && all.indexOf(id) !== i));
 
-  const money = (value: number | null) => formatCurrency(value ?? 0, locale, 'UZS');
+  const money = (value: number | null) => formatCurrency(value ?? 0, locale, LEDGER_CURRENCY);
 
   const productOptions: SelectOption[] = allProducts
     .filter((p) => p.id !== undefined)

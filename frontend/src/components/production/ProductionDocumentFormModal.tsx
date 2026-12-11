@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Plus, Save, Trash2, Factory } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
-import { errorMessage, formatCurrency, formatQuantity } from '@/lib/utils';
+import { errorMessage, formatCurrency, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { parseDecimal, roundMoney } from '@/lib/production-recipe';
 import { Modal } from '@/components/ui/Modal';
@@ -322,7 +322,7 @@ export function ProductionDocumentFormModal(props: ProductionDocumentFormModalPr
             <strong style={{ fontSize: 'var(--text-sm)' }}>{t('xomashyoSarfiReja')}</strong>
             {preview && (
               <span style={{ fontSize: 'var(--text-sm)' }}>
-                {t('xomashyoTaxminiy')}: <b className="tabular-nums">{formatCurrency(preview.plannedMaterialCost, locale, 'UZS')}</b>
+                {t('xomashyoTaxminiy')}: <b className="tabular-nums">{formatCurrency(preview.plannedMaterialCost, locale, LEDGER_CURRENCY)}</b>
               </span>
             )}
           </div>
@@ -361,7 +361,7 @@ export function ProductionDocumentFormModal(props: ProductionDocumentFormModalPr
                         {m.shortage > 0 && <Badge variant="error">⚠ {t('yetishmaydi')}: {formatQuantity(m.shortage)}</Badge>}
                       </td>
                       <td style={{ padding: '10px 16px', textAlign: 'right' }} className="tabular-nums">
-                        {formatCurrency(m.estimatedTotalCost, locale, 'UZS')}
+                        {formatCurrency(m.estimatedTotalCost, locale, LEDGER_CURRENCY)}
                         {!m.hasPrice && <AlertTriangle size={13} aria-label={t('narxYoq')} style={{ marginLeft: 4, color: 'var(--color-warning-700)' }} />}
                       </td>
                     </tr>
@@ -436,16 +436,16 @@ export function ProductionDocumentFormModal(props: ProductionDocumentFormModalPr
         <div aria-live="polite" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, padding: 16, borderRadius: 'var(--radius-md)', background: 'var(--color-bg-tertiary)' }}>
           <div>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{t('qoshimchaXarajatlar')}</div>
-            <div className="tabular-nums" style={{ fontWeight: 600, textAlign: 'right' }}>{formatCurrency(extraTotal, locale, 'UZS')}</div>
+            <div className="tabular-nums" style={{ fontWeight: 600, textAlign: 'right' }}>{formatCurrency(extraTotal, locale, LEDGER_CURRENCY)}</div>
           </div>
           <div>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{t('umumiyTannarxTaxminiy')}</div>
-            <div className="tabular-nums" style={{ fontWeight: 700, textAlign: 'right' }}>{formatCurrency(estimatedTotal, locale, 'UZS')}</div>
+            <div className="tabular-nums" style={{ fontWeight: 700, textAlign: 'right' }}>{formatCurrency(estimatedTotal, locale, LEDGER_CURRENCY)}</div>
           </div>
           <div>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{t('n1TannarxiTaxminiy', { productUnit })}</div>
             <div className="tabular-nums" style={{ fontWeight: 700, textAlign: 'right', color: 'var(--color-primary-700)' }}>
-              {formatCurrency(planned > 0 ? roundMoney(estimatedTotal / planned) : 0, locale, 'UZS')}
+              {formatCurrency(planned > 0 ? roundMoney(estimatedTotal / planned) : 0, locale, LEDGER_CURRENCY)}
             </div>
           </div>
         </div>

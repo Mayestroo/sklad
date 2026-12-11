@@ -7,7 +7,7 @@ vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args
 // A super-admin with no company selected.
 const auth: { token: string; company: { id: string } | null } = { token: 'tok', company: null };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({ useLocale: () => 'uz' }));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 
 import { useApiQuery } from './useApiQuery';
 

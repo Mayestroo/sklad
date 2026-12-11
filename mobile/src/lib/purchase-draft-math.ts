@@ -1,3 +1,5 @@
+import { LEDGER_CURRENCY, isSupportedCurrency, requiresExchangeRate } from '../../../shared/constants/currency.ts';
+
 /**
  * Preview of purchase receipt totals while the operator builds a receipt.
  * Mirrors PurchasesService.createReceipt (backend/src/modules/purchases/
@@ -70,15 +72,15 @@ export function costInDocumentCurrency(
 ): number | null {
   const amount = Number(cost.costPrice);
   const costCurrency = cost.costPriceCurrency;
-  const supported = (c: string | null | undefined) => c === 'UZS' || c === 'USD';
+  const supported = (c: string | null | undefined) => isSupportedCurrency(c);
   if (cost.costPrice == null || !Number.isFinite(amount) || amount <= 0) return null;
   if (!supported(costCurrency) || !supported(documentCurrency)) return null;
   if (costCurrency === documentCurrency) return roundMoney(amount);
   const costRate = Number(cost.costPriceExchangeRate);
   if (costCurrency === 'USD' && !(costRate > 0)) return null;
   if (documentCurrency === 'USD' && !(documentRate && documentRate > 0)) return null;
-  const inUzs = costCurrency === 'UZS' ? amount : amount * costRate;
-  return roundMoney(documentCurrency === 'UZS' ? inUzs : inUzs / documentRate!);
+  const inUzs = costCurrency === LEDGER_CURRENCY ? amount : amount * costRate;
+  return roundMoney(documentCurrency === LEDGER_CURRENCY ? inUzs : inUzs / documentRate!);
 }
 
 export type PurchaseProblem =
@@ -88,20 +90,22 @@ export type PurchaseProblem =
   | 'badQuantity'
   | 'badPrice'
   | 'badDiscount'
+  | 'noCurrency'
   | 'noExchangeRate';
 
 /** What blocks saving the receipt, in the order the operator should fix it. */
 export function purchaseProblems(input: {
   counterpartyId: string | null;
   warehouseId: string | null;
-  currency: string;
+  currency: string | null;
   exchangeRate: number | null;
   lines: PurchaseDraftLine[];
 }): PurchaseProblem[] {
   const problems: PurchaseProblem[] = [];
   if (!input.counterpartyId) problems.push('noSupplier');
   if (!input.warehouseId) problems.push('noWarehouse');
-  if (input.currency !== 'UZS' && !(input.exchangeRate && input.exchangeRate > 0)) {
+  if (!input.currency) problems.push('noCurrency');
+  else if (requiresExchangeRate(input.currency) && !(input.exchangeRate && input.exchangeRate > 0)) {
     problems.push('noExchangeRate');
   }
   if (input.lines.length === 0) problems.push('noLines');

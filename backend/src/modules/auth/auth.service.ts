@@ -18,7 +18,9 @@ import {
   JwtPayload,
   AuthResponse,
   RegistrationPendingResponse,
+  toTranslatableField,
 } from '../../../../shared/types';
+import { frontendUrl } from '../../common/config/required-env';
 import {
   MAIL_TRANSPORT,
   type MailTransport,
@@ -255,9 +257,7 @@ export class AuthService {
 
   /** Base URL of the web app, for links in emails (also the CORS origin). */
   private frontendUrl(): string {
-    return this.configService
-      .get<string>('FRONTEND_URL', 'http://localhost:3000')
-      .replace(/\/+$/, '');
+    return frontendUrl(this.configService);
   }
 
   /**
@@ -547,7 +547,7 @@ export class AuthService {
       company: company
         ? {
             id: company.id,
-            name: company.name,
+            name: toTranslatableField(company.name, 'company.name'),
             slug: company.slug,
             status: company.status,
             defaultLanguage: company.defaultLanguage,

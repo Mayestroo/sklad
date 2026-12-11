@@ -1,10 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 export function requireExchangeRateForCurrency(
   currency: string,
   exchangeRate?: number | null,
 ): number {
-  if (currency === 'UZS') {
+  if (currency === LEDGER_CURRENCY) {
     if (exchangeRate != null && exchangeRate !== 1) {
       throw new BadRequestException(
         'UZS transactions must use an exchange rate of 1',
@@ -41,6 +42,6 @@ export function convertAmountToUzs(
     throw new BadRequestException('Monetary amount must be finite');
   }
   const rate = requireExchangeRateForCurrency(currency, exchangeRate);
-  const amountInUzs = currency === 'UZS' ? amount : amount * rate;
+  const amountInUzs = currency === LEDGER_CURRENCY ? amount : amount * rate;
   return Math.round(amountInUzs * 100) / 100;
 }

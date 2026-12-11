@@ -1,14 +1,14 @@
 'use client';
 
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 export function ImpersonationBanner() {
+  const tr = useTranslations('screens.ImpersonationBanner');
   const { isImpersonated, company, exitImpersonation } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   if (!isImpersonated) return null;
 
@@ -39,9 +39,7 @@ export function ImpersonationBanner() {
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <ShieldAlert size={18} aria-hidden />
         <span>
-          {isRu
-            ? `Вы находитесь в режиме техподдержки Superadmin: компания «${companyName}»`
-            : `Siz Superadmin texnik yordam rejimidasiz: «${companyName}» korxonasi`}
+          {tr('sizSuperadminTexnikYordamRejimidasiz', { companyName: String(companyName) })}
         </span>
       </div>
 
@@ -52,7 +50,7 @@ export function ImpersonationBanner() {
         style={{ flexShrink: 0 }}
       >
         <ArrowLeft size={14} />
-        {isRu ? 'Вернуться в Superadmin Panel' : 'Superadmin panelga qaytish'}
+        {tr('superadminPanelgaQaytish')}
       </Button>
     </div>
   );

@@ -1,4 +1,5 @@
 import { TranslatableField } from './i18n';
+import type { SupportedCurrency } from '../constants/currency';
 
 export type SubscriptionPlan = 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
 export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'OVERDUE' | 'CANCELLED';
@@ -6,8 +7,10 @@ export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'OVERDUE' | 'CANCELLED';
 export interface PricingPlan {
   id: SubscriptionPlan;
   name: TranslatableField;
-  priceMonthly: number; // in UZS
-  priceYearly: number;  // in UZS
+  /** Currency of priceMonthly and priceYearly. */
+  currency: SupportedCurrency;
+  priceMonthly: number;
+  priceYearly: number;
   features: TranslatableField[];
   isPopular?: boolean;
 }

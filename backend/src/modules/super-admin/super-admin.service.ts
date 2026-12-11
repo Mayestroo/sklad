@@ -12,7 +12,7 @@ import {
   CreatedTenantSummary,
   BackupMetadata,
   BACKUPS_MANAGED_BY_NEON_MESSAGE,
-  TranslatableField,
+  toTranslatableField,
 } from '../../../../shared/types';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
@@ -20,6 +20,24 @@ import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import type { CreateTenantDto } from './dto/super-admin.dto';
 import { AuthSessionsService } from '../auth/auth-sessions.service';
+import { TRIAL_PERIOD_DAYS } from '../../../../shared/constants';
+import {
+  DEFAULT_TENANT_PLAN,
+  SUBSCRIPTION_PERIOD_DAYS,
+  findPricingPlan,
+} from '../../../../shared/constants/billing';
+import type {
+  PricingPlan,
+  SubscriptionPlan,
+} from '../../../../shared/types/billing';
+
+function pricingPlanOrThrow(plan: SubscriptionPlan): PricingPlan {
+  const pricing = findPricingPlan(plan);
+  if (!pricing) {
+    throw new BadRequestException(`Unknown subscription plan: ${plan}`);
+  }
+  return pricing;
+}
 
 @Injectable()
 export class SuperAdminService {
@@ -176,11 +194,12 @@ export class SuperAdminService {
     const generatedAdminPassword = dto.adminPassword ? undefined : password;
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const trialDays = dto.trialDays ?? 14;
+    const trialDays = dto.trialDays ?? TRIAL_PERIOD_DAYS;
     const trialEndsAt = new Date();
     trialEndsAt.setDate(trialEndsAt.getDate() + trialDays);
 
-    const plan = dto.plan || 'PROFESSIONAL';
+    const plan = dto.plan ?? DEFAULT_TENANT_PLAN;
+    const planPrice = pricingPlanOrThrow(plan);
 
     const company = await this.prisma.$transaction(async (tx) => {
       const newCompany = await tx.company.create({
@@ -231,19 +250,14 @@ export class SuperAdminService {
       });
 
       const subEndDate = new Date();
-      subEndDate.setDate(subEndDate.getDate() + 30);
+      subEndDate.setDate(subEndDate.getDate() + SUBSCRIPTION_PERIOD_DAYS);
       await tx.subscription.create({
         data: {
           tenantId: newCompany.id,
           plan,
           status: 'ACTIVE',
-          amount:
-            plan === 'STARTER'
-              ? 490000
-              : plan === 'PROFESSIONAL'
-                ? 990000
-                : 1990000,
-          currency: 'UZS',
+          amount: planPrice.priceMonthly,
+          currency: planPrice.currency,
           startDate: new Date(),
           endDate: subEndDate,
           nextBillingAt: subEndDate,
@@ -255,7 +269,7 @@ export class SuperAdminService {
 
     return {
       id: company.id,
-      name: company.name as unknown as TranslatableField,
+      name: toTranslatableField(company.name, 'company.name'),
       slug: company.slug,
       status: company.status,
       plan,
@@ -315,7 +329,7 @@ export class SuperAdminService {
       const activeSub = c.subscriptions[0];
       return {
         id: c.id,
-        name: c.name as unknown as TranslatableField,
+        name: toTranslatableField(c.name, 'company.name'),
         slug: c.slug,
         status: c.status,
         plan: activeSub ? activeSub.plan : 'STARTER',
@@ -329,7 +343,7 @@ export class SuperAdminService {
   async updateTenant(
     companyId: string,
     status?: 'TRIAL' | 'ACTIVE' | 'SUSPENDED' | 'BLOCKED',
-    plan?: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE',
+    plan?: SubscriptionPlan,
   ) {
     const company = await this.prisma.company.findUnique({
       where: { id: companyId },
@@ -347,6 +361,7 @@ export class SuperAdminService {
     }
 
     if (plan) {
+      const pricing = pricingPlanOrThrow(plan);
       const existingSub = await this.prisma.subscription.findFirst({
         where: { tenantId: companyId },
         orderBy: { createdAt: 'desc' },
@@ -355,23 +370,22 @@ export class SuperAdminService {
       if (existingSub) {
         await this.prisma.subscription.update({
           where: { id: existingSub.id },
-          data: { plan },
+          data: {
+            plan,
+            amount: pricing.priceMonthly,
+            currency: pricing.currency,
+          },
         });
       } else {
         const endDate = new Date();
-        endDate.setDate(endDate.getDate() + 30);
+        endDate.setDate(endDate.getDate() + SUBSCRIPTION_PERIOD_DAYS);
         await this.prisma.subscription.create({
           data: {
             tenantId: companyId,
             plan,
             status: 'ACTIVE',
-            amount:
-              plan === 'STARTER'
-                ? 490000
-                : plan === 'PROFESSIONAL'
-                  ? 990000
-                  : 1990000,
-            currency: 'UZS',
+            amount: pricing.priceMonthly,
+            currency: pricing.currency,
             startDate: new Date(),
             endDate,
             nextBillingAt: endDate,

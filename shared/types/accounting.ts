@@ -1,8 +1,9 @@
 import type { TranslatableField } from './i18n';
 
-/** The ledger currency: journal line amounts and every accounting report are in UZS (ADR 0006). */
-export const LEDGER_CURRENCY = 'UZS' as const;
-export type LedgerCurrency = typeof LEDGER_CURRENCY;
+import type { LedgerCurrency } from '../constants/currency';
+
+/** The ledger currency: journal line amounts and every accounting report are in it (ADR 0006). */
+export { LEDGER_CURRENCY, type LedgerCurrency } from '../constants/currency';
 
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE';
 
@@ -88,14 +89,14 @@ export interface TrialBalanceReport {
   periodStart: string | null;
   periodEnd: string;
   /** Journal lines are always UZS (ADR 0006). */
-  currency: 'UZS';
+  currency: LedgerCurrency;
   items: TrialBalanceItem[];
   totalDebitTurnover: number;
   totalCreditTurnover: number;
 }
 
 export interface FinancialStatements {
-  currency: 'UZS';
+  currency: LedgerCurrency;
   periodStart: string | null;
   periodEnd: string;
   balanceSheet: {
@@ -197,7 +198,7 @@ export interface SummaryCard {
 }
 
 export interface AccountingSummary {
-  currency: 'UZS';
+  currency: LedgerCurrency;
   periodStart: string;
   periodEnd: string;
   hasData: boolean;
@@ -246,7 +247,7 @@ export interface ReportLine {
 
 export interface ProfitLossReport {
   type: 'profit-loss';
-  currency: 'UZS';
+  currency: LedgerCurrency;
   periodStart: string | null;
   periodEnd: string;
   revenue: ReportLine[];
@@ -258,7 +259,7 @@ export interface ProfitLossReport {
 
 export interface BalanceReport {
   type: 'balance';
-  currency: 'UZS';
+  currency: LedgerCurrency;
   periodEnd: string;
   assets: ReportLine[];
   liabilities: ReportLine[];
@@ -272,7 +273,7 @@ export interface BalanceReport {
 
 export interface CashFlowReport {
   type: 'cash-flow';
-  currency: 'UZS';
+  currency: LedgerCurrency;
   periodStart: string | null;
   periodEnd: string;
   opening: number;

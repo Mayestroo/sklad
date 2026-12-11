@@ -14,13 +14,15 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   options: { value: T; label: string }[];
-  value: T;
+  /** Null: nothing chosen yet (e.g. a currency the operator must pick, ADR 0022). */
+  value: T | null;
   onChange: (value: T) => void;
 }) {
   const c = useColors();
   const dark = useColorScheme() === 'dark';
   const [width, setWidth] = useState(0);
-  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const selectedIndex = options.findIndex((o) => o.value === value);
+  const index = Math.max(0, selectedIndex);
   const segment = options.length ? (width - 4) / options.length : 0;
   const [x] = useState(() => new Animated.Value(0));
 
@@ -34,7 +36,7 @@ export function Segmented<T extends string>({
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={[styles.track, { backgroundColor: c.fill }]}
     >
-      {width > 0 ? (
+      {width > 0 && selectedIndex >= 0 ? (
         <Animated.View
           style={[
             styles.thumb,

@@ -1,4 +1,5 @@
 import { TranslatableField } from './i18n';
+import type { Warehouse } from './tenant';
 
 export type ProductType = 'PRODUCT' | 'RAW_MATERIAL' | 'FINISHED_PRODUCT' | 'SERVICE' | 'BUNDLE';
 /** Where the card cost comes from (TZ "Ishlab chiqarish" 3.4). */
@@ -103,7 +104,7 @@ export interface StockTransfer {
   shippedAt?: string | null;
   receivedAt?: string | null;
   comment: string | null;
-  sourceWarehouse?: any;
-  targetWarehouse?: any;
+  sourceWarehouse?: Pick<Warehouse, 'id' | 'name'>;
+  targetWarehouse?: Pick<Warehouse, 'id' | 'name'>;
   items?: StockTransferItem[];
 }

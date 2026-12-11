@@ -23,7 +23,106 @@ jest.mock('../../common/accounting-period/period-lock');
 
 describe('AdditionalExpensesService Unit Tests', () => {
   let service: AdditionalExpensesService;
-  let prisma: any;
+  function buildPrisma() {
+    return {
+      additionalExpense: {
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      additionalExpenseItem: {
+        create: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+        update: jest.fn(),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      purchaseReceipt: {
+        findFirst: jest.fn().mockResolvedValue(mockReceipt),
+        update: jest.fn(),
+      },
+      purchaseReceiptItem: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 'receipt-item-1', landedCost: 1000000 }),
+        update: jest.fn(),
+      },
+      productBatch: {
+        findFirst: jest.fn(),
+        update: jest.fn(),
+      },
+      batchConsumption: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      product: {
+        // A UZS card unless a test says otherwise.
+        findFirst: jest.fn().mockResolvedValue({
+          costPriceCurrency: 'UZS',
+          costPriceExchangeRate: 1,
+        }),
+        update: jest.fn(),
+      },
+      salesInvoiceItem: {
+        update: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      salesInvoice: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      cashAccount: {
+        findFirst: jest.fn(),
+        // Payments re-check the post-decrement balance they get back.
+        update: jest.fn().mockResolvedValue({ balance: 0 }),
+      },
+      counterparty: {
+        update: jest.fn(),
+      },
+      settlementAllocation: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      financeTransaction: {
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn(),
+        findFirst: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      account: {
+        findFirst: jest.fn().mockImplementation(({ where }) => {
+          if (where.code === '2910')
+            return Promise.resolve({ id: 'acc-2910', code: '2910' });
+          if (where.code === '9110')
+            return Promise.resolve({ id: 'acc-9110', code: '9110' });
+          if (where.code === '4410')
+            return Promise.resolve({ id: 'acc-4410', code: '4410' });
+          if (where.code === '6010')
+            return Promise.resolve({ id: 'acc-6010', code: '6010' });
+          if (where.code === '5010')
+            return Promise.resolve({ id: 'acc-5010', code: '5010' });
+          if (where.code === '5210')
+            return Promise.resolve({ id: 'acc-5210', code: '5210' });
+          return Promise.resolve(null);
+        }),
+      },
+      journalEntry: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn(),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      auditLog: {
+        create: jest.fn(),
+      },
+      // lockDocumentStatus: the posted draft is still a draft.
+      $queryRaw: jest.fn().mockResolvedValue([{ status: 'DRAFT' }]),
+      // No posted sales return blocks a cancel unless a test says so.
+      salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn().mockImplementation((cb) => cb(prisma)),
+    };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
   let settlementService: { recordMovement: jest.Mock };
 
   const tenantId = 'tenant-123';
@@ -158,103 +257,7 @@ describe('AdditionalExpensesService Unit Tests', () => {
     settlementService = {
       recordMovement: jest.fn().mockResolvedValue({ created: true }),
     };
-    prisma = {
-      additionalExpense: {
-        count: jest.fn().mockResolvedValue(0),
-        create: jest.fn(),
-        update: jest.fn(),
-        delete: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      additionalExpenseItem: {
-        create: jest.fn(),
-        findMany: jest.fn().mockResolvedValue([]),
-        update: jest.fn(),
-        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-      },
-      purchaseReceipt: {
-        findFirst: jest.fn().mockResolvedValue(mockReceipt),
-        update: jest.fn(),
-      },
-      purchaseReceiptItem: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ id: 'receipt-item-1', landedCost: 1000000 }),
-        update: jest.fn(),
-      },
-      productBatch: {
-        findFirst: jest.fn(),
-        update: jest.fn(),
-      },
-      batchConsumption: {
-        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-      },
-      product: {
-        // A UZS card unless a test says otherwise.
-        findFirst: jest.fn().mockResolvedValue({
-          costPriceCurrency: 'UZS',
-          costPriceExchangeRate: 1,
-        }),
-        update: jest.fn(),
-      },
-      salesInvoiceItem: {
-        update: jest.fn(),
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      salesInvoice: {
-        findUnique: jest.fn(),
-        update: jest.fn(),
-      },
-      cashAccount: {
-        findFirst: jest.fn(),
-        // Payments re-check the post-decrement balance they get back.
-        update: jest.fn().mockResolvedValue({ balance: 0 }),
-      },
-      counterparty: {
-        update: jest.fn(),
-      },
-      settlementAllocation: {
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      financeTransaction: {
-        count: jest.fn().mockResolvedValue(0),
-        create: jest.fn(),
-        findFirst: jest.fn(),
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      },
-      account: {
-        findFirst: jest.fn().mockImplementation(({ where }) => {
-          if (where.code === '2910')
-            return Promise.resolve({ id: 'acc-2910', code: '2910' });
-          if (where.code === '9110')
-            return Promise.resolve({ id: 'acc-9110', code: '9110' });
-          if (where.code === '4410')
-            return Promise.resolve({ id: 'acc-4410', code: '4410' });
-          if (where.code === '6010')
-            return Promise.resolve({ id: 'acc-6010', code: '6010' });
-          if (where.code === '5010')
-            return Promise.resolve({ id: 'acc-5010', code: '5010' });
-          if (where.code === '5210')
-            return Promise.resolve({ id: 'acc-5210', code: '5210' });
-          return Promise.resolve(null);
-        }),
-      },
-      journalEntry: {
-        findMany: jest.fn().mockResolvedValue([]),
-        count: jest.fn().mockResolvedValue(0),
-        create: jest.fn(),
-        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-      },
-      auditLog: {
-        create: jest.fn(),
-      },
-      // lockDocumentStatus: the posted draft is still a draft.
-      $queryRaw: jest.fn().mockResolvedValue([{ status: 'DRAFT' }]),
-      // No posted sales return blocks a cancel unless a test says so.
-      salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
-      $transaction: jest.fn().mockImplementation((cb) => cb(prisma)),
-    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -362,7 +365,7 @@ describe('AdditionalExpensesService Unit Tests', () => {
           receiptId,
           counterpartyId: 'carrier-1',
           expenseType: ExpenseType.TRANSPORT,
-          currency: '' as any,
+          currency: '',
           amount: 1000,
         }),
       ).rejects.toThrow(BadRequestException);

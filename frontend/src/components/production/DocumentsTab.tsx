@@ -6,7 +6,7 @@ import { FileText, Plus } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { formatCurrency, formatDate, formatQuantity } from '@/lib/utils';
+import { formatCurrency, formatDate, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { EmptyState, Pagination, SkeletonRows, SortHeader, stickyRight, tdStyle, thStyle, type SortDir } from './TableParts';
 import { localName, personName, STATUS_VARIANTS, type Locale, type ProductionDocument } from './types';
@@ -45,7 +45,7 @@ export function StatusBadge({ status, locale }: { status: ProductionDocument['st
 export function DocumentsTab(props: DocumentsTabProps) {
   const { locale, documents, sortBy, sortDir, onSort } = props;
   const t = useTranslations('production');
-  const money = (value: number) => formatCurrency(value, locale, 'UZS');
+  const money = (value: number) => formatCurrency(value, locale, LEDGER_CURRENCY);
   const quantity = (doc: ProductionDocument) => `${formatQuantity(Number(doc.producedQuantity ?? doc.plannedQuantity))} ${unitLabel(doc.productUnit || doc.product.unitOfMeasure, locale)}`;
   const warehouseText = (doc: ProductionDocument) =>
     doc.outputWarehouse && doc.outputWarehouseId !== doc.warehouseId ? `${localName(doc.warehouse.name, locale)} → ${localName(doc.outputWarehouse.name, locale)}` : localName(doc.warehouse.name, locale);

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { Drawer } from '@/components/ui/Drawer';
@@ -33,8 +33,8 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const tr = useTranslations('screens.CreateWarehouseDrawer');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
 
   const [nameUz, setNameUz] = useState('');
@@ -60,7 +60,7 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
 
     const finalName = nameUz.trim() || nameRu.trim();
     if (!finalName) {
-      setError(isRu ? 'Введите наименование склада' : 'Ombor nomini kiriting');
+      setError(tr('omborNominiKiriting'));
       return;
     }
 
@@ -90,7 +90,7 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
       if (onSuccess) onSuccess(res);
       onClose();
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка сохранения склада' : 'Omborni saqlashda xatolik'));
+      setError(errorMessage(err) || (tr('omborniSaqlashdaXatolik')));
     } finally {
       setLoading(false);
     }
@@ -106,7 +106,7 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
   };
 
   const branchOptions = [
-    { value: '', label: isRu ? '— Без филиала (Главная организация) —' : '— Filialsiz (Bosh tashkilot) —' },
+    { value: '', label: tr('filialsizBoshTashkilot') },
     ...branches.map((b) => ({
       value: b.id,
       label: typeof b.name === 'string' ? b.name : b.name?.[locale] || b.name?.uz || 'Filial',
@@ -120,11 +120,9 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
         resetForm();
         onClose();
       }}
-      title={isRu ? 'Новый склад' : 'Yangi ombor'}
+      title={tr('yangiOmbor')}
       description={
-        isRu
-          ? 'Создание нового склада или места хранения товаров'
-          : 'Yangi ombor, saqlash joyi yoki do‘kon omborini ro‘yxatga olish'
+        tr('yangiOmborSaqlashJoyiYoki')
       }
       icon={<Building2 size={20} />}
       size="md"
@@ -140,7 +138,7 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
             }}
             disabled={loading}
           >
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button
             type="button"
@@ -150,11 +148,11 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             {loading ? (
-              isRu ? 'Сохранение...' : 'Saqlanmoqda...'
+              tr('saqlanmoqda')
             ) : (
               <>
                 <CheckCircle2 size={16} />
-                {isRu ? 'Сохранить склад' : 'Omborni saqlash'}
+                {tr('omborniSaqlash')}
               </>
             )}
           </Button>
@@ -211,7 +209,7 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
         {branches.length > 0 && (
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Филиал / Подразделение' : 'Filial / Bo‘linma'}
+              {tr('filialBolinma')}
             </label>
             <Select
               options={branchOptions}
@@ -225,18 +223,18 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Адрес склада' : 'Ombor manzili'}
+              {tr('omborManzili')}
             </label>
             <Input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder={isRu ? 'г. Ташкент, ул. Катта Дархон, 4' : 'Toshkent sh., Katta Darxon ko‘chasi, 4'}
+              placeholder={tr('toshkentShKattaDarxonKochasi')}
             />
           </div>
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Телефон склада' : 'Ombor telefoni'}
+              {tr('omborTelefoni')}
             </label>
             <Input
               value={phone}
@@ -248,7 +246,7 @@ export const CreateWarehouseDrawer: React.FC<CreateWarehouseDrawerProps> = ({
 
         {/* Required fields indicator */}
         <div style={{ display: 'flex', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', paddingTop: '8px', borderTop: '1px solid var(--color-border-light)' }}>
-          <span>* {isRu ? 'поля, обязательные для заполнения' : 'bilan belgilangan maydonlar to‘ldirilishi majburiy'}</span>
+          <span>* {tr('bilanBelgilanganMaydonlarToldirilishiMaj')}</span>
         </div>
       </form>
     </Drawer>

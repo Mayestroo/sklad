@@ -6,7 +6,7 @@ vi.mock('@/i18n/navigation', () => ({
   usePathname: () => pathname,
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
-vi.mock('next-intl', () => ({ useLocale: () => 'uz', useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ company: { id: 'tenant-1', name: 'Javox' }, user: { roles: ['company_admin'] }, hasPermission: () => true }),
 }));

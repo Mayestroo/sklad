@@ -41,9 +41,9 @@ interface BranchRow {
 const NO_BRANCH = 'none';
 
 export default function BranchesPage() {
+  const tr = useTranslations('screens.settingsBranchesPage');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const confirm = useConfirm();
   const nameOf = (n: BranchRow['name'] | string) => (typeof n === 'object' ? n[locale] || n.uz || n.ru : n);
@@ -121,9 +121,9 @@ export default function BranchesPage() {
       setBranchAddress('');
       setBranchIsMain(false);
       fetchBranches();
-      toast.success(isRu ? 'Филиал создан' : 'Filial yaratildi');
+      toast.success(tr('filialYaratildi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка создания филиала' : 'Filial yaratishda xatolik'));
+      toast.error(errorMessage(err) || (tr('filialYaratishdaXatolik')));
     } finally {
       setCreateBranchLoading(false);
     }
@@ -157,9 +157,9 @@ export default function BranchesPage() {
       });
       setEditingBranch(null);
       fetchBranches();
-      toast.success(isRu ? 'Филиал сохранён' : 'Filial saqlandi');
+      toast.success(tr('filialSaqlandi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка обновления филиала' : 'Filialni tahrirlashda xatolik'));
+      toast.error(errorMessage(err) || (tr('filialniTahrirlashdaXatolik')));
     } finally {
       setEditBranchLoading(false);
     }
@@ -168,21 +168,19 @@ export default function BranchesPage() {
   const handleDeleteBranch = async (branch: BranchRow) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Удалить филиал?' : 'Filial o‘chirilsinmi?',
-      description: isRu
-        ? `Филиал «${nameOf(branch.name)}» будет удалён. Если в нём есть склады или документы, система не даст удалить.`
-        : `«${nameOf(branch.name)}» filiali o‘chiriladi. Unda omborlar yoki hujjatlar bo‘lsa, tizim o‘chirishga ruxsat bermaydi.`,
+      title: tr('filialOchirilsinmi'),
+      description: tr('filialiOchiriladiUndaOmborlarYoki', { value: String(nameOf(branch.name)) }),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tr('ochirish'),
+      cancelText: tr('bekorQilish'),
     });
     if (!ok) return;
     try {
       await apiFetch(`/tenants/branches/${branch.id}`, { method: 'DELETE', token, tenantId: company.id, locale });
       fetchBranches();
-      toast.success(isRu ? `Филиал «${nameOf(branch.name)}» удалён` : `«${nameOf(branch.name)}» filiali o‘chirildi`);
+      toast.success(tr('filialiOchirildi', { value: String(nameOf(branch.name)) }));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось удалить филиал' : 'Filialni o‘chirib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('filialniOchiribBolmadi')));
     }
   };
 
@@ -209,9 +207,9 @@ export default function BranchesPage() {
       setWarehouseAddress('');
       setWarehousePhone('');
       fetchBranches();
-      toast.success(isRu ? 'Склад создан' : 'Ombor yaratildi');
+      toast.success(tr('omborYaratildi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось создать склад' : 'Omborni yaratib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('omborniYaratibBolmadi')));
     } finally {
       setCreateWarehouseLoading(false);
     }
@@ -247,9 +245,9 @@ export default function BranchesPage() {
       });
       setEditingWarehouse(null);
       fetchBranches();
-      toast.success(isRu ? 'Склад сохранён' : 'Ombor saqlandi');
+      toast.success(tr('omborSaqlandi'));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось сохранить склад' : 'Omborni saqlab bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('omborniSaqlabBolmadi')));
     } finally {
       setEditWarehouseLoading(false);
     }
@@ -274,7 +272,7 @@ export default function BranchesPage() {
       fetchBranches();
       toast.success(tbr('attached', { name: nameOf(wh.name), branch: nameOf(branches.find((b) => b.id === branchId)?.name ?? '') }));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось сохранить склад' : 'Omborni saqlab bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('omborniSaqlabBolmadi')));
     } finally {
       setAttachingId(null);
     }
@@ -283,27 +281,25 @@ export default function BranchesPage() {
   const handleDeleteWarehouse = async (wh: WarehouseRow) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Удалить склад?' : 'Ombor o‘chirilsinmi?',
-      description: isRu
-        ? `Склад «${nameOf(wh.name)}» будет удалён. Если на нём есть остатки или документы, система не даст удалить.`
-        : `«${nameOf(wh.name)}» ombori o‘chiriladi. Unda qoldiq yoki hujjatlar bo‘lsa, tizim o‘chirishga ruxsat bermaydi.`,
+      title: tr('omborOchirilsinmi'),
+      description: tr('omboriOchiriladiUndaQoldiqYoki', { value: String(nameOf(wh.name)) }),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tr('ochirish'),
+      cancelText: tr('bekorQilish'),
     });
     if (!ok) return;
     try {
       await apiFetch(`/tenants/warehouses/${wh.id}`, { method: 'DELETE', token, tenantId: company.id, locale });
       fetchBranches();
-      toast.success(isRu ? `Склад «${nameOf(wh.name)}» удалён` : `«${nameOf(wh.name)}» ombori o‘chirildi`);
+      toast.success(tr('omboriOchirildi', { value: String(nameOf(wh.name)) }));
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось удалить склад' : 'Omborni o‘chirib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('omborniOchiribBolmadi')));
     }
   };
 
   const branchOptions: SelectOption[] = [
     ...branches.map((b) => ({ value: b.id, label: nameOf(b.name) })),
-    { value: NO_BRANCH, label: isRu ? 'Без филиала' : 'Filialsiz' },
+    { value: NO_BRANCH, label: tr('filialsiz') },
   ];
 
   const openNewWarehouse = (branchId?: string) => {
@@ -329,14 +325,14 @@ export default function BranchesPage() {
     set: { uz: (s: string) => void; ru: (s: string) => void; address: (s: string) => void; isMain: (b: boolean) => void },
   ) => (
     <>
-      <Input autoFocus label={isRu ? 'Название филиала (по-узбекски)' : 'Filial nomi (o‘zbekcha)'} value={v.uz} onChange={(e) => set.uz(e.target.value)} required />
-      <Input label={isRu ? 'Название филиала (по-русски)' : 'Filial nomi (ruscha)'} placeholder={isRu ? 'Если пусто — как по-узбекски' : 'Bo‘sh bo‘lsa — o‘zbekchadagidek'} value={v.ru} onChange={(e) => set.ru(e.target.value)} />
-      <Input label={isRu ? 'Адрес' : 'Manzil'} value={v.address} onChange={(e) => set.address(e.target.value)} />
+      <Input autoFocus label={tr('filialNomiOzbekcha')} value={v.uz} onChange={(e) => set.uz(e.target.value)} required />
+      <Input label={tr('filialNomiRuscha')} placeholder={tr('boshBolsaOzbekchadagidek')} value={v.ru} onChange={(e) => set.ru(e.target.value)} />
+      <Input label={tr('manzil')} value={v.address} onChange={(e) => set.address(e.target.value)} />
       <Checkbox
         checked={v.isMain}
         onChange={(e) => set.isMain(e.target.checked)}
-        label={isRu ? 'Главный филиал' : 'Bosh filial'}
-        description={isRu ? 'Подставляется по умолчанию в новых документах.' : 'Yangi hujjatlarda sukut bo‘yicha tanlanadi.'}
+        label={tr('boshFilial')}
+        description={tr('yangiHujjatlardaSukutBoyichaTanlanadi')}
         size="sm"
       />
     </>
@@ -347,19 +343,19 @@ export default function BranchesPage() {
     set: { branchId: (s: string) => void; uz: (s: string) => void; ru: (s: string) => void; address: (s: string) => void; phone: (s: string) => void },
   ) => (
     <>
-      <Select label={isRu ? 'Филиал' : 'Filial'} options={branchOptions} value={v.branchId} onChange={(val) => set.branchId(val)} />
-      <Input autoFocus label={isRu ? 'Название склада (по-узбекски)' : 'Ombor nomi (o‘zbekcha)'} value={v.uz} onChange={(e) => set.uz(e.target.value)} required />
-      <Input label={isRu ? 'Название склада (по-русски)' : 'Ombor nomi (ruscha)'} placeholder={isRu ? 'Если пусто — как по-узбекски' : 'Bo‘sh bo‘lsa — o‘zbekchadagidek'} value={v.ru} onChange={(e) => set.ru(e.target.value)} />
-      <Input label={isRu ? 'Адрес' : 'Manzil'} value={v.address} onChange={(e) => set.address(e.target.value)} />
-      <Input type="tel" autoComplete="tel" label={isRu ? 'Телефон' : 'Telefon'} placeholder="+998 90 123 45 67" value={v.phone} onChange={(e) => set.phone(e.target.value)} />
+      <Select label={tr('filial')} options={branchOptions} value={v.branchId} onChange={(val) => set.branchId(val)} />
+      <Input autoFocus label={tr('omborNomiOzbekcha')} value={v.uz} onChange={(e) => set.uz(e.target.value)} required />
+      <Input label={tr('omborNomiRuscha')} placeholder={tr('boshBolsaOzbekchadagidek')} value={v.ru} onChange={(e) => set.ru(e.target.value)} />
+      <Input label={tr('manzil')} value={v.address} onChange={(e) => set.address(e.target.value)} />
+      <Input type="tel" autoComplete="tel" label={tr('telefon')} placeholder="+998 90 123 45 67" value={v.phone} onChange={(e) => set.phone(e.target.value)} />
     </>
   );
 
   const formFooter = (formId: string, onCancel: () => void, loading: boolean) => (
     <>
-      <Button data-dialog-cancel type="button" variant="outline" onClick={onCancel}>{isRu ? 'Отмена' : 'Bekor qilish'}</Button>
-      <Button type="submit" form={formId} variant="primary" loading={loading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}>
-        {isRu ? 'Сохранить' : 'Saqlash'}
+      <Button data-dialog-cancel type="button" variant="outline" onClick={onCancel}>{tr('bekorQilish')}</Button>
+      <Button type="submit" form={formId} variant="primary" loading={loading} loadingText={tr('saqlanmoqda')}>
+        {tr('saqlash')}
       </Button>
     </>
   );
@@ -395,10 +391,10 @@ export default function BranchesPage() {
                   />
                 </>
               )}
-              <button type="button" style={iconBtn()} onClick={() => handleOpenEditWarehouse(wh)} aria-label={isRu ? `Изменить склад «${wName}»` : `«${wName}» omborini tahrirlash`} title={isRu ? 'Изменить' : 'Tahrirlash'}>
+              <button type="button" style={iconBtn()} onClick={() => handleOpenEditWarehouse(wh)} aria-label={tr('omboriniTahrirlash', { wName: String(wName) })} title={tr('tahrirlash')}>
                 <Edit2 size={14} aria-hidden />
               </button>
-              <button type="button" style={iconBtn(true)} onClick={() => void handleDeleteWarehouse(wh)} aria-label={isRu ? `Удалить склад «${wName}»` : `«${wName}» omborini o‘chirish`} title={isRu ? 'Удалить' : 'O‘chirish'}>
+              <button type="button" style={iconBtn(true)} onClick={() => void handleDeleteWarehouse(wh)} aria-label={tr('omboriniOchirish', { wName: String(wName) })} title={tr('ochirish')}>
                 <Trash2 size={14} aria-hidden />
               </button>
             </div>
@@ -410,7 +406,7 @@ export default function BranchesPage() {
 
   const newBranchButton = (
     <Button variant={hasAny ? 'outline' : 'primary'} onClick={() => setBranchModalOpen(true)}>
-      <GitBranch size={16} aria-hidden /> {isRu ? 'Новый филиал' : 'Yangi filial'}
+      <GitBranch size={16} aria-hidden /> {tr('yangiFilial')}
     </Button>
   );
 
@@ -418,14 +414,14 @@ export default function BranchesPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
-          title={isRu ? 'Филиалы и склады' : 'Filiallar va omborlar'}
-          subtitle={isRu ? 'Где хранится товар: у каждого филиала свои склады, остатки ведутся по складам.' : 'Tovar qayerda saqlanadi: har bir filialning o‘z omborlari bor, qoldiqlar ombor bo‘yicha yuritiladi.'}
+          title={tr('filiallarVaOmborlar')}
+          subtitle={tr('tovarQayerdaSaqlanadiHarBir')}
           actions={
             hasAny ? (
               <>
                 {newBranchButton}
                 <Button variant="primary" onClick={() => openNewWarehouse()}>
-                  <Warehouse size={16} aria-hidden /> {isRu ? 'Новый склад' : 'Yangi ombor'}
+                  <Warehouse size={16} aria-hidden /> {tr('yangiOmbor')}
                 </Button>
               </>
             ) : undefined
@@ -439,7 +435,7 @@ export default function BranchesPage() {
         </Card>
       ) : loading ? (
         <div role="status" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 'var(--space-4)' }}>
-          <span className="sr-only">{isRu ? 'Загрузка…' : 'Yuklanmoqda…'}</span>
+          <span className="sr-only">{tr('yuklanmoqda')}</span>
           {[0, 1].map((i) => (
             <Card key={i}><Skeleton height={18} width="50%" /><Skeleton height={36} style={{ marginTop: 16 }} /><Skeleton height={36} style={{ marginTop: 8 }} /></Card>
           ))}
@@ -448,8 +444,8 @@ export default function BranchesPage() {
         <Card>
           <EmptyState
             icon={Building2}
-            title={isRu ? 'Филиалов пока нет' : 'Hozircha filiallar yo‘q'}
-            description={isRu ? 'Создайте филиал, затем добавьте в него склад — после этого можно принимать товар.' : 'Filial yarating, keyin unga ombor qo‘shing — shundan so‘ng tovar qabul qilish mumkin.'}
+            title={tr('hozirchaFiliallarYoq')}
+            description={tr('filialYaratingKeyinUngaOmbor')}
             action={newBranchButton}
           />
         </Card>
@@ -467,7 +463,7 @@ export default function BranchesPage() {
                     <div style={{ minWidth: 0 }}>
                       <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         {bName}
-                        {branch.isMain && <Badge variant="success">{isRu ? 'Главный' : 'Bosh filial'}</Badge>}
+                        {branch.isMain && <Badge variant="success">{tr('boshFilial2')}</Badge>}
                       </h2>
                       {branch.address && (
                         <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
@@ -477,10 +473,10 @@ export default function BranchesPage() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
-                    <button type="button" style={iconBtn()} onClick={() => handleOpenEditBranch(branch)} aria-label={isRu ? `Изменить филиал «${bName}»` : `«${bName}» filialini tahrirlash`} title={isRu ? 'Изменить' : 'Tahrirlash'}>
+                    <button type="button" style={iconBtn()} onClick={() => handleOpenEditBranch(branch)} aria-label={tr('filialiniTahrirlash', { bName: String(bName) })} title={tr('tahrirlash')}>
                       <Edit2 size={15} aria-hidden />
                     </button>
-                    <button type="button" style={iconBtn(true)} onClick={() => void handleDeleteBranch(branch)} aria-label={isRu ? `Удалить филиал «${bName}»` : `«${bName}» filialini o‘chirish`} title={isRu ? 'Удалить' : 'O‘chirish'}>
+                    <button type="button" style={iconBtn(true)} onClick={() => void handleDeleteBranch(branch)} aria-label={tr('filialiniOchirish', { bName: String(bName) })} title={tr('ochirish')}>
                       <Trash2 size={15} aria-hidden />
                     </button>
                   </div>
@@ -488,17 +484,17 @@ export default function BranchesPage() {
 
                 <div style={{ borderTop: '1px solid var(--color-border-light)', paddingTop: 'var(--space-3)' }}>
                   <h3 style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-2)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Warehouse size={14} aria-hidden /> {isRu ? 'Склады' : 'Omborlar'} ({branch.warehouses?.length || 0})
+                    <Warehouse size={14} aria-hidden /> {tr('omborlar')} ({branch.warehouses?.length || 0})
                   </h3>
                   {branch.warehouses && branch.warehouses.length > 0 ? (
                     warehouseList(branch.warehouses)
                   ) : (
                     <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-                      {isRu ? 'Складов нет — без склада сюда нельзя принять товар.' : 'Ombor yo‘q — omborsiz bu filialga tovar qabul qilib bo‘lmaydi.'}
+                      {tr('omborYoqOmborsizBuFilialga')}
                     </p>
                   )}
                   <Button variant="ghost" size="sm" style={{ marginTop: 'var(--space-2)' }} onClick={() => openNewWarehouse(branch.id)}>
-                    <Plus size={14} aria-hidden /> {isRu ? 'Добавить склад' : 'Ombor qo‘shish'}
+                    <Plus size={14} aria-hidden /> {tr('omborQoshish')}
                   </Button>
                 </div>
               </Card>
@@ -509,7 +505,7 @@ export default function BranchesPage() {
               <div>
                 <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Warehouse size={18} aria-hidden style={{ color: 'var(--color-text-secondary)' }} />
-                  {isRu ? 'Склады без филиала' : 'Filialga biriktirilmagan omborlar'} ({unassigned.length})
+                  {tr('filialgaBiriktirilmaganOmborlar')} ({unassigned.length})
                 </h2>
                 <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: 2 }}>
                   {branches.length ? tbr('attachHint') : tbr('noBranchHint')}
@@ -518,7 +514,7 @@ export default function BranchesPage() {
               {branches.length === 0 && (
                 <div>
                   <Button size="sm" onClick={() => setBranchModalOpen(true)}>
-                    <Plus size={14} aria-hidden /> {isRu ? 'Новый филиал' : 'Yangi filial'}
+                    <Plus size={14} aria-hidden /> {tr('yangiFilial')}
                   </Button>
                 </div>
               )}
@@ -528,7 +524,7 @@ export default function BranchesPage() {
         </div>
       )}
 
-      <Modal onSubmitShortcut={() => (document.getElementById('branch-create-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Building2 size={20} />} isOpen={branchModalOpen} onClose={() => setBranchModalOpen(false)} title={isRu ? 'Новый филиал' : 'Yangi filial'} footer={formFooter('branch-create-form', () => setBranchModalOpen(false), createBranchLoading)}>
+      <Modal onSubmitShortcut={() => (document.getElementById('branch-create-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Building2 size={20} />} isOpen={branchModalOpen} onClose={() => setBranchModalOpen(false)} title={tr('yangiFilial')} footer={formFooter('branch-create-form', () => setBranchModalOpen(false), createBranchLoading)}>
         <form id="branch-create-form" onSubmit={handleCreateBranch} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           {branchFields(
             { uz: branchNameUz, ru: branchNameRu, address: branchAddress, isMain: branchIsMain },
@@ -538,7 +534,7 @@ export default function BranchesPage() {
       </Modal>
 
       {editingBranch && (
-        <Modal onSubmitShortcut={() => (document.getElementById('branch-edit-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Pencil size={20} />} isOpen onClose={() => setEditingBranch(null)} title={isRu ? 'Изменить филиал' : 'Filialni tahrirlash'} footer={formFooter('branch-edit-form', () => setEditingBranch(null), editBranchLoading)}>
+        <Modal onSubmitShortcut={() => (document.getElementById('branch-edit-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Pencil size={20} />} isOpen onClose={() => setEditingBranch(null)} title={tr('filialniTahrirlash')} footer={formFooter('branch-edit-form', () => setEditingBranch(null), editBranchLoading)}>
           <form id="branch-edit-form" onSubmit={handleSaveEditBranch} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             {branchFields(
               { uz: editBranchNameUz, ru: editBranchNameRu, address: editBranchAddress, isMain: editBranchIsMain },
@@ -548,7 +544,7 @@ export default function BranchesPage() {
         </Modal>
       )}
 
-      <Modal onSubmitShortcut={() => (document.getElementById('warehouse-create-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Warehouse size={20} />} isOpen={warehouseModalOpen} onClose={() => setWarehouseModalOpen(false)} title={isRu ? 'Новый склад' : 'Yangi ombor'} footer={formFooter('warehouse-create-form', () => setWarehouseModalOpen(false), createWarehouseLoading)}>
+      <Modal onSubmitShortcut={() => (document.getElementById('warehouse-create-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Warehouse size={20} />} isOpen={warehouseModalOpen} onClose={() => setWarehouseModalOpen(false)} title={tr('yangiOmbor')} footer={formFooter('warehouse-create-form', () => setWarehouseModalOpen(false), createWarehouseLoading)}>
         <form id="warehouse-create-form" onSubmit={handleCreateWarehouse} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           {warehouseFields(
             { branchId: selectedBranchId, uz: warehouseNameUz, ru: warehouseNameRu, address: warehouseAddress, phone: warehousePhone },
@@ -558,7 +554,7 @@ export default function BranchesPage() {
       </Modal>
 
       {editingWarehouse && (
-        <Modal onSubmitShortcut={() => (document.getElementById('warehouse-edit-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Pencil size={20} />} isOpen onClose={() => setEditingWarehouse(null)} title={isRu ? 'Изменить склад' : 'Omborni tahrirlash'} footer={formFooter('warehouse-edit-form', () => setEditingWarehouse(null), editWarehouseLoading)}>
+        <Modal onSubmitShortcut={() => (document.getElementById('warehouse-edit-form') as HTMLFormElement | null)?.requestSubmit()} icon={<Pencil size={20} />} isOpen onClose={() => setEditingWarehouse(null)} title={tr('omborniTahrirlash')} footer={formFooter('warehouse-edit-form', () => setEditingWarehouse(null), editWarehouseLoading)}>
           <form id="warehouse-edit-form" onSubmit={handleSaveEditWarehouse} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             {warehouseFields(
               { branchId: editWarehouseBranchId, uz: editWarehouseNameUz, ru: editWarehouseNameRu, address: editWarehouseAddress, phone: editWarehousePhone },

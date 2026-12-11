@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, Factory, Pencil, Plus, Trash2, XCircle, Ba
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { apiFetch } from '@/lib/api';
-import { errorMessage, formatCurrency, formatDate, formatPercent, formatQuantity, formatUnitCost } from '@/lib/utils';
+import { errorMessage, formatCurrency, formatDate, formatPercent, formatQuantity, formatUnitCost, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { formatRange } from '@/lib/date-range';
 import { computeProductionCost, deviationPercent, parseDecimal, roundMoney } from '@/lib/production-recipe';
@@ -223,7 +223,7 @@ export function ProductionDocumentDetailsModal(props: ProductionDocumentDetailsM
             <Detail label={t('tayyorMahsulotOmbori')} value={localName((doc.outputWarehouse ?? doc.warehouse).name, locale)} />
             <Detail label={t('masul')} value={personName(doc.responsible) || '—'} />
             <Detail label={t('boshlanishTugash')} value={formatRange(doc.plannedStartDate?.slice(0, 10) ?? '', doc.plannedEndDate?.slice(0, 10) ?? '') || '—'} />
-            <Detail label={t('xomashyoRejaTaxminiy')} value={formatCurrency(Number(doc.plannedMaterialCost), locale, 'UZS')} />
+            <Detail label={t('xomashyoRejaTaxminiy')} value={formatCurrency(Number(doc.plannedMaterialCost), locale, LEDGER_CURRENCY)} />
           </dl>
           {doc.note && <div style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>{doc.note}</div>}
 
@@ -271,8 +271,8 @@ export function ProductionDocumentDetailsModal(props: ProductionDocumentDetailsM
                       <td style={{ padding: '10px 16px', textAlign: 'right', color: deviation && Math.abs(deviation) >= 5 ? 'var(--color-warning-700)' : undefined }} className="tabular-nums">
                         {deviation == null ? '—' : `${deviation > 0 ? '+' : ''}${formatPercent(deviation, 2)}`}
                       </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right' }} className="tabular-nums">{isOpenStatus(doc.status) ? '—' : formatUnitCost(Number(line.unitCost), locale, 'UZS')}</td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600 }} className="tabular-nums">{isOpenStatus(doc.status) ? '—' : formatCurrency(Number(line.totalCost), locale, 'UZS')}</td>
+                      <td style={{ padding: '10px 16px', textAlign: 'right' }} className="tabular-nums">{isOpenStatus(doc.status) ? '—' : formatUnitCost(Number(line.unitCost), locale, LEDGER_CURRENCY)}</td>
+                      <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600 }} className="tabular-nums">{isOpenStatus(doc.status) ? '—' : formatCurrency(Number(line.totalCost), locale, LEDGER_CURRENCY)}</td>
                     </tr>
                   );
                 })}
@@ -321,7 +321,7 @@ export function ProductionDocumentDetailsModal(props: ProductionDocumentDetailsM
                     {t(`cost${cost.costType}`)}
                     {cost.comment && <span style={{ color: 'var(--color-text-secondary)' }}> · {cost.comment}</span>}
                   </span>
-                  <span className="tabular-nums">{formatCurrency(parseDecimal(cost.amount) ?? 0, locale, 'UZS')}</span>
+                  <span className="tabular-nums">{formatCurrency(parseDecimal(cost.amount) ?? 0, locale, LEDGER_CURRENCY)}</span>
                 </div>
               ),
             )}
@@ -353,12 +353,12 @@ export function ProductionDocumentDetailsModal(props: ProductionDocumentDetailsM
 
           {!isOpenStatus(doc.status) && (
             <div aria-live="polite" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 12, padding: 16, borderRadius: 'var(--radius-md)', background: doc.status === 'COMPLETED' ? 'var(--color-success-50)' : 'var(--color-bg-tertiary)' }}>
-              <Total label={t('xomashyoFifo')} value={formatCurrency(Number(doc.actualMaterialCost), locale, 'UZS')} />
-              <Total label={t('qoshimchaXarajatlar')} value={formatCurrency(running ? extraTotal : Number(doc.extraCost), locale, 'UZS')} />
-              <Total label={t('umumiyTannarx')} value={formatCurrency(running ? roundMoney(Number(doc.actualMaterialCost) + extraTotal) : Number(doc.totalCost), locale, 'UZS')} strong />
+              <Total label={t('xomashyoFifo')} value={formatCurrency(Number(doc.actualMaterialCost), locale, LEDGER_CURRENCY)} />
+              <Total label={t('qoshimchaXarajatlar')} value={formatCurrency(running ? extraTotal : Number(doc.extraCost), locale, LEDGER_CURRENCY)} />
+              <Total label={t('umumiyTannarx')} value={formatCurrency(running ? roundMoney(Number(doc.actualMaterialCost) + extraTotal) : Number(doc.totalCost), locale, LEDGER_CURRENCY)} strong />
               <Total
                 label={t('n1Tannarxi2', { productUnit })}
-                value={doc.status === 'COMPLETED' ? formatUnitCost(Number(doc.unitCost), locale, 'UZS') : totals ? formatUnitCost(roundMoney((Number(doc.actualMaterialCost) + extraTotal) / Math.max(producedValue, 1e-9)), locale, 'UZS') : '—'}
+                value={doc.status === 'COMPLETED' ? formatUnitCost(Number(doc.unitCost), locale, LEDGER_CURRENCY) : totals ? formatUnitCost(roundMoney((Number(doc.actualMaterialCost) + extraTotal) / Math.max(producedValue, 1e-9)), locale, LEDGER_CURRENCY) : '—'}
                 strong
               />
               {doc.status === 'COMPLETED' && (

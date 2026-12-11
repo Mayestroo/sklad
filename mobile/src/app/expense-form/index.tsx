@@ -20,6 +20,7 @@ import { icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { type, useColors } from '@/ui/theme';
+import { requiresExchangeRate } from '@shared/constants/currency';
 
 /**
  * New additional expense for a posted receipt, or with `?id=` a draft being
@@ -60,7 +61,7 @@ export default function ExpenseForm() {
     JSON.stringify({ receiptId: d.receipt?.id, amount, currency: d.currency, rate, method: d.method }),
   );
   const pi = JSON.parse(previewInput) as { receiptId?: string; amount: number | null; currency: string; rate: number | null; method: string };
-  const previewReady = !!pi.receiptId && pi.amount !== null && pi.amount > 0 && (pi.currency === 'UZS' || (pi.rate !== null && pi.rate > 0));
+  const previewReady = !!pi.receiptId && pi.amount !== null && pi.amount > 0 && !!pi.currency && (!requiresExchangeRate(pi.currency) || (pi.rate !== null && pi.rate > 0));
   const preview = useQuery({
     queryKey: ['expense-preview', previewInput],
     queryFn: () =>
@@ -70,7 +71,7 @@ export default function ExpenseForm() {
           receiptId: pi.receiptId,
           amount: pi.amount,
           currency: pi.currency,
-          ...(pi.currency !== 'UZS' ? { exchangeRate: pi.rate } : {}),
+          ...(pi.currency && requiresExchangeRate(pi.currency) ? { exchangeRate: pi.rate } : {}),
           allocationMethod: pi.method,
         },
       }),
@@ -86,7 +87,7 @@ export default function ExpenseForm() {
         receiptId: d.receipt!.id,
         amount: amount!,
         currency: d.currency,
-        ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
+        ...(d.currency && requiresExchangeRate(d.currency) ? { exchangeRate: rate! } : {}),
         vatRate: vat!,
         allocationMethod: d.method,
         isPaid: d.isPaid,
@@ -154,7 +155,7 @@ export default function ExpenseForm() {
   if (isEdit && (existing.isError || !existing.data)) return <ErrorState error={existing.error} onRetry={() => void existing.refetch()} />;
   if (isEdit && existing.data && existing.data.status !== 'DRAFT') return <EmptyState icon={icons.lock} title={t('expenses.onlyDraft')} />;
 
-  const receiptCurrency = preview.data?.receiptCurrency ?? d.receipt?.currency ?? d.currency;
+  const receiptCurrency = preview.data?.receiptCurrency ?? d.receipt?.currency ?? d.currency ?? '';
 
   return (
     <View style={{ flex: 1 }}>
@@ -195,7 +196,7 @@ export default function ExpenseForm() {
           ))}
         </Section>
 
-        <Section title={t('expenses.amountTitle')} footer={vat && vat > 0 && amount ? t('expenses.vatFooter', { vat: money(includedVat(amount, vat), d.currency) }) : undefined}>
+        <Section title={t('expenses.amountTitle')} footer={vat && vat > 0 && amount && d.currency ? t('expenses.vatFooter', { vat: money(includedVat(amount, vat), d.currency) }) : undefined}>
           <View style={{ padding: 10 }}>
             <Segmented
               options={CURRENCIES.map((cur) => ({ value: cur, label: cur }))}
@@ -203,9 +204,9 @@ export default function ExpenseForm() {
               onChange={(cur) => expenseDraft.set({ currency: cur, cashAccountId: null })}
             />
           </View>
-          <FieldRow label={`${t('crm.amount')}, ${d.currency}`} value={d.amountText} onChangeText={(v) => expenseDraft.set({ amountText: v })} keyboardType="decimal-pad" placeholder="0" />
-          {d.currency !== 'UZS' ? (
-            <FieldRow label={t('sales.rate', { currency: d.currency })} value={d.rateText} onChangeText={(v) => expenseDraft.set({ rateText: v })} keyboardType="decimal-pad" placeholder="12 800" />
+          <FieldRow label={`${t('crm.amount')}, ${d.currency ?? ''}`} value={d.amountText} onChangeText={(v) => expenseDraft.set({ amountText: v })} keyboardType="decimal-pad" placeholder="0" />
+          {d.currency && requiresExchangeRate(d.currency) ? (
+            <FieldRow label={t('sales.rate', { currency: d.currency ?? '' })} value={d.rateText} onChangeText={(v) => expenseDraft.set({ rateText: v })} keyboardType="decimal-pad" placeholder="12 800" />
           ) : null}
           <FieldRow label={t('expenses.vatRate')} value={d.vatText} onChangeText={(v) => expenseDraft.set({ vatText: v })} keyboardType="decimal-pad" />
         </Section>
@@ -253,7 +254,7 @@ export default function ExpenseForm() {
                 />
               ))
             : null}
-          {d.isPaid && payAccounts.length === 0 ? <Row title={t('purchases.noAccountInCurrency', { currency: d.currency })} /> : null}
+          {d.isPaid && payAccounts.length === 0 ? <Row title={t('purchases.noAccountInCurrency', { currency: d.currency ?? '' })} /> : null}
         </Section>
 
         <Section title={t('common.comment')}>

@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
-import { formatCurrency, formatDate, errorMessage, getLocalizedName } from '@/lib/utils';
+import { formatCurrency, formatDate, errorMessage, getLocalizedName, LEDGER_CURRENCY } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -31,15 +31,15 @@ import {
 import { InventoryDocument, Product, Warehouse } from '@shared/types';
 
 /** Inventory documents have no currency: their prices are FIFO batch cost, kept in UZS. */
-const INVENTORY_COST_CURRENCY = 'UZS';
+const INVENTORY_COST_CURRENCY = LEDGER_CURRENCY;
 
 const FILTER_DEFAULTS = { type: '' };
 
 export default function InventoryDocumentsPage() {
+  const tx = useTranslations('screens.inventoryDocumentsPage');
   const tCommon = useTranslations('common');
   const locale = useLocale() as 'uz' | 'ru';
   const tdoc = useTranslations('rd.invdocs');
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const { token, company } = useAuth();
 
@@ -106,11 +106,11 @@ export default function InventoryDocumentsPage() {
     e.preventDefault();
     if (!token || !company) return;
     if (!warehouseId) {
-      setCreateError(isRu ? 'Выберите склад' : 'Omborni tanlang');
+      setCreateError(tx('omborniTanlang'));
       return;
     }
     if (items.length === 0) {
-      setCreateError(isRu ? 'Добавьте хотя бы один товар' : 'Kamida bitta tovar pozitsiyasini qo\'shing');
+      setCreateError(tx('kamidaBittaTovarPozitsiyasiniQoshing'));
       return;
     }
 
@@ -140,7 +140,7 @@ export default function InventoryDocumentsPage() {
       setComment('');
       fetchData();
     } catch (err) {
-      setCreateError(errorMessage(err) || (isRu ? 'Ошибка создания документа' : 'Hujjatni yaratib bo‘lmadi'));
+      setCreateError(errorMessage(err) || (tx('hujjatniYaratibBolmadi')));
     } finally {
       setCreateLoading(false);
     }
@@ -164,9 +164,9 @@ export default function InventoryDocumentsPage() {
   };
 
   const getDocTypeName = (type: string) => {
-    if (type === 'INBOUND') return isRu ? 'АКТ ПРИЁМА ТОВАРОВ (ПРИХОД)' : 'TOVAR QABUL QILISH DALOLATNOMASI (KIRIM)';
-    if (type === 'OUTBOUND') return isRu ? 'АКТ СПИСАНИЯ ТОВАРОВ (РАСХОД)' : 'TOVAR HISOBDAN CHIQARISH DALOLATNOMASI (CHIQIM)';
-    return isRu ? 'АКТ ИНВЕНТАРИЗАЦИИ' : 'INVENTARIZATSIYA HISOBOTI';
+    if (type === 'INBOUND') return tx('tovarQabulQilishDalolatnomasiKirim');
+    if (type === 'OUTBOUND') return tx('tovarHisobdanChiqarishDalolatnomasiChiqi');
+    return tx('inventarizatsiyaHisoboti');
   };
 
   const warehouseOptions = warehouses.map((w) => ({
@@ -209,7 +209,7 @@ export default function InventoryDocumentsPage() {
       ),
       footer: <span>{tl('total')} · {tl('results', { count: shownDocs.length })}</span>,
     },
-    { key: 'type', label: isRu ? 'Тип' : 'Turi', sortValue: (d) => d.docType, render: (d) => getDocTypeBadge(d.docType) },
+    { key: 'type', label: tx('turi'), sortValue: (d) => d.docType, render: (d) => getDocTypeBadge(d.docType) },
     { key: 'warehouse', label: tl('warehouse'), render: (d) => getLocalizedName(d.warehouse?.name, locale) || '—' },
     {
       key: 'amount',
@@ -225,7 +225,7 @@ export default function InventoryDocumentsPage() {
       render: (d) => (
         <div className="rd-row-actions">
           <button type="button" className="rd-next-btn" onClick={() => setPrintDoc(d)}>
-            <Printer size={14} aria-hidden /> {isRu ? 'Печать' : 'Chop etish'}
+            <Printer size={14} aria-hidden /> {tx('chopEtish')}
           </button>
         </div>
       ),
@@ -235,8 +235,8 @@ export default function InventoryDocumentsPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Складские документы' : 'Ombor hujjatlari'}
-        subtitle={isRu ? 'Инвентаризация, оприходование излишков и списание' : 'Inventarizatsiya, ortiqcha tovarni kirim qilish va hisobdan chiqarish'}
+        title={tx('omborHujjatlari')}
+        subtitle={tx('inventarizatsiyaOrtiqchaTovarniKirimQili')}
       />
 
       {/* Start from the task, not from a "document type" field */}
@@ -261,7 +261,7 @@ export default function InventoryDocumentsPage() {
           {
             key: 'type',
             kind: 'segmented',
-            label: isRu ? 'Тип' : 'Turi',
+            label: tx('turi'),
             options: [
               { value: 'INBOUND', label: tdoc('inTitle'), count: countOf('INBOUND') },
               { value: 'OUTBOUND', label: tdoc('outTitle'), count: countOf('OUTBOUND') },
@@ -292,7 +292,7 @@ export default function InventoryDocumentsPage() {
               empty={
                 <EmptyState
                   icon={FileText}
-                  title={isRu ? 'Складских документов пока нет' : 'Hozircha ombor hujjatlari yo‘q'}
+                  title={tx('hozirchaOmborHujjatlariYoq')}
                   description={tIn('yuqoridan_vazifani_tanlang_ortiq')}
                 />
               }
@@ -311,14 +311,14 @@ export default function InventoryDocumentsPage() {
 
       {/* New Document dialog */}
       {showModal && (
-        <Modal icon={<ClipboardList size={20} />} description={isRu ? 'После оформления документ проводится и остаток склада меняется' : 'Rasmiylashtirilgach hujjat o‘tkaziladi va ombor qoldig‘i o‘zgaradi'} isOpen onClose={() => setShowModal(false)} title={tasks.find((t) => t.type === docType)?.title ?? (tIn('yangi_ombor_hujjati'))} size="lg"
+        <Modal icon={<ClipboardList size={20} />} description={tx('rasmiylashtirilgachHujjatOtkaziladiVaOmb')} isOpen onClose={() => setShowModal(false)} title={tasks.find((t) => t.type === docType)?.title ?? (tIn('yangi_ombor_hujjati'))} size="lg"
           footer={
             <>
               <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setShowModal(false)}>
                 {tCommon('cancel')}
               </Button>
               <Button type="submit" form="invdoc-form" variant="primary" disabled={createLoading || items.length === 0}>
-                {createLoading ? tCommon('loading') : (isRu ? 'Провести документ' : 'Rasmiylashtirish va o‘tkazish')}
+                {createLoading ? tCommon('loading') : (tx('rasmiylashtirishVaOtkazish'))}
               </Button>
             </>
           }
@@ -344,11 +344,11 @@ export default function InventoryDocumentsPage() {
                 </div>
 
                 <Select
-                  label={isRu ? 'Склад' : 'Omborxona'}
+                  label={tx('omborxona')}
                   options={warehouseOptions}
                   value={warehouseId}
                   onChange={(val) => setWarehouseId(val)}
-                  placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
+                  placeholder={tx('omborniTanlang')}
                 />
               </div>
 
@@ -363,7 +363,7 @@ export default function InventoryDocumentsPage() {
                   }
                 }}
               >
-                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', marginBottom: 'var(--space-2)' }}>{isRu ? 'Добавить позицию' : 'Pozitsiya qo\'shish'} <span style={{ fontWeight: 400, color: 'var(--color-text-tertiary)' }}>· {tdoc('enterAdds')}</span></div>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', marginBottom: 'var(--space-2)' }}>{tx('pozitsiyaQoshish')} <span style={{ fontWeight: 400, color: 'var(--color-text-tertiary)' }}>· {tdoc('enterAdds')}</span></div>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 'var(--space-2)', alignItems: 'end' }}>
                   <Select
                     options={productOptions}
@@ -373,22 +373,22 @@ export default function InventoryDocumentsPage() {
                       const p = products.find((prod) => prod.id === val);
                       if (p) setUnitPrice(Number(p.costPrice) || 0);
                     }}
-                    placeholder={isRu ? 'Выберите товар...' : 'Mahsulotni tanlang...'}
+                    placeholder={tx('mahsulotniTanlang')}
                   />
 
                   <div>
-                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{isRu ? 'Кол-во' : 'Miqdori'}</label>
+                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{tx('miqdori')}</label>
                     <QuantityInput
                       unit={products.find((p) => p.id === selectedProductId)?.unitOfMeasure}
                       value={quantity || ''}
                       onValueChange={(value) => setQuantity(Number(value) || 0)}
-                      aria-label={isRu ? 'Количество' : 'Miqdor'}
+                      aria-label={tx('miqdor')}
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{isRu ? 'Цена за ед.' : 'Birlik narxi'}</label>
+                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{tx('birlikNarxi')}</label>
                     <MoneyInput
-                      aria-label={isRu ? 'Цена за ед.' : 'Birlik narxi'}
+                      aria-label={tx('birlikNarxi')}
                       value={unitPrice || ''}
                       onValueChange={(value) => setUnitPrice(Number(value) || 0)}
                     />
@@ -405,10 +405,10 @@ export default function InventoryDocumentsPage() {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-xs)', textAlign: 'left' }}>
                     <thead style={{ backgroundColor: 'var(--color-bg-tertiary)' }}>
                       <tr>
-                        <th style={{ padding: '8px' }}>{isRu ? 'Товар' : 'Mahsulot'}</th>
-                        <th style={{ padding: '8px', textAlign: 'right' }}>{isRu ? 'Кол-во' : 'Miqdori'}</th>
-                        <th style={{ padding: '8px', textAlign: 'right' }}>{isRu ? 'Цена' : 'Narxi'}</th>
-                        <th style={{ padding: '8px', textAlign: 'right' }}>{isRu ? 'Итого' : 'Jami'}</th>
+                        <th style={{ padding: '8px' }}>{tx('mahsulot')}</th>
+                        <th style={{ padding: '8px', textAlign: 'right' }}>{tx('miqdori')}</th>
+                        <th style={{ padding: '8px', textAlign: 'right' }}>{tx('narxi')}</th>
+                        <th style={{ padding: '8px', textAlign: 'right' }}>{tx('jami')}</th>
                         <th style={{ padding: '8px', textAlign: 'center' }}></th>
                       </tr>
                     </thead>
@@ -422,7 +422,7 @@ export default function InventoryDocumentsPage() {
                             {formatCurrency(item.quantity * item.unitPrice, locale, INVENTORY_COST_CURRENCY)}
                           </td>
                           <td style={{ padding: '8px', textAlign: 'center' }}>
-                            <button aria-label={isRu ? 'Удалить' : 'O‘chirish'} title={isRu ? 'Удалить' : 'O‘chirish'} type="button" onClick={() => handleRemoveItem(idx)} style={{ color: 'var(--color-error-700)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                            <button aria-label={tx('ochirish')} title={tx('ochirish')} type="button" onClick={() => handleRemoveItem(idx)} style={{ color: 'var(--color-error-700)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                           </td>
                         </tr>
                       ))}
@@ -432,12 +432,12 @@ export default function InventoryDocumentsPage() {
               )}
 
               <div>
-                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>{isRu ? 'Комментарий' : 'Izoh'}</label>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', marginBottom: '4px' }}>{tx('izoh')}</label>
                 <input
                   type="text"
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder={isRu ? 'Дополнительные примечания к документу...' : 'Hujjat bo\'yicha qo\'shimcha izoh...'}
+                  placeholder={tx('hujjatBoyichaQoshimchaIzoh')}
                   style={{ width: '100%', padding: '8px 12px', fontSize: 'var(--text-sm)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
                 />
               </div>
@@ -453,26 +453,26 @@ export default function InventoryDocumentsPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #000', paddingBottom: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
               <div>
                 <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)' }}>{getDocTypeName(printDoc.docType)}</h2>
-                <div style={{ fontSize: 'var(--text-sm)', color: '#666' }}>{isRu ? 'Документ №:' : 'Hujjat №:'} {printDoc.docNumber} | {isRu ? 'Дата:' : 'Sana:'} {formatDate(printDoc.docDate, locale)}</div>
+                <div style={{ fontSize: 'var(--text-sm)', color: '#666' }}>{tx('hujjatNo')} {printDoc.docNumber} | {tx('sana')} {formatDate(printDoc.docDate, locale)}</div>
               </div>
               <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                 <Button variant="primary" size="sm" onClick={handlePrint}>
-                  <Printer size={14} /> {isRu ? 'Печать' : 'Chop etish (Print)'}
+                  <Printer size={14} /> {tx('chopEtishPrint')}
                 </Button>
                 <Button variant="secondary" size="sm" onClick={() => setPrintDoc(null)}>
-                  {isRu ? 'Закрыть' : 'Yopish'}
+                  {tx('yopish')}
                 </Button>
               </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', fontSize: 'var(--text-xs)' }}>
               <div>
-                <strong>{isRu ? 'Организация:' : 'Tashkilot:'}</strong> {getLocalizedName(company?.name, locale) === '—' ? 'Demo Company' : getLocalizedName(company?.name, locale)}<br />
-                <strong>{isRu ? 'Склад:' : 'Omborxona:'}</strong> {printDoc?.warehouse?.name?.[locale] || printDoc?.warehouse?.name?.ru || printDoc?.warehouse?.name?.uz || 'Asosiy Ombor'}
+                <strong>{tx('tashkilot')}</strong> {getLocalizedName(company?.name, locale) === '—' ? 'Demo Company' : getLocalizedName(company?.name, locale)}<br />
+                <strong>{tx('omborxona2')}</strong> {printDoc?.warehouse?.name?.[locale] || printDoc?.warehouse?.name?.ru || printDoc?.warehouse?.name?.uz || 'Asosiy Ombor'}
               </div>
               <div>
-                <strong>{isRu ? 'Составитель:' : 'Tuzuvchi:'}</strong> {printDoc?.createdBy?.firstName} {printDoc?.createdBy?.lastName}<br />
-                <strong>{isRu ? 'Статус:' : 'Holati:'}</strong> {isRu ? 'Проведён (POSTED)' : 'Tasdiqlangan / O\'tkazilgan (POSTED)'}
+                <strong>{tx('tuzuvchi')}</strong> {printDoc?.createdBy?.firstName} {printDoc?.createdBy?.lastName}<br />
+                <strong>{tx('holati')}</strong> {tx('tasdiqlanganOtkazilganPosted')}
               </div>
             </div>
 
@@ -481,11 +481,11 @@ export default function InventoryDocumentsPage() {
               <thead>
                 <tr style={{ backgroundColor: '#f5f5f5', borderBottom: '1px solid #ccc' }}>
                   <th style={{ padding: '8px', textAlign: 'left' }}>№</th>
-                  <th style={{ padding: '8px', textAlign: 'left' }}>{isRu ? 'Товар' : 'Mahsulot'}</th>
+                  <th style={{ padding: '8px', textAlign: 'left' }}>{tx('mahsulot')}</th>
                   <th style={{ padding: '8px', textAlign: 'left' }}>SKU</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>{isRu ? 'Кол-во' : 'Miqdori'}</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>{isRu ? 'Цена за ед.' : 'Birlik narxi'}</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>{isRu ? 'Итого' : 'Jami'}</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>{tx('miqdori')}</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>{tx('birlikNarxi')}</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>{tx('jami')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -503,9 +503,9 @@ export default function InventoryDocumentsPage() {
             </table>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '2px solid #000', paddingTop: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
-              <div style={{ fontSize: 'var(--text-xs)', color: '#666' }}>{isRu ? 'Подпись:' : 'Imzo:'} _________________________</div>
+              <div style={{ fontSize: 'var(--text-xs)', color: '#666' }}>{tx('imzo')} _________________________</div>
               <div style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)' }}>
-                {isRu ? 'Итого:' : 'Jami:'} {formatCurrency(Number(printDoc.totalAmount), locale, INVENTORY_COST_CURRENCY)}
+                {tx('jami2')} {formatCurrency(Number(printDoc.totalAmount), locale, INVENTORY_COST_CURRENCY)}
               </div>
             </div>
           </div>

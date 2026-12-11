@@ -32,6 +32,7 @@ import {
   businessRangeEnd,
   businessRangeStart,
 } from '../../common/utils/business-day';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 @Injectable()
 export class ServicesService {
@@ -130,7 +131,7 @@ export class ServicesService {
     }
 
     let exchangeRate = 1.0;
-    if (dto.currency !== 'UZS') {
+    if (dto.currency !== LEDGER_CURRENCY) {
       if (
         dto.exchangeRate == null ||
         isNaN(Number(dto.exchangeRate)) ||

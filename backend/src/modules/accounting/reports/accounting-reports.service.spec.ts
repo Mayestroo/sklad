@@ -47,7 +47,10 @@ const line = (
 
 /** In-memory journal lines with the groupBy shape the service uses. */
 function fakePrisma(lines: Line[], extra: Record<string, unknown> = {}) {
-  const inRange = (l: Line, where: { entry?: { entryDate?: { gte?: Date; lt?: Date } } }) => {
+  const inRange = (
+    l: Line,
+    where: { entry?: { entryDate?: { gte?: Date; lt?: Date } } },
+  ) => {
     const range = where.entry?.entryDate;
     if (range?.gte && l.entryDate < range.gte) return false;
     if (range?.lt && l.entryDate >= range.lt) return false;
@@ -62,7 +65,13 @@ function fakePrisma(lines: Line[], extra: Record<string, unknown> = {}) {
     },
     journalLine: {
       groupBy: jest.fn(
-        ({ by, where }: { by: Array<keyof Line>; where: Parameters<typeof inRange>[1] }) => {
+        ({
+          by,
+          where,
+        }: {
+          by: Array<keyof Line>;
+          where: Parameters<typeof inRange>[1];
+        }) => {
           const groups = new Map<string, Record<string, unknown>>();
           for (const l of lines.filter((x) => inRange(x, where))) {
             const key = by.map((k) => String(l[k])).join('|');
@@ -112,7 +121,10 @@ describe('AccountingReportsService', () => {
   });
 
   it('resolves and compares periods', () => {
-    expect(resolvePeriod(undefined, '2026-11-30')).toEqual({ from: null, to: '2026-11-30' });
+    expect(resolvePeriod(undefined, '2026-11-30')).toEqual({
+      from: null,
+      to: '2026-11-30',
+    });
     expect(() => resolvePeriod('2026-12-01', '2026-11-01')).toThrow();
     expect(() => resolvePeriod('01.11.2026')).toThrow();
     expect(previousPeriod({ from: '2026-11-01', to: '2026-11-30' })).toEqual({
@@ -124,27 +136,46 @@ describe('AccountingReportsService', () => {
   it('reads the card mapping from settings, defaults for the rest', () => {
     expect(cardAccountsFromSettings(null)).toEqual(DEFAULT_CARD_ACCOUNTS);
     expect(
-      cardAccountsFromSettings({ accounting: { cardAccounts: { money: ['5010'], payables: 'x' } } }),
+      cardAccountsFromSettings({
+        accounting: { cardAccounts: { money: ['5010'], payables: 'x' } },
+      }),
     ).toEqual({ ...DEFAULT_CARD_ACCOUNTS, money: ['5010'] });
   });
 
   it('builds the trial balance for a period: opening, turnover, closing', async () => {
-    const tb = await service(fakePrisma(BOOKS)).getTrialBalance('t', '2026-11-01', '2026-11-30');
+    const tb = await service(fakePrisma(BOOKS)).getTrialBalance(
+      't',
+      '2026-11-01',
+      '2026-11-30',
+    );
     const row = (code: string) => tb.items.find((i) => i.accountCode === code)!;
 
     expect(tb.currency).toBe('UZS');
-    expect(row('5010')).toMatchObject({ openingBalance: 1000, debitTurnover: 500, creditTurnover: 200, closingBalance: 1300 });
+    expect(row('5010')).toMatchObject({
+      openingBalance: 1000,
+      debitTurnover: 500,
+      creditTurnover: 200,
+      closingBalance: 1300,
+    });
     // the cancelled sale and its storno net out of the balance
     expect(row('4010').closingBalance).toBe(0);
     expect(row('9010').closingBalance).toBe(500);
-    expect(row('00')).toMatchObject({ isTechnical: true, openingBalance: 0, closingBalance: 0 });
+    expect(row('00')).toMatchObject({
+      isTechnical: true,
+      openingBalance: 0,
+      closingBalance: 0,
+    });
     expect(tb.totalDebitTurnover).toBe(tb.totalCreditTurnover);
   });
 
   it('reports profit, a balanced balance sheet and the cash flow', async () => {
     const svc = service(fakePrisma(BOOKS));
     const pnl = await svc.profitLossReport('t', '2026-11-01', '2026-11-30');
-    expect(pnl).toMatchObject({ totalRevenue: 500, totalExpenses: 300, netProfit: 200 });
+    expect(pnl).toMatchObject({
+      totalRevenue: 500,
+      totalExpenses: 300,
+      netProfit: 200,
+    });
 
     const balance = await svc.balanceReport('t', '2026-11-30');
     expect(balance.totalAssets).toBe(1300 + 200 + 300); // cash, bank, stock
@@ -154,7 +185,12 @@ describe('AccountingReportsService', () => {
 
     const cash = await svc.cashFlowReport('t', '2026-11-01', '2026-11-30');
     // the cash → bank transfer is neither in nor out
-    expect(cash).toMatchObject({ opening: 1000, inflow: 500, outflow: 0, closing: 1500 });
+    expect(cash).toMatchObject({
+      opening: 1000,
+      inflow: 500,
+      outflow: 0,
+      closing: 1500,
+    });
   });
 
   it('builds the six summary cards without the technical account', async () => {
@@ -168,7 +204,11 @@ describe('AccountingReportsService', () => {
     expect(summary.cards.receivables.value).toBe(0);
     expect(summary.cards.payables.value).toBe(600);
     expect(summary.cards.inventory.value).toBe(300);
-    expect(summary.cards.profit).toMatchObject({ value: 200, revenue: 500, expenses: 300 });
+    expect(summary.cards.profit).toMatchObject({
+      value: 200,
+      revenue: 500,
+      expenses: 300,
+    });
     expect(summary.cards.netWorth.value).toBe(1500 + 300 - 600);
     expect(summary.health.ok).toBe(true);
   });
@@ -179,7 +219,11 @@ describe('AccountingReportsService', () => {
     const health = await service(prisma).getHealth('t');
     expect(health.ok).toBe(false);
     expect(health.issues).toEqual([
-      expect.objectContaining({ code: 'NEGATIVE_CASH', severity: 'error', params: expect.objectContaining({ code: '5010', balance: -50 }) }),
+      expect.objectContaining({
+        code: 'NEGATIVE_CASH',
+        severity: 'error',
+        params: expect.objectContaining({ code: '5010', balance: -50 }),
+      }),
     ]);
   });
 });

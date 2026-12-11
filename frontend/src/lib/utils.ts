@@ -3,6 +3,7 @@
  * Supporting Uzbek (uz-UZ) and Russian (ru-RU) locales
  */
 
+import { CURRENCY_CODES_FOR_SELECT } from '../../../shared/constants/currency.ts';
 import { formatMoney, formatNumber as formatPlainNumber, formatUnitCost as formatUnitCostShared } from '../../../shared/format/money.ts';
 
 export {
@@ -91,8 +92,14 @@ export function formatPriceOrUnset(
   return `${formatPlainNumber(value)} (${locale === 'ru' ? 'валюта не выбрана' : 'valyuta tanlanmagan'})`;
 }
 
-/** Journal lines and the accounting reports are always in UZS (ADR 0006); a defined currency, not a fallback. */
-export const LEDGER_CURRENCY = 'UZS'; // same value as shared/types/accounting LEDGER_CURRENCY (node --test cannot load that file)
+/** Journal lines, FIFO cost and the accounting reports are in the ledger currency (ADR 0006); a defined currency, not a fallback. */
+export {
+  LEDGER_CURRENCY,
+  SUPPORTED_CURRENCIES,
+  isSupportedCurrency,
+  requiresExchangeRate,
+  type SupportedCurrency,
+} from '../../../shared/constants/currency.ts';
 
 /**
  * Valyuta select opsiyalari — butun loyihada SHU konstantani ishlating.
@@ -104,10 +111,7 @@ export const LEDGER_CURRENCY = 'UZS'; // same value as shared/types/accounting L
  * - Faqat ISO kodlari: "UZS", "USD" — qavs yoki qo'shimcha matn YO'Q
  * - "(So'm)", "($)", "UZS (So'm)" — TAQIQLANGAN
  */
-export const CURRENCY_OPTIONS = [
-  { value: 'UZS', label: 'UZS' },
-  { value: 'USD', label: 'USD' },
-];
+export const CURRENCY_OPTIONS = CURRENCY_CODES_FOR_SELECT.map((code) => ({ value: code, label: code }));
 
 
 export function formatDate(date: string | Date | null | undefined, _locale?: string): string {

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef } from 'react';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, HelpCircle, Trash2, X } from 'lucide-react';
 import { Button } from './Button';
 
@@ -34,10 +34,9 @@ const TONE: Record<ConfirmVariant, { bg: string; fg: string; Icon: typeof Trash2
  * Esc / the backdrop / ✕ cancel; Tab stays inside. Theme tokens only (light and dark).
  */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, options, onConfirm, onCancel }) => {
+  const tr = useTranslations('screens.ConfirmDialog');
   const titleId = useId();
   const descId = useId();
-  const locale = useLocale();
-  const isRu = locale === 'ru';
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -79,8 +78,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, options, o
 
   if (!isOpen) return null;
 
-  const defaultTitle = variant === 'danger' ? (isRu ? 'Подтверждение удаления' : 'O‘chirishni tasdiqlang') : variant === 'warning' ? (isRu ? 'Предупреждение' : 'Ogohlantirish') : isRu ? 'Подтверждение' : 'Tasdiqlash';
-  const defaultConfirm = variant === 'danger' ? (isRu ? 'Удалить' : 'O‘chirish') : variant === 'warning' ? (isRu ? 'Да, продолжить' : 'Ha, davom etish') : isRu ? 'Подтвердить' : 'Tasdiqlash';
+  const defaultTitle = variant === 'danger' ? (tr('ochirishniTasdiqlang')) : variant === 'warning' ? (tr('ogohlantirish')) : tr('tasdiqlash');
+  const defaultConfirm = variant === 'danger' ? (tr('ochirish')) : variant === 'warning' ? (tr('haDavomEtish')) : tr('tasdiqlash2');
   const { bg, fg, Icon } = TONE[variant];
 
   return (
@@ -107,7 +106,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, options, o
         <button
           type="button"
           onClick={onCancel}
-          aria-label={isRu ? 'Закрыть' : 'Yopish'}
+          aria-label={tr('yopish')}
           title="Esc"
           className="ui-btn ui-btn-ghost"
           style={{ position: 'absolute', top: 'var(--space-3)', right: 'var(--space-3)', width: 36, height: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: 'var(--radius-md)', background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
@@ -134,7 +133,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, options, o
         {/* Safe choice first (left), the action last (right). */}
         <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <Button ref={cancelRef} variant="secondary" onClick={onCancel}>
-            {cancelText || (isRu ? 'Отмена' : 'Bekor qilish')}
+            {cancelText || (tr('bekorQilish'))}
           </Button>
           <Button ref={confirmRef} variant={variant === 'danger' ? 'danger' : 'primary'} onClick={onConfirm}>
             {confirmText || defaultConfirm}

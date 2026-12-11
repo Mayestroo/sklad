@@ -1,6 +1,6 @@
-export type SalePriceCurrency = 'USD' | 'UZS';
+import { SUPPORTED_CURRENCIES, type SupportedCurrency } from '../../../shared/constants/currency.ts';
 
-const SUPPORTED_CURRENCIES: readonly SalePriceCurrency[] = ['USD', 'UZS'];
+export type SalePriceCurrency = SupportedCurrency;
 
 /** Convert a catalog sale price into the selected sales-document currency. */
 export function convertSalePriceToDocumentCurrency(

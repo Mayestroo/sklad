@@ -1,4 +1,5 @@
 import { parseDecimal } from './sale-draft-math.ts';
+import { type SupportedCurrency } from '../../../shared/constants/currency.ts';
 
 /**
  * New product card typed on the phone: checks and the request body for
@@ -11,7 +12,7 @@ export const PRODUCT_TYPES = ['PRODUCT', 'RAW_MATERIAL', 'SERVICE'] as const;
 export type NewProductType = (typeof PRODUCT_TYPES)[number];
 export const UNITS = ['piece', 'kg', 'liter', 'meter', 'box', 'pack'] as const;
 export type NewProductUnit = (typeof UNITS)[number];
-export type Money = 'UZS' | 'USD';
+export type Money = SupportedCurrency;
 
 export interface ProductDraftInput {
   nameUz: string;

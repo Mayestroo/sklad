@@ -18,6 +18,7 @@ import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { type, useColors } from '@/ui/theme';
+import { requiresExchangeRate } from '@shared/constants/currency';
 
 /**
  * New service act (`?type=PROVIDED|RECEIVED`) or, with `?id=`, a draft act
@@ -56,7 +57,7 @@ export default function ActForm() {
         type: d.type,
         counterpartyId: d.counterparty!.id,
         currency: d.currency,
-        ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
+        ...(d.currency && requiresExchangeRate(d.currency) ? { exchangeRate: rate! } : {}),
         externalNumber: d.externalNumber.trim() || undefined,
         notes: d.notes.trim() || undefined,
         items: d.lines.map((l, i) => ({
@@ -160,9 +161,9 @@ export default function ActForm() {
           <View style={{ padding: 10 }}>
             <Segmented options={CURRENCIES.map((cur) => ({ value: cur, label: cur }))} value={d.currency} onChange={actDraft.setCurrency} />
           </View>
-          {d.currency !== 'UZS' ? (
+          {d.currency && requiresExchangeRate(d.currency) ? (
             <FieldRow
-              label={t('sales.rate', { currency: d.currency })}
+              label={t('sales.rate', { currency: d.currency ?? '' })}
               value={d.rateText}
               onChangeText={actDraft.setRate}
               keyboardType="decimal-pad"
@@ -176,7 +177,7 @@ export default function ActForm() {
             <ActLineEditor
               key={l.key}
               line={l}
-              currency={d.currency}
+              currency={d.currency ?? ''}
               total={
                 Number.isFinite(lines[i].quantity) && Number.isFinite(lines[i].unitPrice) && Number.isFinite(lines[i].vatRate)
                   ? actLineTotal(lines[i]).total
@@ -217,7 +218,7 @@ export default function ActForm() {
         <View style={styles.totalRow}>
           <Text style={[type.subhead, { color: c.secondaryLabel }]}>{t('sales.total')}</Text>
           <Text style={[type.title3, { color: c.label, fontVariant: ['tabular-nums'] }]}>
-            {totals ? money(totals.total, d.currency) : '—'}
+            {totals && d.currency ? money(totals.total, d.currency) : '—'}
           </Text>
         </View>
         <View style={styles.buttons}>

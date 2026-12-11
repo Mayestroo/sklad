@@ -38,8 +38,8 @@ interface Counterparty {
 const FILTER_DEFAULTS = { show: '' };
 
 export default function SuppliersPage() {
+  const tr = useTranslations('screens.purchasesSuppliersPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
   const confirm = useConfirm();
 
@@ -62,21 +62,19 @@ export default function SuppliersPage() {
   const handleDeleteSupplier = async (supplier: Counterparty) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Удалить поставщика?' : 'Yetkazib beruvchi o‘chirilsinmi?',
-      description: isRu
-        ? `Поставщик «${supplier.name}» будет удалён. Если у него есть документы или долг, система не даст удалить.`
-        : `«${supplier.name}» o‘chiriladi. Unda hujjatlar yoki qarz bo‘lsa, tizim o‘chirishga ruxsat bermaydi.`,
+      title: tr('yetkazibBeruvchiOchirilsinmi'),
+      description: tr('ochiriladiUndaHujjatlarYokiQarz', { name: String(supplier.name) }),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tr('ochirish'),
+      cancelText: tr('bekorQilish'),
     });
     if (!ok) return;
     try {
       await apiFetch(`/sales/counterparties/${supplier.id}`, { method: 'DELETE', token, tenantId: company.id, locale });
-      toast.success(isRu ? `Поставщик «${supplier.name}» удалён` : `«${supplier.name}» o‘chirildi`);
+      toast.success(tr('ochirildi', { name: String(supplier.name) }));
       fetchSuppliers();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось удалить поставщика' : 'Yetkazib beruvchini o‘chirib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tr('yetkazibBeruvchiniOchiribBolmadi')));
     }
   };
 
@@ -100,28 +98,28 @@ export default function SuppliersPage() {
   const owingCount = suppliers.filter(owes).length;
   const newButton = (
     <Button onClick={() => setIsCreateOpen(true)}>
-      <Plus size={16} aria-hidden /> {isRu ? 'Новый поставщик' : 'Yangi yetkazib beruvchi'}
+      <Plus size={16} aria-hidden /> {tr('yangiYetkazibBeruvchi')}
     </Button>
   );
 
   const columns: Column<Counterparty>[] = [
     {
       key: 'name',
-      label: isRu ? 'Поставщик' : 'Yetkazib beruvchi',
+      label: tr('yetkazibBeruvchi'),
       primary: true,
       locked: true,
       sortValue: (s) => s.name,
       render: (s) => (
         <div>
           <div className="rd-doc-no">{s.name}</div>
-          {s.type === 'BOTH' && <div className="rd-sub">{isRu ? 'Также клиент' : 'Mijoz ham'}</div>}
+          {s.type === 'BOTH' && <div className="rd-sub">{tr('mijozHam')}</div>}
         </div>
       ),
     },
-    { key: 'inn', label: isRu ? 'ИНН' : 'STIR', sortValue: (s) => s.inn ?? '', render: (s) => <span className="tabular-nums">{s.inn || '—'}</span> },
+    { key: 'inn', label: tr('stir'), sortValue: (s) => s.inn ?? '', render: (s) => <span className="tabular-nums">{s.inn || '—'}</span> },
     {
       key: 'contact',
-      label: isRu ? 'Телефон и адрес' : 'Telefon va manzil',
+      label: tr('telefonVaManzil'),
       render: (s) => (
         <div style={{ color: 'var(--color-text-secondary)' }}>
           {s.phone ? <a href={`tel:${s.phone}`} style={{ color: 'inherit' }}>{s.phone}</a> : '—'}
@@ -131,7 +129,7 @@ export default function SuppliersPage() {
     },
     {
       key: 'debt',
-      label: isRu ? 'Наш долг' : 'Bizning qarzimiz',
+      label: tr('bizningQarzimiz'),
       numeric: true,
       sortValue: debtValue,
       render: (s) => {
@@ -140,19 +138,19 @@ export default function SuppliersPage() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
             {balances.map((b) => (
               <span key={b.currency} style={{ fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap', color: b.supplierDebt > 0 ? 'var(--color-error-700)' : 'var(--color-info-700)' }}>
-                {b.supplierDebt > 0 ? '' : isRu ? 'Аванс ' : 'Avans '}
+                {b.supplierDebt > 0 ? '' : tr('avans')}
                 {formatCurrency(Math.abs(b.supplierDebt), locale, b.currency)}
               </span>
             ))}
           </div>
         ) : (
-          <span style={{ color: 'var(--color-text-tertiary)' }}>{isRu ? 'Нет долга' : 'Qarz yo‘q'}</span>
+          <span style={{ color: 'var(--color-text-tertiary)' }}>{tr('qarzYoq')}</span>
         );
       },
     },
     {
       key: 'actions',
-      label: isRu ? 'Действия' : 'Amallar',
+      label: tr('amallar'),
       locked: true,
       render: (s) => (
         <div className="rd-row-actions">
@@ -179,24 +177,24 @@ export default function SuppliersPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Поставщики' : 'Yetkazib beruvchilar'}
-        subtitle={isRu ? 'У кого вы закупаете: реквизиты, наш долг и история поставок.' : 'Kimdan xarid qilasiz: rekvizitlar, bizning qarzimiz va yetkazib berishlar tarixi.'}
+        title={tr('yetkazibBeruvchilar')}
+        subtitle={tr('kimdanXaridQilasizRekvizitlarBizning')}
         actions={newButton}
       />
 
       <StatCardGrid label={tl('summary')} count={2}>
         <StatCard
-          label={isRu ? 'Мы должны' : 'Bizning qarzimiz'}
+          label={tr('bizningQarzimiz2')}
           value={Object.keys(payablesByCurrency).length > 0 ? <MultiCurrencyValue inherit items={Object.entries(payablesByCurrency).map(([currency, amount]) => ({ currency, amount }))} locale={locale} /> : '—'}
           secondary={tc('owedHint', { count: owingCount })}
         />
-        <StatCard label={isRu ? 'Всего поставщиков' : 'Jami yetkazib beruvchilar'} value={suppliers.length} />
+        <StatCard label={tr('jamiYetkazibBeruvchilar')} value={suppliers.length} />
       </StatCardGrid>
 
       <FilterBar
         state={lf}
         defs={filterDefs}
-        searchPlaceholder={isRu ? 'Название, ИНН, телефон или адрес' : 'Nomi, STIR, telefon yoki manzil'}
+        searchPlaceholder={tr('nomiStirTelefonYokiManzil')}
         resultCount={filteredSuppliers.length}
         columns={<ColumnChooser columns={columns.map((col) => ({ key: col.key, label: col.label, locked: col.locked }))} hidden={hiddenCols} onChange={setHiddenCols} />}
       />
@@ -220,8 +218,8 @@ export default function SuppliersPage() {
               suppliers.length === 0 ? (
                 <EmptyState
                   icon={Building2}
-                  title={isRu ? 'Поставщиков пока нет' : 'Hozircha yetkazib beruvchilar yo‘q'}
-                  description={isRu ? 'Добавьте поставщика — его можно будет выбрать в приходе, а наш долг будет считаться сам.' : 'Yetkazib beruvchi qo‘shing — uni kirimda tanlash mumkin bo‘ladi, qarzimiz esa o‘zi hisoblanadi.'}
+                  title={tr('hozirchaYetkazibBeruvchilarYoq')}
+                  description={tr('yetkazibBeruvchiQoshingUniKirimda')}
                   action={newButton}
                 />
               ) : (

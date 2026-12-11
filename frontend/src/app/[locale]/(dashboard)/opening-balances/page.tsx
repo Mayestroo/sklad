@@ -3,7 +3,7 @@
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
@@ -13,7 +13,7 @@ import {
   openingBalanceImportPaths,
   summarizeImportPreview,
 } from '@/lib/opening-balance-import';
-import { CURRENCY_OPTIONS, formatCurrency, formatCurrencyIfAvailable, errorMessage } from '@/lib/utils';
+import { CURRENCY_OPTIONS, formatCurrency, formatCurrencyIfAvailable, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
 import {
   COUNTERPARTY_LINE_KINDS,
   counterpartiesForKind,
@@ -116,7 +116,6 @@ interface SubledgerTableProps {
   lines: OpeningBalanceDraftLine[];
   isReadOnly: boolean;
   locale: Locale;
-  isRu: boolean;
   onUpdate: (index: number, field: keyof OpeningBalanceLine, value: LineValue) => void;
   onRemove: (index: number) => void;
 }
@@ -136,14 +135,6 @@ function sectionOf(category: string | null | undefined): SectionKey {
   if (category === 'FIXED_ASSET') return 'fixed-assets';
   return 'other';
 }
-
-const SECTION_NAMES: Record<SectionKey, Record<Locale, string>> = {
-  cash: { uz: 'Pul', ru: 'Деньги' },
-  inventory: { uz: 'Tovarlar', ru: 'Товары' },
-  debts: { uz: 'Qarzlar', ru: 'Долги' },
-  'fixed-assets': { uz: 'Uskuna va binolar', ru: 'Оборудование и здания' },
-  other: { uz: 'Ustav kapitali', ru: 'Уставный капитал' },
-};
 
 const firstDayOfMonth = () => `${new Date().toISOString().slice(0, 8)}01`;
 
@@ -189,7 +180,8 @@ const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collap
 const theadStyle: React.CSSProperties = { borderBottom: '1px solid var(--color-border-light)' };
 const rowStyle: React.CSSProperties = { borderBottom: '1px solid var(--color-border-light)' };
 
-function RemoveCell({ isReadOnly, isRu, onClick }: { isReadOnly: boolean; isRu: boolean; onClick: () => void }) {
+function RemoveCell({ isReadOnly, onClick }: { isReadOnly: boolean; onClick: () => void }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   if (isReadOnly) return null;
   return (
     <td style={{ ...td, textAlign: 'center', width: 48 }}>
@@ -198,8 +190,8 @@ function RemoveCell({ isReadOnly, isRu, onClick }: { isReadOnly: boolean; isRu: 
         variant="danger-ghost"
         size="sm"
         onClick={onClick}
-        aria-label={isRu ? 'Удалить строку' : 'Qatorni o‘chirish'}
-        title={isRu ? 'Удалить строку' : 'Qatorni o‘chirish'}
+        aria-label={tx('qatorniOchirish')}
+        title={tx('qatorniOchirish')}
       >
         <Trash2 size={16} aria-hidden />
       </Button>
@@ -207,34 +199,34 @@ function RemoveCell({ isReadOnly, isRu, onClick }: { isReadOnly: boolean; isRu: 
   );
 }
 
-function NotesInput({ line, index, isReadOnly, isRu, onUpdate, placeholder }: {
+function NotesInput({ line, index, isReadOnly, onUpdate, placeholder }: {
   line: OpeningBalanceDraftLine;
   index: number;
   isReadOnly: boolean;
-  isRu: boolean;
   onUpdate: SubledgerTableProps['onUpdate'];
   placeholder?: string;
 }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   return (
     <input
       type="text"
       value={line.notes || ''}
       disabled={isReadOnly}
       onChange={(e) => onUpdate(index, 'notes', e.target.value)}
-      placeholder={placeholder ?? (isRu ? 'Примечание...' : 'Izoh...')}
-      aria-label={isRu ? 'Описание' : 'Tavsif'}
+      placeholder={placeholder ?? (tx('izoh'))}
+      aria-label={tx('tavsif')}
       style={field('100%')}
     />
   );
 }
 
 export default function OpeningBalancesPage() {
+  const tx = useTranslations('screens.openingBalancesPage');
   const locale = useLocale() as Locale;
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
   const confirm = useConfirm();
   const companyId = company?.id;
-  const docCurrency = 'UZS';
+  const docCurrency = LEDGER_CURRENCY;
 
   // Documents (usually one; the page never asks the user to "create" one)
   const [documents, setDocuments] = useState<OpeningBalanceDocument[]>([]);
@@ -310,17 +302,17 @@ export default function OpeningBalancesPage() {
       // reason read as "the existing counterparties are not pulled in"
       // (muammolar.pdf B4).
       const failed: string[] = [];
-      const load = <T,>(promise: Promise<T[]>, name: { uz: string; ru: string }) =>
+      const load = <T,>(promise: Promise<T[]>, name: string) =>
         promise.catch(() => {
-          failed.push(isRu ? name.ru : name.uz);
+          failed.push(name);
           return [] as T[];
         });
       const [accs, whs, prods, cps, fas] = await Promise.all([
-        load(apiFetch<CashAccount[]>('/finance/accounts', requestOptions), { uz: 'kassalar', ru: 'кассы' }),
-        load(apiFetch<ListResponse<Warehouse>>('/tenants/warehouses', requestOptions).then((res) => listOf(res)), { uz: 'omborlar', ru: 'склады' }),
-        load(apiFetch<ListResponse<Product>>('/inventory/products', requestOptions).then((res) => listOf(res)), { uz: 'tovarlar', ru: 'товары' }),
-        load(apiFetch<ListResponse<Counterparty>>('/sales/counterparties', requestOptions).then((res) => listOf(res)), { uz: 'kontragentlar', ru: 'контрагенты' }),
-        load(apiFetch<FixedAsset[]>('/fixed-assets', requestOptions), { uz: 'asosiy vositalar', ru: 'основные средства' }),
+        load(apiFetch<CashAccount[]>('/finance/accounts', requestOptions), tx('lookup.accounts')),
+        load(apiFetch<ListResponse<Warehouse>>('/tenants/warehouses', requestOptions).then((res) => listOf(res)), tx('lookup.warehouses')),
+        load(apiFetch<ListResponse<Product>>('/inventory/products', requestOptions).then((res) => listOf(res)), tx('lookup.products')),
+        load(apiFetch<ListResponse<Counterparty>>('/sales/counterparties', requestOptions).then((res) => listOf(res)), tx('lookup.counterparties')),
+        load(apiFetch<FixedAsset[]>('/fixed-assets', requestOptions), tx('lookup.fixedAssets')),
       ]);
       setAccounts(Array.isArray(accs) ? accs : []);
       setWarehouses(Array.isArray(whs) ? whs : []);
@@ -329,14 +321,12 @@ export default function OpeningBalancesPage() {
       setFixedAssets(Array.isArray(fas) ? fas : []);
       if (failed.length > 0) {
         toast.error(
-          isRu
-            ? `Не удалось загрузить: ${failed.join(', ')}. Обновите страницу.`
-            : `Yuklab bo‘lmadi: ${failed.join(', ')}. Sahifani yangilang.`,
+          tx('yuklabBolmadiSahifaniYangilang', { value: String(failed.join(', ')) }),
         );
       }
     };
     fetchLookups();
-  }, [token, companyId, requestOptions, isRu]);
+  }, [token, companyId, requestOptions, tx]);
 
   // ─── Documents ─────────────────────────────────────────────────
 
@@ -390,7 +380,7 @@ export default function OpeningBalancesPage() {
         const doc = target ? await fetchDocument(target.id) : null;
         if (!cancelled) applyDocument(doc);
       } catch (e) {
-        toast.error(errorMessage(e) || (isRu ? 'Ошибка при загрузке остатков' : 'Qoldiqlarni yuklashda xatolik'));
+        toast.error(errorMessage(e) || (tx('qoldiqlarniYuklashdaXatolik')));
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -398,7 +388,7 @@ export default function OpeningBalancesPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, companyId, requestOptions, isRu, applyDocument, fetchDocument]);
+  }, [token, companyId, requestOptions, tx, applyDocument, fetchDocument]);
 
   // ─── Autosave ──────────────────────────────────────────────────
 
@@ -443,7 +433,7 @@ export default function OpeningBalancesPage() {
         setSaveState(versionRef.current === version ? 'saved' : 'saving');
         return true;
       } catch (e) {
-        setSaveError(errorMessage(e) || (isRu ? 'Ошибка сохранения' : 'Saqlashda xatolik'));
+        setSaveError(errorMessage(e) || (tx('saqlashdaXatolik')));
         setSaveState('error');
         return false;
       }
@@ -454,7 +444,7 @@ export default function OpeningBalancesPage() {
     } finally {
       savingRef.current = null;
     }
-  }, [requestOptions, isRu]);
+  }, [requestOptions, tx]);
 
   useEffect(() => {
     if (isReadOnly || editVersion === savedVersionRef.current) return;
@@ -476,15 +466,15 @@ export default function OpeningBalancesPage() {
 
   const blockerText = (b: OpeningBalanceSaveBlocker): string => {
     if (!b) return '';
-    if (b.kind === 'usdRate') return isRu ? 'укажите курс USD вверху страницы' : 'sahifa tepasida USD kursini kiriting';
+    if (b.kind === 'usdRate') return tx('sahifaTepasidaUsdKursiniKiriting');
     // Cash lines take their currency from the kassa: ask for the kassa there,
     // and for the currency everywhere else.
     const keys = [...new Set(b.categories.map((c) => sectionOf(c)))];
     return keys
       .map((key) => {
-        const what = key === 'cash' ? (isRu ? 'кассу' : 'kassani') : isRu ? 'валюту' : 'valyutani';
-        const name = SECTION_NAMES[key][locale];
-        return isRu ? `выберите ${what} в разделе «${name}»` : `«${name}» bo‘limida ${what} tanlang`;
+        const what = key === 'cash' ? (tx('kassani')) : tx('valyutani');
+        const name = tx(`section.${key}`);
+        return tx('bolimidaTanlang', { what: String(what), name: String(name) });
       })
       .join('; ');
   };
@@ -495,40 +485,36 @@ export default function OpeningBalancesPage() {
   const handlePost = async () => {
     if (!token || !companyId) return;
     if (lines.length === 0) {
-      toast.error(isRu ? 'Сначала заполните хотя бы один раздел' : 'Avval kamida bitta bo‘limni to‘ldiring');
+      toast.error(tx('avvalKamidaBittaBolimniToldiring'));
       return;
     }
     if (blocker) {
-      toast.error(isRu ? `Нельзя провести: ${blockerText(blocker)}` : `Tasdiqlab bo‘lmaydi: ${blockerText(blocker)}`);
+      toast.error(tx('tasdiqlabBolmaydi', { value: String(blockerText(blocker)) }));
       return;
     }
     const ok = await confirm({
-      title: isRu ? 'Провести начальные остатки?' : 'Boshlang‘ich qoldiqlarni tasdiqlaysizmi?',
-      description: isRu
-        ? 'Деньги появятся в кассах, товары — на складе, долги — у клиентов и поставщиков, бухгалтерия получит проводку. После этого страница станет только для просмотра; ошибку можно исправить кнопкой «Исправить».'
-        : 'Pul kassalarda, tovar omborda, qarzlar mijoz va yetkazib beruvchilarda paydo bo‘ladi, buxgalteriyaga provodka yoziladi. Shundan keyin sahifa faqat ko‘rish uchun bo‘ladi; xatoni «Tuzatish» tugmasi bilan to‘g‘rilash mumkin.',
+      title: tx('boshlangichQoldiqlarniTasdiqlaysizmi'),
+      description: tx('pulKassalardaTovarOmbordaQarzlar'),
       variant: 'info',
-      confirmText: isRu ? 'Провести' : 'Tasdiqlash',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('tasdiqlash'),
+      cancelText: tx('bekorQilish'),
     });
     if (!ok) return;
 
     setActionLoading(true);
     try {
       if (!(await persist())) {
-        toast.error(isRu ? 'Не удалось сохранить, проведение отменено' : 'Saqlab bo‘lmadi, tasdiqlash to‘xtatildi');
+        toast.error(tx('saqlabBolmadiTasdiqlashToxtatildi'));
         return;
       }
       const id = draftRef.current.docId;
       await apiFetch(`/opening-balances/${id}/post`, { ...requestOptions, method: 'POST' });
       toast.success(
-        isRu
-          ? 'Остатки проведены: кассы, склады, расчёты и журнал обновлены.'
-          : 'Boshlang‘ich qoldiqlar tasdiqlandi: kassa, ombor, hisob-kitoblar va jurnal yangilandi.',
+        tx('boshlangichQoldiqlarTasdiqlandiKassaOmbo'),
       );
       await reload(id);
     } catch (e) {
-      toast.error(errorMessage(e) || (isRu ? 'Ошибка проведения' : 'Tasdiqlashda xatolik'));
+      toast.error(errorMessage(e) || (tx('tasdiqlashdaXatolik')));
     } finally {
       setActionLoading(false);
     }
@@ -546,10 +532,10 @@ export default function OpeningBalancesPage() {
       });
       setShowUnpostModal(false);
       setUnpostReason('');
-      toast.success(isRu ? 'Можно исправлять. После правок проведите снова.' : 'Endi tuzatish mumkin. Tuzatgach, qayta tasdiqlang.');
+      toast.success(tx('endiTuzatishMumkinTuzatgachQayta'));
       await reload(id);
     } catch (e) {
-      toast.error(errorMessage(e) || (isRu ? 'Ошибка переоткрытия' : 'Qayta ochishda xatolik'));
+      toast.error(errorMessage(e) || (tx('qaytaOchishdaXatolik')));
     } finally {
       setActionLoading(false);
     }
@@ -558,11 +544,11 @@ export default function OpeningBalancesPage() {
   /** Clears the draft: the saved one is deleted, an unsaved one is just emptied. */
   const handleClearDraft = async () => {
     const ok = await confirm({
-      title: isRu ? 'Очистить всё и начать заново?' : 'Hammasini tozalab, qaytadan boshlaysizmi?',
-      description: isRu ? 'Все введённые строки будут удалены.' : 'Kiritilgan barcha qatorlar o‘chiriladi.',
+      title: tx('hammasiniTozalabQaytadanBoshlaysizmi'),
+      description: tx('kiritilganBarchaQatorlarOchiriladi'),
       variant: 'danger',
-      confirmText: isRu ? 'Очистить' : 'Tozalash',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('tozalash'),
+      cancelText: tx('bekorQilish'),
     });
     if (!ok) return;
     setActionLoading(true);
@@ -570,10 +556,10 @@ export default function OpeningBalancesPage() {
       if (savingRef.current) await savingRef.current;
       const id = draftRef.current.docId;
       if (id) await apiFetch(`/opening-balances/${id}`, { ...requestOptions, method: 'DELETE' });
-      toast.success(isRu ? 'Очищено' : 'Tozalandi');
+      toast.success(tx('tozalandi'));
       await reload();
     } catch (e) {
-      toast.error(errorMessage(e) || (isRu ? 'Ошибка удаления' : 'O‘chirishda xatolik'));
+      toast.error(errorMessage(e) || (tx('ochirishdaXatolik')));
     } finally {
       setActionLoading(false);
     }
@@ -582,7 +568,7 @@ export default function OpeningBalancesPage() {
   /** A second set of balances at another date (rare): an empty, unsaved draft. */
   const startNewDraft = async () => {
     if (versionRef.current !== savedVersionRef.current && !(await persist())) {
-      toast.error(isRu ? 'Сначала исправьте текущий черновик' : 'Avval joriy qoralamani to‘g‘rilang');
+      toast.error(tx('avvalJoriyQoralamaniTogrilang'));
       return;
     }
     applyDocument(null);
@@ -591,13 +577,13 @@ export default function OpeningBalancesPage() {
   const switchDocument = async (id: string) => {
     if (id === currentDoc?.id) return;
     if (versionRef.current !== savedVersionRef.current && !(await persist())) {
-      toast.error(isRu ? 'Сначала исправьте текущий черновик' : 'Avval joriy qoralamani to‘g‘rilang');
+      toast.error(tx('avvalJoriyQoralamaniTogrilang'));
       return;
     }
     try {
       applyDocument(await fetchDocument(id));
     } catch (e) {
-      toast.error(errorMessage(e) || (isRu ? 'Ошибка загрузки' : 'Yuklashda xatolik'));
+      toast.error(errorMessage(e) || (tx('yuklashdaXatolik')));
     }
   };
 
@@ -616,7 +602,7 @@ export default function OpeningBalancesPage() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : isRu ? 'Не удалось скачать шаблон' : 'Shablonni yuklab bo‘lmadi');
+      toast.error(e instanceof Error ? e.message : tx('shablonniYuklabBolmadi'));
     }
   };
 
@@ -640,7 +626,7 @@ export default function OpeningBalancesPage() {
   /** The import goes into the draft, so the draft must exist on the server first. */
   const ensureDraftId = async (): Promise<string | null> => {
     if (!(await persist())) {
-      toast.error(isRu ? `Сначала ${blockerText(blocker) || 'сохраните черновик'}` : `Avval ${blockerText(blocker) || 'qoralamani saqlang'}`);
+      toast.error(tx('saveFirst', { what: blockerText(blocker) || tx('saveDraftFirst') }));
       return null;
     }
     return draftRef.current.docId || null;
@@ -665,7 +651,7 @@ export default function OpeningBalancesPage() {
       setImportPreview(result);
       setImportErrors(result.errors);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : isRu ? 'Ошибка загрузки файла' : 'Faylni yuklashda xatolik');
+      toast.error(e instanceof Error ? e.message : tx('faylniYuklashdaXatolik'));
     } finally {
       setImporting(false);
     }
@@ -689,7 +675,7 @@ export default function OpeningBalancesPage() {
       toast.success(result.message);
       applyDocument(await fetchDocument(id));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : isRu ? 'Ошибка импорта' : 'Yuklashda xatolik');
+      toast.error(e instanceof Error ? e.message : tx('yuklashdaXatolik2'));
     } finally {
       setImporting(false);
     }
@@ -770,7 +756,7 @@ export default function OpeningBalancesPage() {
         updateLineField(target.index, 'counterpartyId', counterparty.id);
       }
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось загрузить созданную запись' : 'Yaratilgan yozuvni yuklab bo‘lmadi'));
+      toast.error(errorMessage(err) || (tx('yaratilganYozuvniYuklabBolmadi')));
     }
   };
 
@@ -798,19 +784,14 @@ export default function OpeningBalancesPage() {
       value: d.id,
       label: d.openingDate ? d.openingDate.slice(0, 10).split('-').reverse().join('.') : d.docNumber,
       description:
-        d.status === 'POSTED' ? (isRu ? 'Проведено' : 'Tasdiqlangan') : d.status === 'CANCELLED' ? (isRu ? 'Отменено' : 'Bekor qilingan') : isRu ? 'Черновик' : 'Qoralama',
+        d.status === 'POSTED' ? (tx('tasdiqlangan')) : d.status === 'CANCELLED' ? (tx('bekorQilingan')) : tx('qoralama'),
     })),
-    { value: NEW_DOCUMENT, label: isRu ? '+ Остатки на другую дату' : '+ Boshqa sanaga qoldiq' },
+    { value: NEW_DOCUMENT, label: tx('boshqaSanagaQoldiq') },
   ];
 
-  const tableProps = { lines, isReadOnly, locale, isRu, onUpdate: updateLineField, onRemove: removeLine };
+  const tableProps = { lines, isReadOnly, locale, onUpdate: updateLineField, onRemove: removeLine };
   const amountOf = (line: OpeningBalanceDraftLine) => Number(line.amount || 0);
-  const countText = (n: number) => {
-    if (!isRu) return `${n} ta qator`;
-    const [m10, m100] = [n % 10, n % 100];
-    const word = m10 === 1 && m100 !== 11 ? 'строка' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'строки' : 'строк';
-    return `${n} ${word}`;
-  };
+  const countText = (n: number) => tx('rowCount', { count: n });
 
   /** What a section adds up to, for its header and the summary. */
   const sectionSummary = (key: SectionKey): string | null => {
@@ -823,69 +804,57 @@ export default function OpeningBalancesPage() {
 
   const STEP_INFO: Record<StepKey, { label: string; title: string; hint: string; icon: LucideIcon }> = {
     date: {
-      label: isRu ? 'Дата' : 'Sana',
-      title: isRu ? 'С какого дня вы ведёте учёт в программе?' : 'Qaysi kundan boshlab dasturda hisob yuritasiz?',
-      hint: isRu ? 'Дальше вы запишете, что было у компании на начало этого дня.' : 'Keyin shu kun boshida kompaniyada nima bor bo‘lganini yozasiz.',
+      label: tx('sana'),
+      title: tx('qaysiKundanBoshlabDasturdaHisob'),
+      hint: tx('keyinShuKunBoshidaKompaniyada'),
       icon: CalendarDays,
     },
     cash: {
-      label: isRu ? 'Деньги' : 'Pul',
-      title: isRu ? 'Сколько денег в кассах и на счетах?' : 'Kassa va bankda qancha pul bor?',
-      hint: isRu ? 'По строке на каждую кассу или банковский счёт.' : 'Har bir kassa yoki bank hisobi uchun bitta qator.',
+      label: tx('pul'),
+      title: tx('kassaVaBankdaQanchaPul'),
+      hint: tx('harBirKassaYokiBank'),
       icon: Wallet,
     },
     inventory: {
-      label: isRu ? 'Товары' : 'Tovarlar',
-      title: isRu ? 'Что и сколько лежит на складе?' : 'Omborda nima va qancha bor?',
-      hint: isRu
-        ? 'Товар, количество и закупочная цена одной штуки (подставится из карточки). По ней потом считается прибыль.'
-        : 'Tovar, miqdori va bittasining olingan narxi (kartochkadan o‘zi qo‘yiladi). Foyda keyin shu narxdan hisoblanadi.',
+      label: tx('tovarlar'),
+      title: tx('ombordaNimaVaQanchaBor'),
+      hint: tx('tovarMiqdoriVaBittasiningOlingan'),
       icon: Package,
     },
     debts: {
-      label: isRu ? 'Долги' : 'Qarzlar',
-      title: isRu ? 'Кто кому должен?' : 'Kim kimga qarz?',
-      hint: isRu
-        ? 'Одна строка — один клиент или поставщик. Когда долг оплатят, он закроется сам.'
-        : 'Bitta qator — bitta mijoz yoki yetkazib beruvchi. Qarz to‘langanda o‘zi yopiladi.',
+      label: tx('qarzlar'),
+      title: tx('kimKimgaQarz'),
+      hint: tx('bittaQatorBittaMijozYoki'),
       icon: Users,
     },
     'fixed-assets': {
-      label: isRu ? 'Оборудование' : 'Uskunalar',
-      title: isRu ? 'Есть оборудование, машины, здания?' : 'Uskuna, mashina, bino bormi?',
-      hint: isRu
-        ? 'То, чем компания пользуется годами (основные средства). Нет — пропустите.'
-        : 'Kompaniya yillab foydalanadigan narsalar (asosiy vositalar). Bo‘lmasa, o‘tkazib yuboring.',
+      label: tx('uskunalar'),
+      title: tx('uskunaMashinaBinoBormi'),
+      hint: tx('kompaniyaYillabFoydalanadiganNarsalarAso'),
       icon: Building,
     },
     other: {
-      label: isRu ? 'Капитал' : 'Kapital',
-      title: isRu ? 'Уставный капитал и прочее' : 'Ustav kapitali va boshqalar',
-      hint: isRu
-        ? 'Обычно не нужно: капитал программа посчитает сама. Впишите уставный капитал, если об этом просит бухгалтер.'
-        : 'Odatda kerak emas: kapitalni dastur o‘zi hisoblaydi. Buxgalter so‘rasa, ustav kapitalini yozing.',
+      label: tx('kapital'),
+      title: tx('ustavKapitaliVaBoshqalar'),
+      hint: tx('odatdaKerakEmasKapitalniDastur'),
       icon: Landmark,
     },
     review: {
-      label: isRu ? 'Проверка' : 'Tekshirish',
-      title: isPosted ? (isRu ? 'Остатки проведены' : 'Qoldiqlar tasdiqlangan') : isRu ? 'Проверьте и проведите' : 'Tekshiring va tasdiqlang',
+      label: tx('tekshirish'),
+      title: isPosted ? (tx('qoldiqlarTasdiqlangan')) : tx('tekshiringVaTasdiqlang'),
       hint: isPosted
-        ? isRu
-          ? 'Всё, что было введено, и итог.'
-          : 'Kiritilgan hamma narsa va yakun.'
-        : isRu
-          ? 'Посмотрите итог. Если всё верно — проведите, и остатки появятся в кассах, на складе и в расчётах.'
-          : 'Yakunni ko‘ring. Hammasi to‘g‘ri bo‘lsa, tasdiqlang — qoldiqlar kassa, ombor va hisob-kitoblarda paydo bo‘ladi.',
+        ? tx('kiritilganHammaNarsaVaYakun')
+        : tx('yakunniKoringHammasiTogriBolsa'),
       icon: ClipboardCheck,
     },
   };
 
   const SECTION_ADD: Record<SectionKey, { category: OpeningBalanceCategory; text: string }> = {
-    cash: { category: 'CASH', text: isRu ? 'Добавить кассу или счёт' : 'Kassa yoki hisob qo‘shish' },
-    inventory: { category: 'INVENTORY', text: isRu ? 'Добавить товар' : 'Tovar qo‘shish' },
-    debts: { category: 'CUSTOMER_DEBT', text: isRu ? 'Добавить долг' : 'Qarz qo‘shish' },
-    'fixed-assets': { category: 'FIXED_ASSET', text: isRu ? 'Добавить оборудование' : 'Uskuna qo‘shish' },
-    other: { category: 'EQUITY', text: isRu ? 'Добавить' : 'Qo‘shish' },
+    cash: { category: 'CASH', text: tx('kassaYokiHisobQoshish') },
+    inventory: { category: 'INVENTORY', text: tx('tovarQoshish') },
+    debts: { category: 'CUSTOMER_DEBT', text: tx('qarzQoshish') },
+    'fixed-assets': { category: 'FIXED_ASSET', text: tx('uskunaQoshish') },
+    other: { category: 'EQUITY', text: tx('qoshish') },
   };
 
   const stepIndex = STEPS.indexOf(step);
@@ -934,7 +903,7 @@ export default function OpeningBalancesPage() {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
         <Loader2 size={16} className="app-spinner" aria-hidden />
-        {isRu ? 'Загрузка…' : 'Yuklanmoqda…'}
+        {tx('yuklanmoqda')}
       </div>
     );
   }
@@ -949,10 +918,10 @@ export default function OpeningBalancesPage() {
       <div className="ob-head">
         <div style={{ minWidth: 0 }}>
           <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)', margin: 0 }}>
-            {isRu ? 'Начальные остатки' : 'Boshlang‘ich qoldiqlar'}
+            {tx('boshlangichQoldiqlar')}
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            {isRu ? 'Что было у компании в день начала работы в программе — по шагам.' : 'Dasturni boshlagan kuningizda kompaniyada nima bor edi — qadamma-qadam.'}
+            {tx('dasturniBoshlaganKuningizdaKompaniyadaNi')}
           </p>
         </div>
         <div className="ob-head-actions">
@@ -962,27 +931,27 @@ export default function OpeningBalancesPage() {
                 options={documentOptions}
                 value={currentDoc?.id ?? ''}
                 onChange={(id) => void (id === NEW_DOCUMENT ? startNewDraft() : switchDocument(id))}
-                placeholder={isRu ? 'Новая дата (не сохранено)' : 'Yangi sana (saqlanmagan)'}
+                placeholder={tx('yangiSanaSaqlanmagan')}
                 size="sm"
               />
             </div>
           )}
           {isPosted ? (
-            <Badge variant="success">{isRu ? 'Проведено' : 'Tasdiqlangan'}</Badge>
+            <Badge variant="success">{tx('tasdiqlangan')}</Badge>
           ) : (
-            <SaveStatus state={saveState} blocker={blockerText(blocker)} error={saveError} hasDraft={Boolean(currentDoc)} isRu={isRu} onRetry={() => void persist()} />
+            <SaveStatus state={saveState} blocker={blockerText(blocker)} error={saveError} hasDraft={Boolean(currentDoc)} onRetry={() => void persist()} />
           )}
           {!isReadOnly && (
             <Button variant="secondary" size="sm" onClick={() => setShowImportModal(true)}>
               <FileSpreadsheet size={16} aria-hidden />
-              <span>{isRu ? 'Из Excel' : 'Exceldan yuklash'}</span>
+              <span>{tx('exceldanYuklash')}</span>
             </Button>
           )}
         </div>
       </div>
 
       {/* The steps */}
-      <nav className="ob-flow" aria-label={isRu ? 'Шаги' : 'Qadamlar'}>
+      <nav className="ob-flow" aria-label={tx('qadamlar')}>
         <ol>
           {STEPS.map((key, i) => {
             const state = stepState(key);
@@ -999,14 +968,14 @@ export default function OpeningBalancesPage() {
           })}
         </ol>
         <p className="ob-flow-mobile" aria-hidden>
-          {isRu ? 'Шаг' : 'Qadam'} {stepIndex + 1}/{STEPS.length} · {info.label}
+          {tx('qadam')} {stepIndex + 1}/{STEPS.length} · {info.label}
         </p>
       </nav>
 
       {/* The dollar rate, whenever a line is in dollars */}
       {(hasUsdLines || Number(usdRate) > 0) && step !== 'date' && (
         <div className="ob-rate" data-testid="document-usd-rate">
-          <label htmlFor="ob-usd-rate" style={{ fontWeight: 500 }}>{isRu ? 'Курс доллара на эту дату:' : 'Shu kundagi dollar kursi:'}</label>
+          <label htmlFor="ob-usd-rate" style={{ fontWeight: 500 }}>{tx('shuKundagiDollarKursi')}</label>
           <span>1 USD =</span>
           <MoneyInput
             id="ob-usd-rate"
@@ -1014,12 +983,12 @@ export default function OpeningBalancesPage() {
             disabled={isReadOnly}
             onValueChange={changeUsdRate}
             decimals={4}
-            placeholder={isRu ? 'например, 12 800' : 'masalan, 12 800'}
-            aria-label={isRu ? 'Курс USD к UZS на дату остатков' : 'Qoldiq sanasidagi USD ning UZS kursi'}
+            placeholder={tx('masalan12800')}
+            aria-label={tx('qoldiqSanasidagiUsdNingUzs')}
             style={{ width: 150, borderColor: needsUsdRate(lines, usdRate) && !isReadOnly ? 'var(--color-warning-500)' : undefined }}
           />
           <span>UZS</span>
-          <span className="ob-field-hint">{isRu ? 'по нему доллары пересчитаются в сумы' : 'dollar summalar shu kurs bilan so‘mga o‘tkaziladi'}</span>
+          <span className="ob-field-hint">{tx('dollarSummalarShuKursBilan')}</span>
         </div>
       )}
 
@@ -1031,7 +1000,7 @@ export default function OpeningBalancesPage() {
           </span>
           <div style={{ minWidth: 0, flex: '1 1 260px' }}>
             <span className="ob-step-kicker">
-              {isRu ? 'Шаг' : 'Qadam'} {stepIndex + 1} / {STEPS.length}
+              {tx('qadam')} {stepIndex + 1} / {STEPS.length}
             </span>
             <h2 id="ob-step-title" className="ob-step-title">{info.title}</h2>
             <p className="ob-step-hint">{info.hint}</p>
@@ -1046,15 +1015,11 @@ export default function OpeningBalancesPage() {
                 <DatePicker value={openingDate} onChange={changeOpeningDate} disabled={isReadOnly} aria-label={info.title} />
               </div>
               <p className="ob-field-hint" style={{ margin: 0 }}>
-                {isRu
-                  ? 'Обычно это первое число месяца, с которого вы начинаете работать в программе.'
-                  : 'Odatda bu dasturda ishlashni boshlagan oyning birinchi kuni.'}
+                {tx('odatdaBuDasturdaIshlashniBoshlagan')}
               </p>
               {ratesWereMixed && !isReadOnly && (
                 <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-warning-700)' }}>
-                  {isRu
-                    ? 'В строках были разные курсы USD. Теперь ко всем долларовым строкам применяется один курс.'
-                    : 'Qatorlarda turli USD kurslari bor edi. Endi barcha dollardagi qatorlarga bitta kurs qo‘llanadi.'}
+                  {tx('qatorlardaTurliUsdKurslariBor')}
                 </p>
               )}
             </div>
@@ -1068,7 +1033,7 @@ export default function OpeningBalancesPage() {
                   <div style={{ marginTop: 'var(--space-3)' }}>
                     <Button variant="secondary" size="sm" onClick={() => addLine(SECTION_ADD[step].category)}>
                       <Plus size={14} aria-hidden />
-                      <span>{isRu ? 'Добавить ещё' : 'Yana qo‘shish'}</span>
+                      <span>{tx('yanaQoshish')}</span>
                     </Button>
                   </div>
                 )}
@@ -1079,10 +1044,10 @@ export default function OpeningBalancesPage() {
                   <StepIcon size={28} />
                 </span>
                 {isReadOnly ? (
-                  <p>{isRu ? 'Не заполнено' : 'Kiritilmagan'}</p>
+                  <p>{tx('kiritilmagan')}</p>
                 ) : (
                   <>
-                    <p>{isRu ? 'Пока ничего не добавлено.' : 'Hozircha hech narsa qo‘shilmagan.'}</p>
+                    <p>{tx('hozirchaHechNarsaQoshilmagan')}</p>
                     <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', justifyContent: 'center' }}>
                       <Button variant="primary" onClick={() => addLine(SECTION_ADD[step].category)}>
                         <Plus size={16} aria-hidden />
@@ -1091,7 +1056,7 @@ export default function OpeningBalancesPage() {
                       {step === 'inventory' && (
                         <Button variant="secondary" onClick={() => setShowImportModal(true)}>
                           <FileSpreadsheet size={16} aria-hidden />
-                          <span>{isRu ? 'Загрузить список из Excel' : 'Ro‘yxatni Exceldan yuklash'}</span>
+                          <span>{tx('royxatniExceldanYuklash')}</span>
                         </Button>
                       )}
                     </div>
@@ -1102,7 +1067,7 @@ export default function OpeningBalancesPage() {
 
           {step === 'review' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              {isPosted && <PostedLinks isRu={isRu} onFix={() => setShowUnpostModal(true)} />}
+              {isPosted && <PostedLinks onFix={() => setShowUnpostModal(true)} />}
 
               <ul className="ob-review">
                 {SECTION_KEYS.map((key) => {
@@ -1116,53 +1081,49 @@ export default function OpeningBalancesPage() {
                         </span>
                         <span className="ob-review-name">{STEP_INFO[key].label}</span>
                         <span className="ob-review-value tabular-nums">
-                          {count > 0 ? sectionSummary(key) : <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 400 }}>{isRu ? 'нет' : 'yo‘q'}</span>}
+                          {count > 0 ? sectionSummary(key) : <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 400 }}>{tx('yoq')}</span>}
                         </span>
-                        {!isReadOnly && <Pencil size={14} className="ob-review-edit" aria-label={isRu ? 'Изменить' : 'O‘zgartirish'} />}
+                        {!isReadOnly && <Pencil size={14} className="ob-review-edit" aria-label={tx('ozgartirish')} />}
                       </button>
                     </li>
                   );
                 })}
               </ul>
 
-              <div className="ob-equation" aria-label={isRu ? 'Итоги' : 'Yakunlar'}>
+              <div className="ob-equation" aria-label={tx('yakunlar')}>
                 <div className="ob-eq-item">
-                  <span className="ob-eq-label">{isRu ? 'Есть у компании' : 'Kompaniyada bor'}</span>
+                  <span className="ob-eq-label">{tx('kompaniyadaBor')}</span>
                   <strong className="tabular-nums">{formatCurrency(totals.totalAssets, locale, docCurrency)}</strong>
-                  <span className="ob-eq-hint">{isRu ? 'деньги, товары, долги вам, оборудование' : 'pul, tovar, sizga qarzlar, uskunalar'}</span>
+                  <span className="ob-eq-hint">{tx('pulTovarSizgaQarzlarUskunalar')}</span>
                 </div>
                 <span className="ob-eq-op" aria-hidden>−</span>
                 <div className="ob-eq-item">
-                  <span className="ob-eq-label">{isRu ? 'Компания должна' : 'Kompaniya qarzi'}</span>
+                  <span className="ob-eq-label">{tx('kompaniyaQarzi')}</span>
                   <strong className="tabular-nums">{formatCurrency(totals.totalLiabilities, locale, docCurrency)}</strong>
-                  <span className="ob-eq-hint">{isRu ? 'поставщикам и полученные предоплаты' : 'yetkazib beruvchilarga va olingan oldindan to‘lovlar'}</span>
+                  <span className="ob-eq-hint">{tx('yetkazibBeruvchilargaVaOlinganOldindan')}</span>
                 </div>
                 <span className="ob-eq-op" aria-hidden>=</span>
                 <div className="ob-eq-item" data-result="true">
-                  <span className="ob-eq-label">{isRu ? 'Собственный капитал' : 'O‘z kapitali'}</span>
+                  <span className="ob-eq-label">{tx('ozKapitali')}</span>
                   <strong className="tabular-nums" style={{ color: totals.totalEquity < 0 ? 'var(--color-error-700)' : undefined }}>
                     {formatCurrency(totals.totalEquity, locale, docCurrency)}
                   </strong>
                   <span className="ob-eq-hint">
                     {totals.enteredEquity !== 0
-                      ? isRu
-                        ? `из них уставный ${formatCurrency(totals.enteredEquity, locale, docCurrency)}`
-                        : `shundan ustav kapitali ${formatCurrency(totals.enteredEquity, locale, docCurrency)}`
-                      : isRu
-                        ? 'считается сам'
-                        : 'o‘zi hisoblanadi'}
+                      ? tx('shundanUstavKapitali', { value: String(formatCurrency(totals.enteredEquity, locale, docCurrency)) })
+                      : tx('oziHisoblanadi')}
                   </span>
                 </div>
               </div>
               {hasUsdLines && (
                 <p className="ob-field-hint" style={{ margin: 0 }}>
-                  {isRu ? 'Долларовые суммы пересчитаны в сумы по курсу выше.' : 'Dollardagi summalar yuqoridagi kurs bo‘yicha so‘mga o‘tkazilgan.'}
+                  {tx('dollardagiSummalarYuqoridagiKursBoyicha')}
                 </p>
               )}
               {!totals.hasValidCurrencyRates && !isReadOnly && (
                 <p style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-warning-700)' }}>
                   <AlertTriangle size={16} aria-hidden />
-                  {isRu ? 'Строки без валюты или без курса доллара пока не вошли в итог.' : 'Valyutasiz yoki dollar kursisiz qatorlar hali jamiga kirmagan.'}
+                  {tx('valyutasizYokiDollarKursisizQatorlar')}
                 </p>
               )}
             </div>
@@ -1174,7 +1135,7 @@ export default function OpeningBalancesPage() {
           {prevStep ? (
             <Button variant="ghost" onClick={() => goTo(prevStep)}>
               <ArrowLeft size={16} aria-hidden />
-              <span>{isRu ? 'Назад' : 'Orqaga'}</span>
+              <span>{tx('orqaga')}</span>
             </Button>
           ) : (
             <span />
@@ -1183,7 +1144,7 @@ export default function OpeningBalancesPage() {
             {step === 'review' && !isReadOnly && (currentDoc || lines.length > 0) && (
               <Button variant="danger-ghost" size="sm" onClick={handleClearDraft} disabled={actionLoading}>
                 <Trash2 size={14} aria-hidden />
-                <span>{isRu ? 'Очистить всё' : 'Hammasini tozalash'}</span>
+                <span>{tx('hammasiniTozalash')}</span>
               </Button>
             )}
             {nextStep && (
@@ -1193,20 +1154,16 @@ export default function OpeningBalancesPage() {
               >
                 <span>
                   {isSectionStep(step) && bySection[step].length === 0 && !isReadOnly
-                    ? isRu
-                      ? 'У нас нет — дальше'
-                      : 'Bizda yo‘q — keyingisi'
-                    : isRu
-                      ? `Дальше: ${STEP_INFO[nextStep].label}`
-                      : `Keyingi: ${STEP_INFO[nextStep].label}`}
+                    ? tx('bizdaYoqKeyingisi')
+                    : tx('keyingi', { value: String(STEP_INFO[nextStep].label) })}
                 </span>
                 <ArrowRight size={16} aria-hidden />
               </Button>
             )}
             {step === 'review' && !isReadOnly && (
-              <Button variant="primary" size="lg" onClick={handlePost} loading={actionLoading} loadingText={isRu ? 'Подождите…' : 'Kuting…'} disabled={lines.length === 0}>
+              <Button variant="primary" size="lg" onClick={handlePost} loading={actionLoading} loadingText={tx('kuting')} disabled={lines.length === 0}>
                 <CheckCircle2 size={18} aria-hidden />
-                <span>{isRu ? 'Провести остатки' : 'Qoldiqlarni tasdiqlash'}</span>
+                <span>{tx('qoldiqlarniTasdiqlash')}</span>
               </Button>
             )}
           </div>
@@ -1226,7 +1183,6 @@ export default function OpeningBalancesPage() {
       )}
       {quickCreate?.kind === 'fixedAsset' && (
         <NewFixedAssetModal
-          isRu={isRu}
           openingDate={openingDate}
           requestOptions={requestOptions}
           onClose={() => setQuickCreate(null)}
@@ -1235,21 +1191,21 @@ export default function OpeningBalancesPage() {
       )}
 
       {/* Excel import (template download included) */}
-      <Modal icon={<FileSpreadsheet size={20} />} isOpen={showImportModal} title={isRu ? 'Загрузить остатки из Excel' : 'Qoldiqlarni Exceldan yuklash'} onClose={closeImportModal}
+      <Modal icon={<FileSpreadsheet size={20} />} isOpen={showImportModal} title={tx('qoldiqlarniExceldanYuklash')} onClose={closeImportModal}
         footer={
           <>
             <Button data-dialog-cancel variant="secondary" onClick={closeImportModal}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tx('bekorQilish')}
             </Button>
             {importSummary?.canCommit ? (
               <Button variant="primary" onClick={handleCommitImport} disabled={importing}>
                 <Save size={16} aria-hidden />
-                <span>{importing ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : isRu ? 'Загрузить на страницу' : 'Sahifaga yuklash'}</span>
+                <span>{importing ? (tx('saqlanmoqda')) : tx('sahifagaYuklash')}</span>
               </Button>
             ) : (
               <Button variant="primary" onClick={handlePreviewImport} disabled={!importFile || importing}>
                 <Upload size={16} aria-hidden />
-                <span>{importing ? (isRu ? 'Проверка...' : 'Tekshirilmoqda...') : isRu ? 'Проверить файл' : 'Faylni tekshirish'}</span>
+                <span>{importing ? (tx('tekshirilmoqda')) : tx('faylniTekshirish')}</span>
               </Button>
             )}
           </>
@@ -1264,11 +1220,11 @@ export default function OpeningBalancesPage() {
                 style={{ background: 'none', border: 'none', padding: 0, minHeight: 32, color: 'var(--color-primary-600)', cursor: 'pointer', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
                 <Download size={14} aria-hidden />
-                {isRu ? 'Скачайте шаблон' : 'Shablonni yuklab oling'}
+                {tx('shablonniYuklabOling')}
               </button>
             </li>
-            <li>{isRu ? 'Заполните листы (деньги, товары, клиенты, поставщики).' : 'Varaqlarni to‘ldiring (pul, tovar, mijozlar, yetkazib beruvchilar).'}</li>
-            <li>{isRu ? 'Выберите файл и нажмите «Проверить файл».' : 'Faylni tanlang va «Faylni tekshirish»ni bosing.'}</li>
+            <li>{tx('varaqlarniToldiringPulTovarMijozlar')}</li>
+            <li>{tx('faylniTanlangVaFaylniTekshirish')}</li>
           </ol>
 
           <div style={{ border: '2px dashed var(--color-border)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-6)', textAlign: 'center', backgroundColor: 'var(--color-bg-subtle)' }}>
@@ -1276,7 +1232,7 @@ export default function OpeningBalancesPage() {
             <input
               type="file"
               accept=".xlsx"
-              aria-label={isRu ? 'Файл Excel' : 'Excel fayl'}
+              aria-label={tx('excelFayl')}
               onChange={(e) => {
                 resetImport();
                 setImportFile(e.target.files?.[0] ?? null);
@@ -1288,13 +1244,13 @@ export default function OpeningBalancesPage() {
           {importErrors.length > 0 && (
             <div role="alert" style={{ backgroundColor: 'var(--color-error-50)', border: '1px solid var(--color-error-100)', borderRadius: 'var(--radius-md)', padding: 'var(--space-3)', maxHeight: '180px', overflowY: 'auto' }}>
               <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-error-700)', display: 'block', marginBottom: '4px' }}>
-                {isRu ? 'В файле есть ошибки — исправьте их и выберите файл снова:' : 'Faylda xatolar bor — tuzatib, faylni qayta tanlang:'}
+                {tx('fayldaXatolarBorTuzatibFaylni')}
               </span>
               <ul style={{ margin: 0, paddingLeft: '18px', fontSize: 'var(--text-xs)', color: 'var(--color-error-700)' }}>
                 {importErrors.map((err, idx) => (
                   <li key={idx}>
                     <strong>
-                      [{err.sheetName}, {isRu ? 'строка' : 'qator'} {err.rowNumber}]:
+                      [{err.sheetName}, {tx('qator')} {err.rowNumber}]:
                     </strong>{' '}
                     {err.errorMessage}
                   </li>
@@ -1306,11 +1262,11 @@ export default function OpeningBalancesPage() {
           {importSummary && importPreview && (
             <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 'var(--space-3)', fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
               <div>
-                {isRu ? 'Строк в файле' : 'Fayldagi qatorlar'}: <strong>{importPreview.totalRows}</strong>
+                {tx('fayldagiQatorlar')}: <strong>{importPreview.totalRows}</strong>
                 {' · '}
-                {isRu ? 'Готово' : 'Tayyor'}: <strong>{importSummary.lineCount}</strong>
+                {tx('tayyor')}: <strong>{importSummary.lineCount}</strong>
                 {' · '}
-                {isRu ? 'Ошибок' : 'Xatolar'}: <strong>{importPreview.errors.length}</strong>
+                {tx('xatolar')}: <strong>{importPreview.errors.length}</strong>
               </div>
               {importSummary.byCategory.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -1325,9 +1281,7 @@ export default function OpeningBalancesPage() {
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', color: 'var(--color-warning-700)' }}>
                   <AlertTriangle size={16} style={{ flexShrink: 0 }} aria-hidden />
                   <span>
-                    {isRu
-                      ? 'Строки на странице будут заменены строками из файла.'
-                      : 'Sahifadagi qatorlar fayldagi qatorlar bilan almashtiriladi.'}
+                    {tx('sahifadagiQatorlarFayldagiQatorlarBilan')}
                   </span>
                 </div>
               )}
@@ -1337,14 +1291,14 @@ export default function OpeningBalancesPage() {
       </Modal>
 
       {/* Fix a posted balance (rollback invariant) */}
-      <Modal icon={<LockOpen size={20} />} tone="warning" isOpen={showUnpostModal} title={isRu ? 'Исправить остатки' : 'Qoldiqlarni tuzatish'} onClose={() => setShowUnpostModal(false)}
+      <Modal icon={<LockOpen size={20} />} tone="warning" isOpen={showUnpostModal} title={tx('qoldiqlarniTuzatish')} onClose={() => setShowUnpostModal(false)}
         footer={
           <>
             <Button data-dialog-cancel variant="secondary" onClick={() => setShowUnpostModal(false)}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tx('bekorQilish')}
             </Button>
             <Button variant="danger" onClick={handleUnpost} disabled={actionLoading}>
-              {actionLoading ? (isRu ? 'Подождите...' : 'Kuting...') : isRu ? 'Открыть для исправления' : 'Tuzatish uchun ochish'}
+              {actionLoading ? (tx('kuting2')) : tx('tuzatishUchunOchish')}
             </Button>
           </>
         }
@@ -1353,19 +1307,17 @@ export default function OpeningBalancesPage() {
           <div style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-warning-50)', border: '1px solid var(--color-warning-100)', display: 'flex', gap: '10px' }}>
             <AlertTriangle size={20} color="var(--color-warning-700)" style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden />
             <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-warning-700)' }}>
-              {isRu
-                ? 'Остатки уберутся из касс, склада и расчётов, страница снова станет редактируемой. Исправьте и проведите заново. Если товар из остатков уже продан или деньги потрачены, открыть нельзя.'
-                : 'Qoldiqlar kassa, ombor va hisob-kitoblardan olinadi, sahifa yana tahrirlanadigan bo‘ladi. Tuzating va qayta tasdiqlang. Qoldiqdagi tovar sotilgan yoki pul sarflangan bo‘lsa, ochib bo‘lmaydi.'}
+              {tx('qoldiqlarKassaOmborVaHisob')}
             </p>
           </div>
           <div>
             <label htmlFor="ob-unpost-reason" style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-              {isRu ? 'Что нужно исправить (необязательно)' : 'Nimani tuzatmoqchisiz (ixtiyoriy)'}
+              {tx('nimaniTuzatmoqchisizIxtiyoriy')}
             </label>
             <Input
               id="ob-unpost-reason"
               type="text"
-              placeholder={isRu ? 'Например: неверное количество товара' : 'Masalan: tovar miqdori noto‘g‘ri'}
+              placeholder={tx('masalanTovarMiqdoriNotogri')}
               value={unpostReason}
               onChange={(e) => setUnpostReason(e.target.value)}
             />
@@ -1381,71 +1333,70 @@ export default function OpeningBalancesPage() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Saved / saving / what is missing — always next to the date, in plain words. */
-function SaveStatus({ state, blocker, error, hasDraft, isRu, onRetry }: {
+function SaveStatus({ state, blocker, error, hasDraft, onRetry }: {
   state: SaveState;
   blocker: string;
   error: string;
   hasDraft: boolean;
-  isRu: boolean;
   onRetry: () => void;
 }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const style: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--text-sm)' };
   let content: React.ReactNode;
   if (state === 'saving') {
     content = (
       <span style={{ ...style, color: 'var(--color-text-secondary)' }}>
-        <Loader2 size={14} className="app-spinner" aria-hidden /> {isRu ? 'Сохраняется…' : 'Saqlanmoqda…'}
+        <Loader2 size={14} className="app-spinner" aria-hidden /> {tx('saqlanmoqda2')}
       </span>
     );
   } else if (state === 'blocked' && blocker) {
     content = (
       <span style={{ ...style, color: 'var(--color-warning-700)' }}>
-        <AlertTriangle size={14} aria-hidden /> {isRu ? `Не сохранено: ${blocker}` : `Saqlanmadi: ${blocker}`}
+        <AlertTriangle size={14} aria-hidden /> {tx('saqlanmadi', { blocker: String(blocker) })}
       </span>
     );
   } else if (state === 'error') {
     content = (
       <span style={{ ...style, color: 'var(--color-error-700)', flexWrap: 'wrap' }}>
-        <AlertTriangle size={14} aria-hidden /> {isRu ? `Не сохранено: ${error}` : `Saqlanmadi: ${error}`}
-        <Button variant="secondary" size="sm" onClick={onRetry}>{isRu ? 'Повторить' : 'Qayta urinish'}</Button>
+        <AlertTriangle size={14} aria-hidden /> {tx('saqlanmadi2', { error: String(error) })}
+        <Button variant="secondary" size="sm" onClick={onRetry}>{tx('qaytaUrinish')}</Button>
       </span>
     );
   } else if (hasDraft) {
     content = (
       <span style={{ ...style, color: 'var(--color-success-700)' }}>
-        <Check size={14} aria-hidden /> {isRu ? 'Сохранено' : 'Saqlandi'}
+        <Check size={14} aria-hidden /> {tx('saqlandi')}
       </span>
     );
   } else {
-    content = <span style={{ ...style, color: 'var(--color-text-tertiary)' }}>{isRu ? 'Сохраняется автоматически' : 'Avtomatik saqlanadi'}</span>;
+    content = <span style={{ ...style, color: 'var(--color-text-tertiary)' }}>{tx('avtomatikSaqlanadi')}</span>;
   }
   return <div aria-live="polite">{content}</div>;
 }
 
 /** Where a posted opening balance can be seen, and the way to fix it. */
-function PostedLinks({ isRu, onFix }: { isRu: boolean; onFix: () => void }) {
+function PostedLinks({ onFix }: { onFix: () => void }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const links = [
-    { href: '/finance', label: isRu ? 'Кассы и банк' : 'Kassa va bank' },
-    { href: '/inventory', label: isRu ? 'Остатки на складах' : 'Ombor qoldiqlari' },
-    { href: '/counterparties', label: isRu ? 'Расчёты с контрагентами' : 'Kontragentlar hisob-kitobi' },
-    { href: '/accounting/journal', label: isRu ? 'Журнал проводок' : 'Buxgalteriya jurnali' },
+    { href: '/finance', label: tx('kassaVaBank') },
+    { href: '/inventory', label: tx('omborQoldiqlari') },
+    { href: '/counterparties', label: tx('kontragentlarHisobKitobi') },
+    { href: '/accounting/journal', label: tx('buxgalteriyaJurnali') },
   ];
   return (
     <div role="note" data-testid="opening-balance-posted-links" className="ob-posted">
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'flex-start' }}>
           <CheckCircle2 size={18} color="var(--color-success-700)" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden />
-          {isRu
-            ? 'Остатки проведены — здесь их можно только посмотреть. Нашли ошибку? Нажмите «Исправить».'
-            : 'Qoldiqlar tasdiqlangan — bu yerda faqat ko‘rish mumkin. Xato topdingizmi? «Tuzatish»ni bosing.'}
+          {tx('qoldiqlarTasdiqlanganBuYerdaFaqat')}
         </span>
         <Button variant="secondary" size="sm" onClick={onFix}>
           <RotateCcw size={14} aria-hidden />
-          <span>{isRu ? 'Исправить' : 'Tuzatish'}</span>
+          <span>{tx('tuzatish')}</span>
         </Button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-        <span>{isRu ? 'Где их видно:' : 'Qayerda ko‘rinadi:'}</span>
+        <span>{tx('qayerdaKorinadi')}</span>
         {links.map((link) => (
           <Link key={link.href} href={link.href} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, color: 'var(--color-primary-600)' }}>
             {link.label}
@@ -1459,7 +1410,8 @@ function PostedLinks({ isRu, onFix }: { isRu: boolean; onFix: () => void }) {
 
 // ─── Money ─────────────────────────────────────────────────────────────────
 
-function CashTable({ lines, isReadOnly, accounts, locale, isRu, onUpdate, onRemove }: SubledgerTableProps & { accounts: CashAccount[] }) {
+function CashTable({ lines, isReadOnly, accounts, locale, onUpdate, onRemove }: SubledgerTableProps & { accounts: CashAccount[] }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const filtered = linesWhere(lines, (l) => CASH_CATEGORIES.has(String(l.category)));
   const usable = accounts.filter((account) => isCashAccountCurrencyValid(account));
 
@@ -1467,8 +1419,8 @@ function CashTable({ lines, isReadOnly, accounts, locale, isRu, onUpdate, onRemo
     <table style={tableStyle}>
       <thead style={theadStyle}>
         <tr>
-          <th style={th({ minWidth: '260px' })}>{isRu ? 'Касса / счёт' : 'Kassa / hisob'}</th>
-          <th style={th({ minWidth: '220px', textAlign: 'right' })}>{isRu ? 'Сколько денег' : 'Qancha pul'}</th>
+          <th style={th({ minWidth: '260px' })}>{tx('kassaHisob')}</th>
+          <th style={th({ minWidth: '220px', textAlign: 'right' })}>{tx('qanchaPul')}</th>
           {!isReadOnly && <th style={th({ width: '50px' })}></th>}
         </tr>
       </thead>
@@ -1490,7 +1442,7 @@ function CashTable({ lines, isReadOnly, accounts, locale, isRu, onUpdate, onRemo
                   }}
                   style={{ width: '100%', minWidth: 240 }}
                   options={[
-                    { value: '', label: isRu ? 'Выберите кассу/банк' : 'Kassa yoki bankni tanlang' },
+                    { value: '', label: tx('kassaYokiBankniTanlang') },
                     ...usable.map((account) => ({
                       value: account.id,
                       label: (() => {
@@ -1510,12 +1462,12 @@ function CashTable({ lines, isReadOnly, accounts, locale, isRu, onUpdate, onRemo
                   decimals={2}
                   placeholder="0"
                   className="tabular-nums"
-                  aria-label={isRu ? 'Сумма' : 'Summa'}
+                  aria-label={tx('summa')}
                   style={field('180px', { fontWeight: 600, textAlign: 'right' })}
                 />
                 <span style={{ display: 'inline-block', minWidth: 36, marginLeft: 8, color: 'var(--color-text-secondary)', textAlign: 'left' }}>{line.currency || ''}</span>
               </td>
-              <RemoveCell isReadOnly={isReadOnly} isRu={isRu} onClick={() => onRemove(index)} />
+              <RemoveCell isReadOnly={isReadOnly} onClick={() => onRemove(index)} />
             </tr>
           ))}
       </tbody>
@@ -1531,23 +1483,23 @@ function InventoryTable({
   products,
   warehouses,
   locale,
-  isRu,
   onUpdate,
   onRemove,
   onCreateProduct,
 }: SubledgerTableProps & { products: Product[]; warehouses: Warehouse[]; onCreateProduct: (index: number) => void }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const filtered = linesWhere(lines, (l) => l.category === 'INVENTORY');
 
   return (
     <table style={tableStyle}>
       <thead style={theadStyle}>
         <tr>
-          <th style={th({ minWidth: '240px' })}>{isRu ? 'Товар' : 'Tovar'}</th>
-          {warehouses.length > 1 && <th style={th({ minWidth: '180px' })}>{isRu ? 'Склад' : 'Ombor'}</th>}
-          <th style={th({ width: '120px', textAlign: 'right' })}>{isRu ? 'Количество' : 'Miqdor'}</th>
-          <th style={th({ width: '140px', textAlign: 'right' })}>{isRu ? 'Цена за 1 шт. (закуп)' : '1 donasi (tannarx)'}</th>
-          <th style={th({ width: '110px' })}>{isRu ? 'Валюта' : 'Valyuta'}</th>
-          <th style={th({ width: '160px', textAlign: 'right' })}>{isRu ? 'Сумма' : 'Summa'}</th>
+          <th style={th({ minWidth: '240px' })}>{tx('tovar')}</th>
+          {warehouses.length > 1 && <th style={th({ minWidth: '180px' })}>{tx('ombor')}</th>}
+          <th style={th({ width: '120px', textAlign: 'right' })}>{tx('miqdor')}</th>
+          <th style={th({ width: '140px', textAlign: 'right' })}>{tx('n1DonasiTannarx')}</th>
+          <th style={th({ width: '110px' })}>{tx('valyuta')}</th>
+          <th style={th({ width: '160px', textAlign: 'right' })}>{tx('summa')}</th>
           {!isReadOnly && <th style={th({ width: '50px' })}></th>}
         </tr>
       </thead>
@@ -1561,10 +1513,10 @@ function InventoryTable({
                   searchable
                   onChange={(value) => onUpdate(index, 'productId', value)}
                   onCreateNew={!isReadOnly ? () => onCreateProduct(index) : undefined}
-                  createNewLabel={isRu ? 'Новый товар' : 'Yangi tovar qo‘shish'}
+                  createNewLabel={tx('yangiTovarQoshish')}
                   style={{ width: '100%' }}
                   options={[
-                    { value: '', label: isRu ? 'Выберите товар' : 'Tovarni tanlang' },
+                    { value: '', label: tx('tovarniTanlang') },
                     ...products.map((product) => ({
                       value: product.id,
                       label: `${product.sku ? `[${product.sku}] ` : ''}${localized(product.name, locale, 'Tovar')}`,
@@ -1580,7 +1532,7 @@ function InventoryTable({
                     onChange={(value) => onUpdate(index, 'warehouseId', value)}
                     style={{ width: '100%' }}
                     options={[
-                      { value: '', label: isRu ? 'Выберите склад' : 'Omborni tanlang' },
+                      { value: '', label: tx('omborniTanlang') },
                       ...warehouses.map((warehouse) => ({ value: warehouse.id, label: localized(warehouse.name, locale, 'Ombor') })),
                     ]}
                   />
@@ -1592,7 +1544,7 @@ function InventoryTable({
                   value={line.quantity || ''}
                   disabled={isReadOnly}
                   onValueChange={(value) => onUpdate(index, 'quantity', Number(value) || 0)}
-                  aria-label={isRu ? 'Количество' : 'Miqdor'}
+                  aria-label={tx('miqdor')}
                   style={field('130px', { textAlign: 'right' })}
                 />
               </td>
@@ -1612,16 +1564,16 @@ function InventoryTable({
                 <Select
                   options={CURRENCY_OPTIONS}
                   value={line.currency || ''}
-                  placeholder={isRu ? 'Валюта' : 'Valyuta'}
+                  placeholder={tx('valyuta')}
                   disabled={isReadOnly}
                   onChange={(value) => onUpdate(index, 'currency', value)}
-                  aria-label={isRu ? 'Валюта себестоимости' : 'Tannarx valyutasi'}
+                  aria-label={tx('tannarxValyutasi')}
                 />
               </td>
               <td style={{ ...td, textAlign: 'right', fontWeight: 600, color: 'var(--color-text-primary)' }} className="tabular-nums">
                 {formatCurrencyIfAvailable(Number(line.amount || 0), locale, line.currency) ?? '—'}
               </td>
-              <RemoveCell isReadOnly={isReadOnly} isRu={isRu} onClick={() => onRemove(index)} />
+              <RemoveCell isReadOnly={isReadOnly} onClick={() => onRemove(index)} />
             </tr>
           ))}
       </tbody>
@@ -1636,7 +1588,6 @@ function DebtsTable({
   isReadOnly,
   counterparties,
   locale,
-  isRu,
   onUpdate,
   onRemove,
   onCreateCounterparty,
@@ -1644,6 +1595,7 @@ function DebtsTable({
   counterparties: Counterparty[];
   onCreateCounterparty: (index: number, type: 'CUSTOMER' | 'SUPPLIER') => void;
 }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const filtered = linesWhere(lines, (l) => isCounterpartyLineKind(l.category));
   const kindOptions = (Object.keys(COUNTERPARTY_LINE_KINDS) as CounterpartyLineKind[]).map((kind) => ({
     value: kind,
@@ -1654,10 +1606,10 @@ function DebtsTable({
     <table style={tableStyle}>
       <thead style={theadStyle}>
         <tr>
-          <th style={th({ width: '240px' })}>{isRu ? 'Кто кому должен' : 'Kim kimga qarz'}</th>
-          <th style={th({ minWidth: '240px' })}>{isRu ? 'Клиент или поставщик' : 'Mijoz yoki yetkazib beruvchi'}</th>
-          <th style={th({ minWidth: '180px', textAlign: 'right' })}>{isRu ? 'Сумма' : 'Summa'}</th>
-          <th style={th({ width: '110px' })}>{isRu ? 'Валюта' : 'Valyuta'}</th>
+          <th style={th({ width: '240px' })}>{tx('kimKimgaQarz2')}</th>
+          <th style={th({ minWidth: '240px' })}>{tx('mijozYokiYetkazibBeruvchi')}</th>
+          <th style={th({ minWidth: '180px', textAlign: 'right' })}>{tx('summa')}</th>
+          <th style={th({ width: '110px' })}>{tx('valyuta')}</th>
           {!isReadOnly && <th style={th({ width: '50px' })}></th>}
         </tr>
       </thead>
@@ -1678,10 +1630,10 @@ function DebtsTable({
                     searchable
                     onChange={(value) => onUpdate(index, 'counterpartyId', value)}
                     onCreateNew={!isReadOnly ? () => onCreateCounterparty(index, side) : undefined}
-                    createNewLabel={isRu ? 'Новый контрагент' : 'Yangi kontragent qo‘shish'}
+                    createNewLabel={tx('yangiKontragentQoshish')}
                     style={{ width: '100%', maxWidth: '300px' }}
                     options={[
-                      { value: '', label: isRu ? 'Выберите контрагента' : 'Kontragentni tanlang' },
+                      { value: '', label: tx('kontragentniTanlang') },
                       ...counterpartiesForKind(kind, counterparties).map((counterparty) => ({
                         value: counterparty.id,
                         label: counterparty.name,
@@ -1706,12 +1658,12 @@ function DebtsTable({
                   <Select
                     options={CURRENCY_OPTIONS}
                     value={line.currency || ''}
-                    placeholder={isRu ? 'Валюта' : 'Valyuta'}
+                    placeholder={tx('valyuta')}
                     disabled={isReadOnly}
                     onChange={(currency) => onUpdate(index, 'currency', currency)}
                   />
                 </td>
-                <RemoveCell isReadOnly={isReadOnly} isRu={isRu} onClick={() => onRemove(index)} />
+                <RemoveCell isReadOnly={isReadOnly} onClick={() => onRemove(index)} />
               </tr>
             );
           })}
@@ -1726,13 +1678,13 @@ function FixedAssetsTable({
   lines,
   isReadOnly,
   locale,
-  isRu,
   currency,
   fixedAssets,
   onUpdate,
   onRemove,
   onCreateAsset,
 }: SubledgerTableProps & { fixedAssets: FixedAsset[]; currency?: string; onCreateAsset: (index: number) => void }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const filtered = linesWhere(lines, (l) => l.category === 'FIXED_ASSET');
 
   return (
@@ -1742,18 +1694,16 @@ function FixedAssetsTable({
       data-testid="fixed-asset-depreciation-notice"
       style={{ margin: '0 0 var(--space-3)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--color-warning-50)', color: 'var(--color-warning-700)', fontSize: 'var(--text-sm)' }}
     >
-      {isRu
-        ? 'Выберите из списка или нажмите «Новое средство» и впишите цену покупки и износ (кнопка «Рассчитать» посчитает). Амортизация не рассчитывается автоматически и после проведения.'
-        : 'Ro‘yxatdan tanlang yoki «Yangi asosiy vosita»ni bosib, sotib olingan narxi va eskirishini yozing («Hisoblash» tugmasi hisoblab beradi). Eskirish tizimda avtomatik hisoblanmaydi, tasdiqlangandan keyin ham.'}
+      {tx('royxatdanTanlangYokiYangiAsosiy')}
     </p>
     <table style={tableStyle}>
       <thead style={theadStyle}>
         <tr>
-          <th style={th({ minWidth: '260px' })}>{isRu ? 'Что это' : 'Nima'}</th>
-          <th style={th({ width: '140px' })}>{isRu ? 'Инв. номер' : 'Inv. raqam'}</th>
-          <th style={th({ width: '160px', textAlign: 'right' })}>{isRu ? 'Купили за' : 'Olingan narxi'}</th>
-          <th style={th({ width: '160px', textAlign: 'right' })}>{isRu ? 'Износ' : 'Eskirgan qismi'}</th>
-          <th style={th({ width: '160px', textAlign: 'right' })}>{isRu ? 'Стоит сейчас' : 'Hozirgi qiymati'}</th>
+          <th style={th({ minWidth: '260px' })}>{tx('nima')}</th>
+          <th style={th({ width: '140px' })}>{tx('invRaqam')}</th>
+          <th style={th({ width: '160px', textAlign: 'right' })}>{tx('olinganNarxi')}</th>
+          <th style={th({ width: '160px', textAlign: 'right' })}>{tx('eskirganQismi')}</th>
+          <th style={th({ width: '160px', textAlign: 'right' })}>{tx('hozirgiQiymati')}</th>
           {!isReadOnly && <th style={th({ width: '50px' })}></th>}
         </tr>
       </thead>
@@ -1773,11 +1723,11 @@ function FixedAssetsTable({
                       disabled={isReadOnly}
                       onChange={(value) => onUpdate(index, 'fixedAssetId', value)}
                       onCreateNew={!isReadOnly ? () => onCreateAsset(index) : undefined}
-                      createNewLabel={isRu ? 'Новое средство' : 'Yangi asosiy vosita'}
+                      createNewLabel={tx('yangiAsosiyVosita')}
                       searchable
                       style={{ width: '100%' }}
                       options={[
-                        { value: '', label: isRu ? 'Выберите средство' : 'Vositani tanlang' },
+                        { value: '', label: tx('vositaniTanlang') },
                         ...fixedAssets.map((asset) => ({ value: asset.id, label: asset.name, description: asset.inventoryNumber })),
                       ]}
                     />
@@ -1786,21 +1736,21 @@ function FixedAssetsTable({
                 <td style={{ ...td, color: 'var(--color-text-secondary)' }}>{line.contractNumber || '—'}</td>
                 {/* Values come from the register (D6): shown, not typed. */}
                 <td style={{ ...td, textAlign: 'right' }} className="tabular-nums">
-                  {line.fixedAssetId ? formatCurrency(initCost, locale, 'UZS') : '—'}
+                  {line.fixedAssetId ? formatCurrency(initCost, locale, LEDGER_CURRENCY) : '—'}
                 </td>
                 <td style={{ ...td, textAlign: 'right', color: 'var(--color-error-700)' }} className="tabular-nums">
-                  {line.fixedAssetId ? formatCurrency(accDep, locale, 'UZS') : '—'}
+                  {line.fixedAssetId ? formatCurrency(accDep, locale, LEDGER_CURRENCY) : '—'}
                 </td>
                 <td style={{ ...td, textAlign: 'right', fontWeight: 700, color: overDepreciated ? 'var(--color-error-700)' : 'var(--color-success-700)' }} className="tabular-nums">
                   {overDepreciated ? (
-                    <span data-testid="fixed-asset-over-depreciated">{isRu ? 'Амортизация больше стоимости' : 'Eskirish qiymatdan katta'}</span>
+                    <span data-testid="fixed-asset-over-depreciated">{tx('eskirishQiymatdanKatta')}</span>
                   ) : line.fixedAssetId ? (
                     formatCurrencyIfAvailable(netBookValue, locale, line.currency, currency) ?? '—'
                   ) : (
                     '—'
                   )}
                 </td>
-                <RemoveCell isReadOnly={isReadOnly} isRu={isRu} onClick={() => onRemove(index)} />
+                <RemoveCell isReadOnly={isReadOnly} onClick={() => onRemove(index)} />
               </tr>
             );
           })}
@@ -1817,18 +1767,17 @@ function FixedAssetsTable({
  * the opening date (B6, owner option c); the user may change it.
  */
 function NewFixedAssetModal({
-  isRu,
   openingDate,
   requestOptions,
   onClose,
   onCreated,
 }: {
-  isRu: boolean;
   openingDate: string;
   requestOptions: { token?: string; tenantId?: string; locale: Locale };
   onClose: () => void;
   onCreated: (asset: FixedAsset) => void;
 }) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const [name, setName] = useState('');
   const [inventoryNumber, setInventoryNumber] = useState('');
   const [acquisitionDate, setAcquisitionDate] = useState('');
@@ -1851,11 +1800,11 @@ function NewFixedAssetModal({
 
   const submit = async () => {
     if (!name.trim() || !inventoryNumber.trim() || !(Number(initialCost) > 0)) {
-      toast.error(isRu ? 'Укажите название, инвентарный номер и стоимость' : 'Nomi, inventar raqami va qiymatini kiriting');
+      toast.error(tx('nomiInventarRaqamiVaQiymatini'));
       return;
     }
     if (overDepreciated) {
-      toast.error(isRu ? 'Амортизация не может превышать стоимость' : 'Eskirish qiymatdan katta bo‘lishi mumkin emas');
+      toast.error(tx('eskirishQiymatdanKattaBolishiMumkin'));
       return;
     }
     setSaving(true);
@@ -1873,57 +1822,57 @@ function NewFixedAssetModal({
           depreciationMethod: 'STRAIGHT_LINE',
         }),
       });
-      toast.success(isRu ? 'Средство добавлено в реестр' : 'Vosita reyestrga qo‘shildi');
+      toast.success(tx('vositaReyestrgaQoshildi'));
       onCreated(asset);
     } catch (e) {
-      toast.error(errorMessage(e) || (isRu ? 'Не удалось создать средство' : 'Vositani yaratib bo‘lmadi'));
+      toast.error(errorMessage(e) || (tx('vositaniYaratibBolmadi')));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal icon={<Building2 size={20} />} isOpen title={isRu ? 'Новое основное средство' : 'Yangi asosiy vosita'} onClose={onClose}
+    <Modal icon={<Building2 size={20} />} isOpen title={tx('yangiAsosiyVosita2')} onClose={onClose}
       footer={
         <>
           <Button data-dialog-cancel variant="secondary" onClick={onClose}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tx('bekorQilish')}
           </Button>
           <Button variant="primary" onClick={submit} disabled={saving}>
-            {saving ? (isRu ? 'Сохранение...' : 'Saqlanmoqda...') : isRu ? 'Добавить' : 'Qo‘shish'}
+            {saving ? (tx('saqlanmoqda')) : tx('qoshish')}
           </Button>
         </>
       }
     >
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)', padding: 'var(--space-1)' }}>
         <div style={{ gridColumn: '1 / -1' }}>
-          {label(isRu ? 'Название' : 'Nomi')}
-          <Input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isRu ? 'Например: лазерный станок' : 'Masalan: lazerli kesish stanogi'} />
+          {label(tx('nomi'))}
+          <Input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={tx('masalanLazerliKesishStanogi')} />
         </div>
         <div>
-          {label(isRu ? 'Инвентарный номер' : 'Inventar raqami')}
+          {label(tx('inventarRaqami'))}
           <Input type="text" value={inventoryNumber} onChange={(e) => setInventoryNumber(e.target.value)} />
         </div>
         <div>
-          {label(isRu ? 'Дата приобретения' : 'Olingan sana')}
+          {label(tx('olinganSana'))}
           <DatePicker value={acquisitionDate} onChange={setAcquisitionDate} />
         </div>
         <div>
-          {label(isRu ? 'Первоначальная стоимость (UZS)' : 'Boshlang‘ich qiymat (UZS)')}
+          {label(tx('boshlangichQiymatUzs'))}
           <CurrencyInput value={initialCost} onChange={(v) => setInitialCost(v)} min={0} decimals={2} placeholder="0" style={field('100%', { textAlign: 'right' })} />
         </div>
         <div>
-          {label(isRu ? 'Срок службы (мес.)' : 'Foydalanish muddati (oy)')}
+          {label(tx('foydalanishMuddatiOy'))}
           <QuantityInput
-            unit={isRu ? 'мес.' : 'oy'}
+            unit={tx('oy')}
             value={usefulLifeMonths}
             onValueChange={setUsefulLifeMonths}
             decimals={0}
-            aria-label={isRu ? 'Срок службы' : 'Foydalanish muddati'}
+            aria-label={tx('foydalanishMuddati')}
           />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
-          {label(isRu ? `Накопленная амортизация на ${openingDate} (UZS)` : `${openingDate} holatiga jamg‘arilgan eskirish (UZS)`)}
+          {label(tx('holatigaJamgarilganEskirishUzs', { openingDate: String(openingDate) }))}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <CurrencyInput
               value={accumulatedDepreciation}
@@ -1939,10 +1888,10 @@ function NewFixedAssetModal({
               disabled={suggestion === null}
               onClick={() => suggestion !== null && setAccumulatedDepreciation(suggestion)}
               style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
-              title={isRu ? 'Линейный метод: стоимость × месяцы использования ÷ срок службы' : 'Chiziqli usul: qiymat × foydalanilgan oylar ÷ foydalanish muddati'}
+              title={tx('chiziqliUsulQiymatFoydalanilganOylar')}
             >
               <Calculator size={14} />
-              {isRu ? 'Рассчитать' : 'Hisoblash'}
+              {tx('hisoblash')}
             </Button>
           </div>
         </div>
@@ -1953,16 +1902,17 @@ function NewFixedAssetModal({
 
 // ─── Capital & other ───────────────────────────────────────────────────────
 
-function OtherTable({ lines, isReadOnly, isRu, onUpdate, onRemove }: SubledgerTableProps) {
+function OtherTable({ lines, isReadOnly, onUpdate, onRemove }: SubledgerTableProps) {
+  const tx = useTranslations('screens.openingBalancesPage');
   const filtered = linesWhere(lines, (l) => OTHER_CATEGORIES.has(String(l.category)));
 
   return (
     <table style={tableStyle}>
       <thead style={theadStyle}>
         <tr>
-          <th style={th({ width: '240px' })}>{isRu ? 'Что это' : 'Nima'}</th>
-          <th style={th({ minWidth: '220px' })}>{isRu ? 'Описание' : 'Tavsif'}</th>
-          <th style={th({ minWidth: '180px', textAlign: 'right' })}>{isRu ? 'Сумма (UZS)' : 'Summa (UZS)'}</th>
+          <th style={th({ width: '240px' })}>{tx('nima')}</th>
+          <th style={th({ minWidth: '220px' })}>{tx('tavsif')}</th>
+          <th style={th({ minWidth: '180px', textAlign: 'right' })}>{tx('summaUzs')}</th>
           {!isReadOnly && <th style={th({ width: '50px' })}></th>}
         </tr>
       </thead>
@@ -1976,9 +1926,9 @@ function OtherTable({ lines, isReadOnly, isRu, onUpdate, onRemove }: SubledgerTa
                   onChange={(value) => onUpdate(index, 'category', value)}
                   style={{ width: '100%' }}
                   options={[
-                    { value: 'EQUITY', label: isRu ? 'Уставный капитал' : 'Ustav kapitali' },
-                    { value: 'OTHER_ASSET', label: isRu ? 'Прочее, что есть у компании' : 'Kompaniyada bor boshqa narsa', description: isRu ? 'Например: переплата налога' : 'Masalan: soliq ortiqcha to‘lovi' },
-                    { value: 'OTHER_LIABILITY', label: isRu ? 'Прочий долг компании' : 'Kompaniyaning boshqa qarzi', description: isRu ? 'Например: зарплата или налог к уплате' : 'Masalan: to‘lanmagan ish haqi yoki soliq' },
+                    { value: 'EQUITY', label: tx('ustavKapitali') },
+                    { value: 'OTHER_ASSET', label: tx('kompaniyadaBorBoshqaNarsa'), description: tx('masalanSoliqOrtiqchaTolovi') },
+                    { value: 'OTHER_LIABILITY', label: tx('kompaniyaningBoshqaQarzi'), description: tx('masalanTolanmaganIshHaqiYoki') },
                   ]}
                 />
               </td>
@@ -1987,9 +1937,8 @@ function OtherTable({ lines, isReadOnly, isRu, onUpdate, onRemove }: SubledgerTa
                   line={line}
                   index={index}
                   isReadOnly={isReadOnly}
-                  isRu={isRu}
                   onUpdate={onUpdate}
-                  placeholder={isRu ? 'Например: переплата по налогу...' : 'Masalan: soliq ortiqcha to‘lovi...'}
+                  placeholder={tx('masalanSoliqOrtiqchaTolovi2')}
                 />
               </td>
               <td style={{ ...td, textAlign: 'right' }}>
@@ -2004,7 +1953,7 @@ function OtherTable({ lines, isReadOnly, isRu, onUpdate, onRemove }: SubledgerTa
                   style={field('180px', { fontWeight: 600, textAlign: 'right' })}
                 />
               </td>
-              <RemoveCell isReadOnly={isReadOnly} isRu={isRu} onClick={() => onRemove(index)} />
+              <RemoveCell isReadOnly={isReadOnly} onClick={() => onRemove(index)} />
             </tr>
           ))}
       </tbody>

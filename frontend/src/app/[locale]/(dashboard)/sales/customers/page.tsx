@@ -13,7 +13,7 @@ import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { usePersistentState } from '@/lib/usePersistentState';
 import { LoadError } from '@/components/ui/LoadError';
-import { formatCurrency, formatDate, errorMessage } from '@/lib/utils';
+import { formatCurrency, formatDate, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -57,14 +57,14 @@ interface CustomerProfile {
 
 /** Debt per currency: positive = the customer owes us, negative = an advance we hold. */
 function DebtLines({ balances, locale }: { balances: NonNullable<Customer['balancesByCurrency']>; locale: 'uz' | 'ru' }) {
-  const isRu = locale === 'ru';
+  const tx = useTranslations('screens.salesCustomersPage');
   const lines = balances.filter((b) => b.customerDebt !== 0);
-  if (lines.length === 0) return <span style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Нет долга' : 'Qarz yo‘q'}</span>;
+  if (lines.length === 0) return <span style={{ color: 'var(--color-text-secondary)' }}>{tx('qarzYoq')}</span>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
       {lines.map((b) => (
         <span key={b.currency} className="tabular-nums" style={{ fontWeight: 'var(--font-semibold)', color: b.customerDebt > 0 ? 'var(--color-warning-700)' : 'var(--color-info-700)', whiteSpace: 'nowrap' }}>
-          {b.customerDebt > 0 ? '' : isRu ? 'Аванс ' : 'Avans '}
+          {b.customerDebt > 0 ? '' : tx('avans')}
           {formatCurrency(Math.abs(b.customerDebt), locale, b.currency)}
         </span>
       ))}
@@ -75,9 +75,9 @@ function DebtLines({ balances, locale }: { balances: NonNullable<Customer['balan
 const FILTER_DEFAULTS = { show: '' };
 
 export default function CustomersPage() {
+  const tx = useTranslations('screens.salesCustomersPage');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const confirm = useConfirm();
 
@@ -99,21 +99,19 @@ export default function CustomersPage() {
   const handleDeleteCustomer = async (customer: Customer) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Удалить клиента?' : 'Mijoz o‘chirilsinmi?',
-      description: isRu
-        ? `Клиент «${customer.name}» будет удалён. Если у него есть документы или долг, система не даст удалить.`
-        : `«${customer.name}» mijozi o‘chiriladi. Unda hujjatlar yoki qarz bo‘lsa, tizim o‘chirishga ruxsat bermaydi.`,
+      title: tx('mijozOchirilsinmi'),
+      description: tx('mijoziOchiriladiUndaHujjatlarYoki', { name: String(customer.name) }),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('ochirish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!ok) return;
     try {
       await apiFetch(`/sales/counterparties/${customer.id}`, { method: 'DELETE', token, tenantId: company.id, locale });
-      toast.success(isRu ? `Клиент «${customer.name}» удалён` : `«${customer.name}» mijozi o‘chirildi`);
+      toast.success(tx('mijoziOchirildi', { name: String(customer.name) }));
       fetchCustomers();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Не удалось удалить клиента' : 'Mijozni o‘chirib bo‘lmadi'));
+      toast.error(errorMessage(err) || (tx('mijozniOchiribBolmadi')));
     }
   };
 
@@ -140,21 +138,21 @@ export default function CustomersPage() {
     items.length > 0 ? items.map((item) => formatCurrency(item.amount, locale, item.currency)).join(' · ') : '—';
   const newButton = (
     <Button onClick={() => setIsCreateOpen(true)}>
-      <Plus size={16} aria-hidden /> {isRu ? 'Новый клиент' : 'Yangi mijoz'}
+      <Plus size={16} aria-hidden /> {tx('yangiMijoz')}
     </Button>
   );
 
   const columns: Column<Customer>[] = [
     {
       key: 'name',
-      label: isRu ? 'Клиент' : 'Mijoz',
+      label: tx('mijoz'),
       primary: true,
       locked: true,
       sortValue: (c) => c.name,
       render: (c) => (
         <div>
           <div className="rd-doc-no">{c.name}</div>
-          {c.type === 'BOTH' && <div className="rd-sub">{isRu ? 'Также поставщик' : 'Yetkazib beruvchi ham'}</div>}
+          {c.type === 'BOTH' && <div className="rd-sub">{tx('yetkazibBeruvchiHam')}</div>}
         </div>
       ),
     },
@@ -171,7 +169,7 @@ export default function CustomersPage() {
     { key: 'debt', label: tIn('mijoz_qarzi'), numeric: true, sortValue: debtValue, render: (c) => <DebtLines balances={c.balancesByCurrency || []} locale={locale} /> },
     {
       key: 'actions',
-      label: isRu ? 'Действия' : 'Amallar',
+      label: tx('amallar'),
       locked: true,
       render: (c) => (
         <div className="rd-row-actions">
@@ -198,18 +196,18 @@ export default function CustomersPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Клиенты' : 'Mijozlar'}
+        title={tx('mijozlar')}
         subtitle={tIn('kimga_sotasiz_aloqa_qarz_va_xari')}
         actions={newButton}
       />
 
       <StatCardGrid label={tl('summary')} count={2}>
         <StatCard
-          label={isRu ? 'Нам должны' : 'Bizga qarz'}
+          label={tx('bizgaQarz')}
           value={Object.keys(receivablesByCurrency).length > 0 ? <MultiCurrencyValue inherit items={Object.entries(receivablesByCurrency).map(([currency, amount]) => ({ currency, amount }))} locale={locale} /> : '—'}
           secondary={tc('owesUsHint', { count: customersWithDebt })}
         />
-        <StatCard label={isRu ? 'Всего клиентов' : 'Jami mijozlar'} value={customers.length} />
+        <StatCard label={tx('jamiMijozlar')} value={customers.length} />
       </StatCardGrid>
 
       <FilterBar
@@ -237,7 +235,7 @@ export default function CustomersPage() {
             caption={tc('rowHint')}
             empty={
               customers.length === 0 ? (
-                <EmptyState icon={Users} title={isRu ? 'Клиентов пока нет' : 'Hozircha mijozlar yo‘q'} description={tIn('mijoz_qoshing_uni_sotuvda_tanlas')} action={newButton} />
+                <EmptyState icon={Users} title={tx('hozirchaMijozlarYoq')} description={tIn('mijoz_qoshing_uni_sotuvda_tanlas')} action={newButton} />
               ) : (
                 <EmptyState compact title={tl('nothingFound')} description={tl('nothingFoundHint')} />
               )
@@ -270,16 +268,16 @@ export default function CustomersPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
               <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 'var(--space-3)', background: 'var(--color-bg-tertiary)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-4)' }}>
                 {[
-                  { label: isRu ? 'Продано' : 'Sotildi', value: formatByCurrency(profile.metrics.totalSalesByCurrency) },
-                  { label: isRu ? 'Оплачено' : 'To‘landi', value: formatByCurrency(profile.metrics.totalPaidByCurrency) },
+                  { label: tx('sotildi'), value: formatByCurrency(profile.metrics.totalSalesByCurrency) },
+                  { label: tx('tolandi'), value: formatByCurrency(profile.metrics.totalPaidByCurrency) },
                   {
-                    label: isRu ? 'Долг' : 'Qarz',
+                    label: tx('qarz'),
                     value: <DebtLines balances={profile.metrics.balancesByCurrency} locale={locale} />,
                   },
-                  { label: isRu ? 'Возвраты' : 'Qaytarishlar', value: formatByCurrency(profile.metrics.totalReturnedByCurrency) },
+                  { label: tx('qaytarishlar'), value: formatByCurrency(profile.metrics.totalReturnedByCurrency) },
                   {
-                    label: isRu ? 'Валовая прибыль' : 'Yalpi foyda',
-                    value: formatCurrency(profile.metrics.grossProfit, locale, 'UZS'),
+                    label: tx('yalpiFoyda'),
+                    value: formatCurrency(profile.metrics.grossProfit, locale, LEDGER_CURRENCY),
                     color: profile.metrics.grossProfit < 0 ? 'var(--color-error-700)' : undefined,
                   },
                 ].map((m) => (
@@ -291,18 +289,18 @@ export default function CustomersPage() {
               </dl>
 
               <div>
-                <h3 style={{ fontWeight: 'var(--font-semibold)', marginBottom: 10 }}>{isRu ? 'Последние продажи' : 'So‘nggi sotuvlar'}</h3>
+                <h3 style={{ fontWeight: 'var(--font-semibold)', marginBottom: 10 }}>{tx('songgiSotuvlar')}</h3>
                 {profile.invoices.length === 0 ? (
-                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Продаж этому клиенту ещё не было.' : 'Bu mijozga hali sotuv bo‘lmagan.'}</p>
+                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{tx('buMijozgaHaliSotuvBolmagan')}</p>
                 ) : (
                   <div style={{ overflowX: 'auto' }}>
                     <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <th scope="col" style={th}>{isRu ? '№ документа' : 'Hujjat №'}</th>
-                          <th scope="col" style={th}>{isRu ? 'Дата' : 'Sana'}</th>
-                          <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Сумма' : 'Summa'}</th>
-                          <th scope="col" style={th}>{isRu ? 'Статус' : 'Holati'}</th>
+                          <th scope="col" style={th}>{tx('hujjatNo')}</th>
+                          <th scope="col" style={th}>{tx('sana')}</th>
+                          <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('summa')}</th>
+                          <th scope="col" style={th}>{tx('holati')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -311,9 +309,9 @@ export default function CustomersPage() {
                             <td data-primary style={{ padding: '8px 14px', fontWeight: 'var(--font-semibold)' }}>
                               <Link href={`/sales/${inv.id}`} style={{ color: 'var(--color-primary-700)' }}>{inv.invoiceNumber}</Link>
                             </td>
-                            <td data-label={isRu ? 'Дата' : 'Sana'} style={{ padding: '8px 14px', color: 'var(--color-text-secondary)' }}>{formatDate(inv.invoiceDate, locale)}</td>
-                            <td data-label={isRu ? 'Сумма' : 'Summa'} style={{ padding: '8px 14px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }} className="tabular-nums">{formatCurrency(Number(inv.totalAmount), locale, inv.currency)}</td>
-                            <td data-label={isRu ? 'Статус' : 'Holati'} style={{ padding: '8px 14px' }}><DocumentStatusBadge status={inv.status} locale={locale} /></td>
+                            <td data-label={tx('sana')} style={{ padding: '8px 14px', color: 'var(--color-text-secondary)' }}>{formatDate(inv.invoiceDate, locale)}</td>
+                            <td data-label={tx('summa')} style={{ padding: '8px 14px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }} className="tabular-nums">{formatCurrency(Number(inv.totalAmount), locale, inv.currency)}</td>
+                            <td data-label={tx('holati')} style={{ padding: '8px 14px' }}><DocumentStatusBadge status={inv.status} locale={locale} /></td>
                           </tr>
                         ))}
                       </tbody>

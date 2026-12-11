@@ -8,10 +8,7 @@ const auth = { token: 'tok', company: { id: 'tenant-1' }, user: { id: 'u1' }, ha
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => () => Promise.resolve(true) }));
 vi.mock('@/context/ToastContext', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 
 import JournalPage from './page';
 

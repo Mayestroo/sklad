@@ -16,6 +16,7 @@ import { ErrorState, FieldRow, FormKeyboardToolbar, Loading, money } from '@/ui/
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { radius, type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 /**
  * Pays a posted purchase receipt from a cash account in the receipt's
@@ -53,7 +54,7 @@ export default function PayPurchase() {
   const account = list.find((a) => a.id === accountId);
   const amount = parseDecimal(amountText);
   const rate = parseDecimal(rateText);
-  const needsRate = !!r && r.currency !== 'UZS';
+  const needsRate = !!r && r.currency !== LEDGER_CURRENCY;
 
   const pay = useMutation({
     mutationFn: () =>

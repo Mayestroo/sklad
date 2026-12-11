@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { formatDmy, formatRange, maskDmy, orderedRange, parseDmy } from '@/lib/date-range';
+import { useTranslations } from 'next-intl';
 
 export interface DateRangeFieldProps {
   label: string;
@@ -32,7 +33,7 @@ const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(
  * the end. Esc closes, focus returns to the field.
  */
 export function DateRangeField({ label, from, to, onChange, locale, style }: DateRangeFieldProps) {
-  const isRu = locale === 'ru';
+  const tr = useTranslations('screens.DateRangeField');
   const id = useId();
   const [open, setOpen] = useState(false);
   // Typed text; when the value changes from outside, it shows that value again.
@@ -110,14 +111,14 @@ export function DateRangeField({ label, from, to, onChange, locale, style }: Dat
         >
           <Calendar size={15} aria-hidden style={{ color: 'var(--color-text-secondary)', flexShrink: 0 }} />
           <span style={{ color: text ? 'var(--color-text-primary)' : 'var(--color-text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {text || (isRu ? 'дд.мм.гггг – дд.мм.гггг' : 'kk.oo.yyyy – kk.oo.yyyy')}
+            {text || (tr('kkOoYyyyKkOo'))}
           </span>
         </button>
         {(from || to) && (
           <button
             type="button"
-            aria-label={isRu ? 'Очистить даты' : 'Sanalarni tozalash'}
-            title={isRu ? 'Очистить даты' : 'Sanalarni tozalash'}
+            aria-label={tr('sanalarniTozalash')}
+            title={tr('sanalarniTozalash')}
             onClick={() => commit('', '')}
             style={{ width: 40, height: 40, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer', borderRadius: 'var(--radius-md)' }}
           >
@@ -135,10 +136,10 @@ export function DateRangeField({ label, from, to, onChange, locale, style }: Dat
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
             {(['from', 'to'] as const).map((side) => (
               <label key={side} style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                {side === 'from' ? (isRu ? 'С' : 'Boshlanish') : isRu ? 'По' : 'Tugash'}
+                {side === 'from' ? (tr('boshlanish')) : tr('tugash')}
                 <input
                   inputMode="numeric"
-                  placeholder={isRu ? 'дд.мм.гггг' : 'kk.oo.yyyy'}
+                  placeholder={tr('kkOoYyyy')}
                   value={side === 'from' ? text$.fromText : text$.toText}
                   onFocus={() => setPicking(side)}
                   onChange={(e) => {
@@ -154,13 +155,13 @@ export function DateRangeField({ label, from, to, onChange, locale, style }: Dat
             ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <button type="button" aria-label={isRu ? 'Предыдущий месяц' : 'Oldingi oy'} title={isRu ? 'Предыдущий месяц' : 'Oldingi oy'} onClick={() => shift(-1)} style={navButton}>
+            <button type="button" aria-label={tr('oldingiOy')} title={tr('oldingiOy')} onClick={() => shift(-1)} style={navButton}>
               <ChevronLeft size={16} aria-hidden />
             </button>
             <strong style={{ fontSize: 'var(--text-sm)' }}>
               {MONTHS[locale][view.month]} {view.year}
             </strong>
-            <button type="button" aria-label={isRu ? 'Следующий месяц' : 'Keyingi oy'} title={isRu ? 'Следующий месяц' : 'Keyingi oy'} onClick={() => shift(1)} style={navButton}>
+            <button type="button" aria-label={tr('keyingiOy')} title={tr('keyingiOy')} onClick={() => shift(1)} style={navButton}>
               <ChevronRight size={16} aria-hidden />
             </button>
           </div>
@@ -191,7 +192,7 @@ export function DateRangeField({ label, from, to, onChange, locale, style }: Dat
             })}
           </div>
           <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 8 }}>
-            {picking === 'from' ? (isRu ? 'Выберите дату начала' : 'Boshlanish sanasini tanlang') : isRu ? 'Выберите дату окончания' : 'Tugash sanasini tanlang'}
+            {picking === 'from' ? (tr('boshlanishSanasiniTanlang')) : tr('tugashSanasiniTanlang')}
           </div>
         </div>
       )}

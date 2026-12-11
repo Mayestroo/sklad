@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
 import { Modal } from '@/components/ui/Modal';
@@ -58,8 +58,8 @@ export function SupplierProfileDrawer({
   onClose,
   supplierId,
 }: SupplierProfileDrawerProps) {
+  const tx = useTranslations('screens.SupplierProfileDrawer');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   // Keyed by supplier: another supplier never shows the previous profile.
   const profileQuery = useApiQuery<SupplierProfileData>(supplierId ? `/purchases/suppliers/${supplierId}` : null);
@@ -73,7 +73,7 @@ export function SupplierProfileDrawer({
     <Modal icon={<Truck size={20} />}
       isOpen={isOpen}
       onClose={onClose}
-      title={data?.supplier.name || (isRu ? 'Профиль поставщика' : 'Yetkazib beruvchi profili')}
+      title={data?.supplier.name || (tx('yetkazibBeruvchiProfili'))}
       size="xl"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)', width: '100%' }}>
@@ -81,11 +81,11 @@ export function SupplierProfileDrawer({
           <LoadError error={profileQuery.error} onRetry={() => void profileQuery.refetch()} retrying={profileQuery.isFetching} />
         ) : loading ? (
           <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-            {isRu ? 'Загрузка профиля...' : 'Profil yuklanmoqda...'}
+            {tx('profilYuklanmoqda')}
           </div>
         ) : !data ? (
           <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-            {isRu ? 'Данные не найдены' : 'Ma\'lumot topilmadi'}
+            {tx('malumotTopilmadi')}
           </div>
         ) : (
           <>
@@ -96,11 +96,11 @@ export function SupplierProfileDrawer({
                 items.length === 0 ? '0' : items.map((t) => formatCurrency(t.amount, locale, t.currency)).join(' · ');
               const debts = data.metrics.balancesByCurrency.filter((balance) => balance.supplierDebt !== 0);
               return (
-                <StatCardGrid label={isRu ? 'Сводка по поставщику' : 'Yetkazib beruvchi bo‘yicha'} count={3}>
-                  <StatCard label={isRu ? 'Общая сумма закупок' : 'Jami xaridlar summasi'} value={perCurrency(data.metrics.totalPurchasedByCurrency)} />
-                  <StatCard label={isRu ? 'Оплаченная сумма' : 'To‘langan summa'} value={perCurrency(data.metrics.totalPaidByCurrency)} />
+                <StatCardGrid label={tx('yetkazibBeruvchiBoyicha')} count={3}>
+                  <StatCard label={tx('jamiXaridlarSummasi')} value={perCurrency(data.metrics.totalPurchasedByCurrency)} />
+                  <StatCard label={tx('tolanganSumma')} value={perCurrency(data.metrics.totalPaidByCurrency)} />
                   <StatCard
-                    label={isRu ? 'Наш долг' : 'Bizning qarzimiz'}
+                    label={tx('bizningQarzimiz')}
                     value={
                       debts.length > 0 ? (
                         <span className="mcv">
@@ -112,7 +112,7 @@ export function SupplierProfileDrawer({
                         </span>
                       ) : null
                     }
-                    secondary={debts.some((balance) => balance.supplierDebt < 0) ? (isRu ? 'Минус — наш аванс поставщику' : 'Minus — yetkazib beruvchiga avansimiz') : undefined}
+                    secondary={debts.some((balance) => balance.supplierDebt < 0) ? (tx('minusYetkazibBeruvchigaAvansimiz')) : undefined}
                   />
                 </StatCardGrid>
               );
@@ -138,7 +138,7 @@ export function SupplierProfileDrawer({
                   transition: 'all 0.15s ease',
                 }}
               >
-                {isRu ? 'Реквизиты и договоры' : 'Rekvizitlar & Shartnomalar'}
+                {tx('rekvizitlarShartnomalar')}
               </button>
               <button
                 type="button"
@@ -158,7 +158,7 @@ export function SupplierProfileDrawer({
                   transition: 'all 0.15s ease',
                 }}
               >
-                {isRu ? 'История закупок' : 'Xaridlar tarixi'} ({data.receipts.length})
+                {tx('xaridlarTarixi')} ({data.receipts.length})
               </button>
               <button
                 type="button"
@@ -178,7 +178,7 @@ export function SupplierProfileDrawer({
                   transition: 'all 0.15s ease',
                 }}
               >
-                {isRu ? 'История платежей' : 'To\'lovlar Tarixi'} ({data.payments.length})
+                {tx('tolovlarTarixi')} ({data.payments.length})
               </button>
               <button
                 type="button"
@@ -198,7 +198,7 @@ export function SupplierProfileDrawer({
                   transition: 'all 0.15s ease',
                 }}
               >
-                {isRu ? 'Возвраты' : 'Qaytarishlar'} ({data.returns.length})
+                {tx('qaytarishlar')} ({data.returns.length})
               </button>
             </div>
 
@@ -210,16 +210,16 @@ export function SupplierProfileDrawer({
                   <strong style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-primary)' }}>{data.supplier.inn || '—'}</strong>
                 </div>
                 <div style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', backgroundColor: 'var(--color-bg-tertiary)' }}>
-                  <div style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', marginBottom: '4px' }}>{isRu ? 'Телефон' : 'Telefon'}</div>
+                  <div style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', marginBottom: '4px' }}>{tx('telefon')}</div>
                   <strong style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-primary)' }}>{data.supplier.phone || '—'}</strong>
                 </div>
                 <div style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', backgroundColor: 'var(--color-bg-tertiary)' }}>
-                  <div style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', marginBottom: '4px' }}>{isRu ? 'Расчётный счёт / МФО' : 'Bank Hisob raqami / MFO'}</div>
+                  <div style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', marginBottom: '4px' }}>{tx('bankHisobRaqamiMfo')}</div>
                   <strong style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-primary)', display: 'block' }}>{data.supplier.bankAccount || '—'}</strong>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '4px' }}>MFO: {data.supplier.mfo || '—'} {data.supplier.bankName ? `(${data.supplier.bankName})` : ''}</div>
                 </div>
                 <div style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', backgroundColor: 'var(--color-bg-tertiary)' }}>
-                  <div style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', marginBottom: '4px' }}>{isRu ? 'Юридический адрес' : 'Yuridik manzil'}</div>
+                  <div style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', marginBottom: '4px' }}>{tx('yuridikManzil')}</div>
                   <strong style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-primary)' }}>{data.supplier.address || '—'}</strong>
                 </div>
               </div>
@@ -229,16 +229,16 @@ export function SupplierProfileDrawer({
               <div style={{ overflowX: 'auto', maxHeight: '400px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
                 {data.receipts.length === 0 ? (
                   <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-                    {isRu ? 'Закупки отсутствуют' : 'Xaridlar tarixi mavjud emas'}
+                    {tx('xaridlarTarixiMavjudEmas')}
                   </div>
                 ) : (
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
                     <thead>
                       <tr style={{ backgroundColor: 'var(--color-bg-tertiary)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? '№ ДОКУМЕНТА' : 'HUJJAT №'}</th>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? 'ДАТА' : 'SANA'}</th>
-                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>{isRu ? 'СУММА' : 'SUMMA'}</th>
-                        <th style={{ padding: '10px 14px', textAlign: 'center' }}>{isRu ? 'СТАТУС' : 'HOLAT'}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('hujjatNo')}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('sana')}</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>{tx('summa')}</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'center' }}>{tx('holat')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -264,24 +264,24 @@ export function SupplierProfileDrawer({
               <div style={{ overflowX: 'auto', maxHeight: '400px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
                 {data.payments.length === 0 ? (
                   <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-                    {isRu ? 'Платежи отсутствуют' : 'To\'lovlar tarixi mavjud emas'}
+                    {tx('tolovlarTarixiMavjudEmas')}
                   </div>
                 ) : (
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
                     <thead>
                       <tr style={{ backgroundColor: 'var(--color-bg-tertiary)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? 'ДАТА' : 'SANA'}</th>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? 'СЧЁТ / касса' : 'SCHET / KASSA'}</th>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? 'КОММЕНТАРИЙ' : 'IZOH'}</th>
-                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>{isRu ? 'ОПЛАЧЕНО' : 'TO‘LANGAN SUMMA'}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('sana')}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('schetKassa')}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('izoh')}</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>{tx('tolanganSumma2')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.payments.map((p) => (
                         <tr key={p.id} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
                           <td style={{ padding: '10px 14px' }}>{formatDate(p.transactionDate, locale)}</td>
-                          <td style={{ padding: '10px 14px' }}>{typeof p.account?.name === 'object' ? (p.account?.name[locale] || p.account?.name?.uz) : (p.account?.name || (isRu ? 'Касса' : 'Kassa'))}</td>
-                          <td style={{ padding: '10px 14px' }}>{p.comment || (isRu ? 'Оплата поставщику' : 'Yetkazib beruvchiga to\'lov')}</td>
+                          <td style={{ padding: '10px 14px' }}>{typeof p.account?.name === 'object' ? (p.account?.name[locale] || p.account?.name?.uz) : (p.account?.name || (tx('kassa')))}</td>
+                          <td style={{ padding: '10px 14px' }}>{p.comment || (tx('yetkazibBeruvchigaTolov'))}</td>
                           <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 'var(--font-bold)', color: 'var(--color-success-700)' }} className="tabular-nums">
                             {formatCurrency(Number(p.amount), locale, p.currency)}
                           </td>
@@ -297,16 +297,16 @@ export function SupplierProfileDrawer({
               <div style={{ overflowX: 'auto', maxHeight: '400px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
                 {data.returns.length === 0 ? (
                   <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-                    {isRu ? 'Возвраты отсутствуют' : 'Qaytarishlar mavjud emas'}
+                    {tx('qaytarishlarMavjudEmas')}
                   </div>
                 ) : (
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
                     <thead>
                       <tr style={{ backgroundColor: 'var(--color-bg-tertiary)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? '№ ВОЗВРАТА' : 'QAYTARISH №'}</th>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? 'ДАТА' : 'SANA'}</th>
-                        <th style={{ padding: '10px 14px' }}>{isRu ? 'ПРИЧИНА' : 'SABABI'}</th>
-                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>{isRu ? 'СУММА' : 'SUMMA'}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('qaytarishNo')}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('sana')}</th>
+                        <th style={{ padding: '10px 14px' }}>{tx('sababi')}</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>{tx('summa')}</th>
                       </tr>
                     </thead>
                     <tbody>

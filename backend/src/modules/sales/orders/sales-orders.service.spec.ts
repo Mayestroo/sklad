@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SalesOrdersService } from './sales-orders.service';
+import { CreateSalesOrderDto } from '../dto/create-sales-order.dto';
 import { PrismaService } from '../../../common/prisma';
 import { StockReservationService } from '../../inventory/stock-reservation/stock-reservation.service';
 import { CounterpartySettlementService } from '../../settlements/counterparty-settlement.service';
@@ -20,44 +21,8 @@ jest.mock('../../../common/accounting-period/period-lock');
 
 describe('SalesOrdersService', () => {
   let service: SalesOrdersService;
-  let prisma: any;
-  let stockReservationService: any;
-  let settlementService: { recordMovement: jest.Mock };
-  let settlementAllocationService: {
-    recordAllocation: jest.Mock;
-    reverseAllocation: jest.Mock;
-  };
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    settlementAllocationService = {
-      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
-      reverseAllocation: jest.fn().mockResolvedValue({ created: true }),
-    };
-    stockReservationService = {
-      reserveStockForOrder: jest.fn().mockResolvedValue([
-        {
-          orderItemId: 'item-1',
-          productId: 'prod-1',
-          requestedQty: 5,
-          reservedQty: 0,
-          remainingGap: 5,
-        },
-      ]),
-      releaseOrderReservations: jest.fn().mockResolvedValue(undefined),
-      consumeReservation: jest.fn().mockResolvedValue(undefined),
-      getFreeStock: jest.fn().mockResolvedValue({
-        productId: 'prod-1',
-        warehouseId: 'wh-1',
-        physicalStock: 10,
-        reservedStock: 0,
-        freeStock: 10,
-      }),
-    };
-
-    prisma = {
+  function buildPrisma() {
+    return {
       salesOrder: {
         count: jest.fn(),
         create: jest.fn(),
@@ -139,8 +104,50 @@ describe('SalesOrdersService', () => {
       },
       // Row lock of the order edit (F9): the order is still editable.
       $queryRaw: jest.fn().mockResolvedValue([{ status: 'NEW' }]),
-      $transaction: jest.fn(async (callback) => callback(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let stockReservationService: Record<string, jest.Mock>;
+  let settlementService: { recordMovement: jest.Mock };
+  let settlementAllocationService: {
+    recordAllocation: jest.Mock;
+    reverseAllocation: jest.Mock;
+  };
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    settlementAllocationService = {
+      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+      reverseAllocation: jest.fn().mockResolvedValue({ created: true }),
+    };
+    stockReservationService = {
+      reserveStockForOrder: jest.fn().mockResolvedValue([
+        {
+          orderItemId: 'item-1',
+          productId: 'prod-1',
+          requestedQty: 5,
+          reservedQty: 0,
+          remainingGap: 5,
+        },
+      ]),
+      releaseOrderReservations: jest.fn().mockResolvedValue(undefined),
+      consumeReservation: jest.fn().mockResolvedValue(undefined),
+      getFreeStock: jest.fn().mockResolvedValue({
+        productId: 'prod-1',
+        warehouseId: 'wh-1',
+        physicalStock: 10,
+        reservedStock: 0,
+        freeStock: 10,
+      }),
+    };
+
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -163,7 +170,7 @@ describe('SalesOrdersService', () => {
   describe('1. Create Sales Order', () => {
     it('should create an order in NEW status and compute totals', async () => {
       prisma.salesOrder.count.mockResolvedValue(0);
-      prisma.salesOrder.create.mockImplementation(({ data }: any) => ({
+      prisma.salesOrder.create.mockImplementation(({ data }) => ({
         id: 'order-1',
         ...data,
         items: data.items.create,
@@ -171,7 +178,7 @@ describe('SalesOrdersService', () => {
         salesInvoices: [],
       }));
 
-      const dto: any = {
+      const dto: CreateSalesOrderDto = {
         counterpartyId: 'cust-1',
         warehouseId: 'wh-1',
         paymentCondition: 'PREPAID_100',
@@ -202,7 +209,7 @@ describe('SalesOrdersService', () => {
       prisma.product.findMany.mockResolvedValue([
         { id: 'prod-1', vatRate: 12, costPrice: 0 },
       ]);
-      prisma.salesOrder.create.mockImplementation(({ data }: any) => ({
+      prisma.salesOrder.create.mockImplementation(({ data }) => ({
         id: 'order-vat',
         ...data,
         items: data.items.create,
@@ -258,14 +265,16 @@ describe('SalesOrdersService', () => {
         { id: 'prod-1', vatRate: 12 },
         { id: 'prod-2', vatRate: 0 },
       ]);
-      prisma.salesOrder.update.mockImplementation(({ data }: any) => ({
+      prisma.salesOrder.update.mockImplementation(({ data }) => ({
         id: 'order-draft',
         ...data,
         warehouseId: 'wh-1',
-        items: data.items.create.map((item: any, i: number) => ({
-          id: `item-${i}`,
-          ...item,
-        })),
+        items: data.items.create.map(
+          (item: Record<string, unknown>, i: number) => ({
+            id: `item-${i}`,
+            ...item,
+          }),
+        ),
         payments: [],
         salesInvoices: [],
       }));
@@ -314,7 +323,7 @@ describe('SalesOrdersService', () => {
         items: [],
       });
       prisma.product.findMany.mockResolvedValue([]);
-      prisma.salesOrder.update.mockImplementation(({ data }: any) => ({
+      prisma.salesOrder.update.mockImplementation(({ data }) => ({
         id: 'order-draft',
         ...data,
         items: [],
@@ -356,7 +365,7 @@ describe('SalesOrdersService', () => {
           counterpartyId: 'cust-1',
           warehouseId: 'wh-1',
           paymentCondition: 'CREDIT',
-          currency: '' as any,
+          currency: '',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
         }),
       ).rejects.toThrow(BadRequestException);
@@ -366,7 +375,7 @@ describe('SalesOrdersService', () => {
           counterpartyId: 'cust-1',
           warehouseId: 'wh-1',
           paymentCondition: 'CREDIT',
-          currency: 'RUB' as any,
+          currency: 'RUB',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
         }),
       ).rejects.toThrow(BadRequestException);
@@ -785,20 +794,22 @@ describe('SalesOrdersService', () => {
         { id: 'item-1', quantity: 3, shippedQty: 3 },
       ]);
       prisma.salesInvoice.count.mockResolvedValue(0);
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `acc-${where.code}`,
         code: where.code,
       }));
-      prisma.salesInvoice.create.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.create.mockImplementation(({ data }) => ({
         id: 'inv-2',
         tenantId: 'tenant-1',
         invoiceDate: new Date('2026-09-25T00:00:00.000Z'),
         ...data,
-        items: data.items.create.map((item: any, i: number) => ({
-          id: `inv-item-${i}`,
-          ...item,
-          product: { name: { uz: 'Mahsulot 1' } },
-        })),
+        items: data.items.create.map(
+          (item: Record<string, unknown>, i: number) => ({
+            id: `inv-item-${i}`,
+            ...item,
+            product: { name: { uz: 'Mahsulot 1' } },
+          }),
+        ),
       }));
       prisma.stockLevel.findUnique.mockResolvedValue({
         id: 'stock-1',
@@ -866,7 +877,7 @@ describe('SalesOrdersService', () => {
       ]);
 
       prisma.salesInvoice.count.mockResolvedValue(0);
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `acc-${where.code}`,
         code: where.code,
       }));

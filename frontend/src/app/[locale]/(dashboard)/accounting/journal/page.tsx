@@ -24,7 +24,7 @@ import { FilterBar, useFilterState, type FilterDef } from '@/components/ui/filte
 import { AccountingShell, useAccountingView } from '@/components/accounting/AccountingShell';
 import { ExportButtons, MovementList, describeForExport, officialLabel, useLedgerMoney } from '@/components/accounting/AccountingParts';
 import { formatRange, localIsoDate } from '@/lib/date-range';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate, LEDGER_CURRENCY } from '@/lib/utils';
 import type { ReportDoc } from '@/lib/accounting-export';
 import { JOURNAL_SOURCE_GROUP_KEYS, DEFAULT_CARD_ACCOUNTS, type Account, type AccountingSummary, type JournalEntryPage } from '@shared/types';
 
@@ -96,7 +96,7 @@ function Movements({ canCreate }: { canCreate: boolean }) {
               officialLabel(l.debitAccount, locale),
               officialLabel(l.creditAccount, locale),
               Number(l.amount),
-              l.currency && l.currency !== 'UZS' ? formatCurrency(Number(l.amountOrig), locale, l.currency) : '',
+              l.currency && l.currency !== LEDGER_CURRENCY ? formatCurrency(Number(l.amountOrig), locale, l.currency) : '',
             ],
           })),
         ),

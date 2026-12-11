@@ -17,6 +17,7 @@ import { ErrorState, Loading, money, PillButton, StatusPill } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, Row, Section } from '@/ui/List';
 import { type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 type Action = 'post' | 'unpost' | 'cancel' | 'delete';
 
@@ -114,7 +115,7 @@ export default function ServiceActDetail() {
           onPress={act.counterparty ? () => router.push(`/more/counterparty/${act.counterparty!.id}`) : undefined}
         />
         {act.externalNumber ? <Row title={t('acts.externalNumber')} value={act.externalNumber} /> : null}
-        {act.currency !== 'UZS' ? <Row title={t('sales.rate', { currency: act.currency })} value={String(act.exchangeRate)} /> : null}
+        {act.currency !== LEDGER_CURRENCY ? <Row title={t('sales.rate', { currency: act.currency })} value={String(act.exchangeRate)} /> : null}
       </Section>
 
       <Section title={t('acts.lines')}>

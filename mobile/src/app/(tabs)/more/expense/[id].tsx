@@ -13,6 +13,7 @@ import { ErrorState, Loading, money, PillButton, StatusPill } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, Row, Section } from '@/ui/List';
 import { type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 type Action = 'post' | 'cancel' | 'delete';
 
@@ -111,7 +112,7 @@ export default function ExpenseDetail() {
           detail={e.receipt?.counterparty?.name}
           onPress={e.receipt ? () => router.push(`/more/purchase/${e.receipt!.id}`) : undefined}
         />
-        {e.currency !== 'UZS' ? <Row title={t('sales.rate', { currency: e.currency })} value={String(e.exchangeRate)} /> : null}
+        {e.currency !== LEDGER_CURRENCY ? <Row title={t('sales.rate', { currency: e.currency })} value={String(e.exchangeRate)} /> : null}
         {Number(e.vatRate) > 0 ? (
           <Row title={t('expenses.vatIncluded', { rate: Number(e.vatRate) })} value={money(e.vatAmount, e.currency)} />
         ) : null}

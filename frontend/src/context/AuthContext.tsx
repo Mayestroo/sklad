@@ -1,9 +1,9 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore, ReactNode } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { AuthResponse, TranslatableField } from '../../../shared/types';
-import { apiFetch } from '@/lib/api';
+import { API_BASE_URL, apiFetch } from '@/lib/api';
 
 /**
  * Ends this browser's sign-in session on the server (best effort: signing
@@ -63,58 +63,92 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// ─── Session store ───────────────────────────────────────────────
+// The signed-in session lives in localStorage, which only the browser has.
+// React reads it through useSyncExternalStore: the server (and the first
+// hydration render) sees no session, the browser then sees the stored one,
+// with no effect copying it into state.
+
+interface AuthSession {
+  token: string | null;
+  user: AuthUser | null;
+  company: AuthCompany | null;
+  isImpersonated: boolean;
+}
+
+const NO_SESSION: AuthSession = { token: null, user: null, company: null, isImpersonated: false };
+const SESSION_KEYS = ['crm_access_token', 'crm_refresh_token', 'crm_user', 'crm_company', 'crm_superadmin_backup'];
+let sessionCache: AuthSession | null = null;
+const sessionListeners = new Set<() => void>();
+
+function readStoredSession(): AuthSession {
+  const storedToken = localStorage.getItem('crm_access_token');
+  const storedUser = localStorage.getItem('crm_user');
+  if (!storedToken || !storedUser) return NO_SESSION;
+  try {
+    const storedCompany = localStorage.getItem('crm_company');
+    return {
+      token: storedToken,
+      user: JSON.parse(storedUser) as AuthUser,
+      company: storedCompany && storedCompany !== 'undefined' ? (JSON.parse(storedCompany) as AuthCompany) : null,
+      isImpersonated: Boolean(localStorage.getItem('crm_superadmin_backup')),
+    };
+  } catch {
+    // A corrupt stored session signs the user out.
+    localStorage.removeItem('crm_access_token');
+    localStorage.removeItem('crm_refresh_token');
+    localStorage.removeItem('crm_user');
+    localStorage.removeItem('crm_company');
+    return NO_SESSION;
+  }
+}
+
+function getSessionSnapshot(): AuthSession {
+  sessionCache ??= readStoredSession();
+  return sessionCache;
+}
+
+const getServerSessionSnapshot = (): AuthSession => NO_SESSION;
+
+function setSession(next: AuthSession) {
+  sessionCache = next;
+  sessionListeners.forEach((listener) => listener());
+}
+
+function subscribeSession(listener: () => void) {
+  sessionListeners.add(listener);
+  // Signing in or out in another tab changes this one too.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || SESSION_KEYS.includes(event.key)) setSession(readStoredSession());
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    sessionListeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+const subscribeNever = () => () => {};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [company, setCompany] = useState<AuthCompany | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isImpersonated, setIsImpersonated] = useState<boolean>(false);
+  const { token, user, company, isImpersonated } = useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot);
+  // Until hydration the stored session is unknown (the server has none).
+  const isLoading = !useSyncExternalStore(subscribeNever, () => true, () => false);
   const router = useRouter();
 
+  // The API client reports an expired session; sign out locally.
   useEffect(() => {
-    // Load stored auth session from localStorage
-    const storedToken = localStorage.getItem('crm_access_token');
-    const storedUser = localStorage.getItem('crm_user');
-    const storedCompany = localStorage.getItem('crm_company');
-    const hasBackup = !!localStorage.getItem('crm_superadmin_backup');
-
-    if (storedToken && storedUser) {
-      try {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-        setCompany(storedCompany && storedCompany !== 'undefined' ? JSON.parse(storedCompany) : null);
-        setIsImpersonated(hasBackup);
-      } catch {
-        localStorage.removeItem('crm_access_token');
-        localStorage.removeItem('crm_refresh_token');
-        localStorage.removeItem('crm_user');
-        localStorage.removeItem('crm_company');
-      }
-    }
-    setIsLoading(false);
-
     const handleUnauthorized = () => {
-      setToken(null);
-      setUser(null);
-      setCompany(null);
-      setIsImpersonated(false);
+      setSession(NO_SESSION);
       router.push('/login');
     };
-
     window.addEventListener('crm_unauthorized', handleUnauthorized);
     return () => {
       window.removeEventListener('crm_unauthorized', handleUnauthorized);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- existing effect, kept as it runs today
-  }, []);
+  }, [router]);
 
   const login = (authData: AuthResponse) => {
-    setToken(authData.tokens.accessToken);
-    setUser(authData.user as AuthUser);
-    setCompany(authData.company as AuthCompany | null);
-    setIsImpersonated(false);
-
     localStorage.setItem('crm_access_token', authData.tokens.accessToken);
     localStorage.setItem('crm_refresh_token', authData.tokens.refreshToken);
     localStorage.setItem('crm_user', JSON.stringify(authData.user));
@@ -123,6 +157,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else {
       localStorage.removeItem('crm_company');
     }
+    setSession({
+      token: authData.tokens.accessToken,
+      user: authData.user as AuthUser,
+      company: (authData.company as AuthCompany | null) ?? null,
+      isImpersonated: false,
+    });
 
     if (authData.user.roles.includes('super_admin')) {
       router.push('/admin');
@@ -142,15 +182,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('crm_superadmin_backup', JSON.stringify(backupSession));
 
     // Set impersonated tenant session
-    setToken(authData.tokens.accessToken);
-    setUser(authData.user as AuthUser);
-    setCompany(authData.company as AuthCompany);
-    setIsImpersonated(true);
-
     localStorage.setItem('crm_access_token', authData.tokens.accessToken);
     localStorage.setItem('crm_refresh_token', authData.tokens.refreshToken);
     localStorage.setItem('crm_user', JSON.stringify(authData.user));
     localStorage.setItem('crm_company', JSON.stringify(authData.company));
+    setSession({
+      token: authData.tokens.accessToken,
+      user: authData.user as AuthUser,
+      company: authData.company as AuthCompany,
+      isImpersonated: true,
+    });
 
     router.push('/');
   };
@@ -162,11 +203,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const backup = JSON.parse(backupStr);
         // The impersonation has its own session: end it.
         revokeSession(localStorage.getItem('crm_refresh_token'));
-        setToken(backup.token);
-        setUser(backup.user);
-        setCompany(backup.company);
-        setIsImpersonated(false);
-
         localStorage.setItem('crm_access_token', backup.token);
         if (backup.refreshToken) localStorage.setItem('crm_refresh_token', backup.refreshToken);
         else localStorage.removeItem('crm_refresh_token');
@@ -177,6 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           localStorage.removeItem('crm_company');
         }
         localStorage.removeItem('crm_superadmin_backup');
+        setSession({ token: backup.token, user: backup.user, company: backup.company ?? null, isImpersonated: false });
 
         router.push('/admin');
         return;
@@ -196,16 +233,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // corrupt backup: nothing to revoke
     }
-    setToken(null);
-    setUser(null);
-    setCompany(null);
-    setIsImpersonated(false);
-
     localStorage.removeItem('crm_access_token');
     localStorage.removeItem('crm_refresh_token');
     localStorage.removeItem('crm_user');
     localStorage.removeItem('crm_company');
     localStorage.removeItem('crm_superadmin_backup');
+    setSession(NO_SESSION);
 
     router.push('/login');
   };
@@ -222,23 +255,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const updateCompanySettings = (newSettings: AuthCompany['settings']) => {
-    setCompany((prev) => {
-      if (!prev) return prev;
-      const updated = {
-        ...prev,
-        settings: {
-          ...(prev.settings || {}),
-          ...newSettings,
-        },
-      };
-      localStorage.setItem('crm_company', JSON.stringify(updated));
-      return updated;
-    });
+    const current = getSessionSnapshot();
+    if (!current.company) return;
+    const updated = {
+      ...current.company,
+      settings: {
+        ...(current.company.settings || {}),
+        ...newSettings,
+      },
+    };
+    localStorage.setItem('crm_company', JSON.stringify(updated));
+    setSession({ ...current, company: updated });
   };
 
   useEffect(() => {
     if (!token || !company?.id) return;
-    const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
     fetch(`${API_BASE_URL}/tenants/settings`, {
       headers: {
         Authorization: `Bearer ${token}`,

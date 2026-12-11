@@ -1,10 +1,12 @@
+import { isSupportedCurrency, type SupportedCurrency } from '../../../shared/constants/currency.ts';
+
 /**
  * Currencies a sales document or a product sale price may use.
  */
-export type SalesCurrency = 'USD' | 'UZS';
+export type SalesCurrency = SupportedCurrency;
 
 export function isSalesCurrency(value: unknown): value is SalesCurrency {
-  return value === 'USD' || value === 'UZS';
+  return isSupportedCurrency(value);
 }
 
 /**

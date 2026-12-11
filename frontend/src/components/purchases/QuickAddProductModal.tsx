@@ -1,16 +1,17 @@
 'use client';
 
 import { MoneyInput } from '@/components/ui/MoneyInput';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { useSalesDefaultCurrency } from '@/hooks/useSalesDefaultCurrency';
-import { CURRENCY_OPTIONS } from '@/lib/utils';
+import { CURRENCY_OPTIONS, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { X, Package, Sparkles, Layers, Wrench } from 'lucide-react';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 interface QuickAddProductModalProps {
   isOpen: boolean;
@@ -21,10 +22,10 @@ interface QuickAddProductModalProps {
     sku: string;
     barcode?: string;
     costPrice: number;
-    costPriceCurrency?: 'USD' | 'UZS';
+    costPriceCurrency?: SupportedCurrency;
     costPriceExchangeRate?: number;
     salePrice?: number;
-    salePriceCurrency?: 'USD' | 'UZS' | null;
+    salePriceCurrency?: SupportedCurrency | null;
     unitOfMeasure?: string;
     type?: string;
   }) => void;
@@ -39,8 +40,8 @@ export function QuickAddProductModal({
   initialSkuOrBarcode = '',
   initialType = 'PRODUCT',
 }: QuickAddProductModalProps) {
+  const tr = useTranslations('screens.QuickAddProductModal');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
   const t = useTranslations('inventory');
   // The tenant's sales default currency, or blank when none is set (ADR 0022).
@@ -54,32 +55,31 @@ export function QuickAddProductModal({
   const [unitOfMeasure, setUnitOfMeasure] = useState<string>('piece');
   const [costPrice, setCostPrice] = useState<number>(0);
   // F8 / ADR 0022: the cost currency is chosen, never guessed.
-  const [costPriceCurrency, setCostPriceCurrency] = useState<'USD' | 'UZS' | ''>('');
+  const [costPriceCurrency, setCostPriceCurrency] = useState<SupportedCurrency | ''>('');
   const [costPriceExchangeRate, setCostPriceExchangeRate] = useState('');
   const [salePrice, setSalePrice] = useState<number>(0);
   const [salePriceCurrency, setSalePriceCurrency] = useState<string>(salesDefault ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useSyncOnChange([isOpen, initialType], () => {
     if (isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing effect; the pending UX work moves it to useSyncOnChange
       setItemType(initialType || 'PRODUCT');
       if (initialType === 'SERVICE') {
         setUnitOfMeasure('piece');
       }
     }
-  }, [isOpen, initialType]);
+  });
 
   if (!isOpen) return null;
 
   const unitOptions: SelectOption[] = [
-    { value: 'piece', label: isRu ? 'Штука (шт)' : 'Dona' },
-    { value: 'kg', label: isRu ? 'Килограмм (кг)' : 'Kilogramm (kg)' },
-    { value: 'liter', label: isRu ? 'Литр (л)' : 'Litr (l)' },
-    { value: 'meter', label: isRu ? 'Метр (м)' : 'Metr (m)' },
-    { value: 'box', label: isRu ? 'Коробка' : 'Quti' },
-    { value: 'pack', label: isRu ? 'Пачка / Упаковка' : 'Paket / Qadoq' },
+    { value: 'piece', label: tr('dona') },
+    { value: 'kg', label: tr('kilogrammKg') },
+    { value: 'liter', label: tr('litrL') },
+    { value: 'meter', label: tr('metrM') },
+    { value: 'box', label: tr('quti') },
+    { value: 'pack', label: tr('paketQadoq') },
   ];
 
   const generateSku = () => {
@@ -94,15 +94,15 @@ export function QuickAddProductModal({
     const resolvedNameRu = nameRu.trim() || nameUz.trim();
 
     if (!resolvedNameUz) {
-      setError(isRu ? 'Введите наименование' : 'Nomini kiriting');
+      setError(tr('nominiKiriting'));
       return;
     }
     if (costPrice > 0 && !costPriceCurrency) {
-      setError(isRu ? 'Укажите валюту себестоимости' : 'Xarid tannarxi valyutasini tanlang');
+      setError(tr('xaridTannarxiValyutasiniTanlang'));
       return;
     }
     if (costPrice > 0 && costPriceCurrency === 'USD' && !(Number(costPriceExchangeRate) > 0)) {
-      setError(isRu ? 'Укажите положительный курс себестоимости' : 'Xarid tannarxi uchun 0 dan katta kursni kiriting');
+      setError(tr('xaridTannarxiUchun0Dan'));
       return;
     }
     if (salePrice > 0 && !salePriceCurrency) {
@@ -133,7 +133,7 @@ export function QuickAddProductModal({
           costPriceCurrency: costPriceCurrency || undefined,
           // Never invent a rate: a zero USD cost may omit it, a nonzero one was validated above.
           costPriceExchangeRate:
-            costPriceCurrency === 'UZS' ? 1 : Number(costPriceExchangeRate) > 0 ? Number(costPriceExchangeRate) : undefined,
+            costPriceCurrency === LEDGER_CURRENCY ? 1 : Number(costPriceExchangeRate) > 0 ? Number(costPriceExchangeRate) : undefined,
           salePrice: Number(salePrice) || 0,
           salePriceCurrency: salePriceCurrency || undefined,
         }),
@@ -152,7 +152,7 @@ export function QuickAddProductModal({
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : undefined;
-      setError(msg || (isRu ? 'Ошибка при сохранении' : 'Saqlashda xatolik yuz berdi'));
+      setError(msg || (tr('saqlashdaXatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
@@ -165,9 +165,9 @@ export function QuickAddProductModal({
   };
 
   const getHeaderTitle = () => {
-    if (itemType === 'RAW_MATERIAL') return isRu ? 'Быстрое создание сырья / материала' : 'Yangi xomashyo yaratish';
-    if (itemType === 'SERVICE') return isRu ? 'Быстрое создание услуги' : 'Yangi xizmat yaratish';
-    return isRu ? 'Быстрое создание товара' : 'Yangi tovar yaratish';
+    if (itemType === 'RAW_MATERIAL') return tr('yangiXomashyoYaratish');
+    if (itemType === 'SERVICE') return tr('yangiXizmatYaratish');
+    return tr('yangiTovarYaratish');
   };
 
   return (
@@ -183,11 +183,11 @@ export function QuickAddProductModal({
                 {getHeaderTitle()}
               </h3>
               <p className="text-xs text-text-muted">
-                {isRu ? 'Добавьте позицию в номенклатуру без выхода из формы' : 'Xarid oynasidan chiqmasdan yangi pozitsiya ochish'}
+                {tr('xaridOynasidanChiqmasdanYangiPozitsiya')}
               </p>
             </div>
           </div>
-          <button aria-label={isRu ? 'Закрыть' : 'Yopish'} title={isRu ? 'Закрыть' : 'Yopish'}
+          <button aria-label={tr('yopish')} title={tr('yopish')}
             onClick={onClose}
             type="button"
             className="text-text-muted hover:text-text-primary p-1.5 rounded-lg hover:bg-surface-hover transition-colors"
@@ -230,7 +230,7 @@ export function QuickAddProductModal({
                 transition: 'all 0.15s ease',
               }}
             >
-              {isRu ? 'Товар' : 'Tovar'}
+              {tr('tovar')}
             </button>
             <button
               type="button"
@@ -254,7 +254,7 @@ export function QuickAddProductModal({
                 transition: 'all 0.15s ease',
               }}
             >
-              {isRu ? 'Сырьё / Материал' : 'Xomashyo'}
+              {tr('xomashyo')}
             </button>
             <button
               type="button"
@@ -278,7 +278,7 @@ export function QuickAddProductModal({
                 transition: 'all 0.15s ease',
               }}
             >
-              {isRu ? 'Услуга' : 'Xizmat'}
+              {tr('xizmat')}
             </button>
           </div>
         </div>
@@ -293,7 +293,7 @@ export function QuickAddProductModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'Название (O‘zbekcha) *' : 'Nomi (O‘zbekcha) *'}
+                {tr('nomiOzbekcha')}
               </label>
               <Input
                 value={nameUz}
@@ -305,7 +305,7 @@ export function QuickAddProductModal({
             </div>
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'Название (Русский)' : 'Nomi (Ruscha)'}
+                {tr('nomiRuscha')}
               </label>
               <Input
                 value={nameRu}
@@ -319,7 +319,7 @@ export function QuickAddProductModal({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                  {isRu ? 'Артикул (SKU) *' : 'Artikul (SKU) *'}
+                  {tr('artikulSku')}
                 </label>
                 <button
                   type="button"
@@ -327,7 +327,7 @@ export function QuickAddProductModal({
                   className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
                 >
                   <Sparkles className="w-3 h-3" />
-                  {isRu ? 'Генерация' : 'Avto'}
+                  {tr('avto')}
                 </button>
               </div>
               <Input
@@ -340,7 +340,7 @@ export function QuickAddProductModal({
             {itemType !== 'SERVICE' && (
               <div>
                 <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                  {isRu ? 'Штрихкод' : 'Shtrixkod'}
+                  {tr('shtrixkod')}
                 </label>
                 <Input
                   value={barcode}
@@ -354,7 +354,7 @@ export function QuickAddProductModal({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? 'Ед. изм.' : 'O‘lchov birligi'}
+                {tr('olchovBirligi')}
               </label>
               <Select
                 options={unitOptions}
@@ -364,28 +364,28 @@ export function QuickAddProductModal({
             </div>
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? (itemType === 'SERVICE' ? 'Стоимость (за ед.)' : 'Цена закупки') : (itemType === 'SERVICE' ? 'Xizmat narxi' : 'Xarid narxi')}
+                {(itemType === 'SERVICE' ? tr('xizmatNarxi') : tr('xaridNarxi'))}
               </label>
               <MoneyInput
-                aria-label={isRu ? 'Цена закупки' : 'Xarid narxi'}
+                aria-label={tr('xaridNarxi')}
                 value={costPrice || ''}
                 onValueChange={(value) => setCostPrice(Number(value) || 0)}
               />
               <div className="mt-2">
                 <Select
-                  label={isRu ? 'Валюта себестоимости' : 'Xarid tannarxi valyutasi'}
+                  label={tr('xaridTannarxiValyutasi')}
                   options={CURRENCY_OPTIONS}
                   value={costPriceCurrency}
                   onChange={(value) => {
-                    setCostPriceCurrency(value as 'USD' | 'UZS');
-                    setCostPriceExchangeRate(value === 'UZS' ? '1' : '');
+                    setCostPriceCurrency(value as SupportedCurrency);
+                    setCostPriceExchangeRate(value === LEDGER_CURRENCY ? '1' : '');
                   }}
-                  placeholder={isRu ? 'Выберите валюту' : 'Valyutani tanlang'}
+                  placeholder={tr('valyutaniTanlang')}
                 />
               </div>
               {costPriceCurrency === 'USD' && (
                 <MoneyInput
-                  label={isRu ? 'Курс к UZS' : 'UZS ga kurs'}
+                  label={tr('uzsGaKurs')}
                   value={costPriceExchangeRate}
                   onValueChange={setCostPriceExchangeRate}
                   decimals={4}
@@ -395,10 +395,10 @@ export function QuickAddProductModal({
             </div>
             <div>
               <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-                {isRu ? (itemType === 'SERVICE' ? 'Тариф продажи' : 'Цена продажи') : (itemType === 'SERVICE' ? 'Sotuv tarifi' : 'Sotuv narxi')}
+                {(itemType === 'SERVICE' ? tr('sotuvTarifi') : tr('sotuvNarxi'))}
               </label>
               <MoneyInput
-                aria-label={isRu ? 'Цена продажи' : 'Sotuv narxi'}
+                aria-label={tr('sotuvNarxi')}
                 value={salePrice || ''}
                 onValueChange={(value) => setSalePrice(Number(value) || 0)}
               />
@@ -416,14 +416,12 @@ export function QuickAddProductModal({
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
             <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tr('bekorQilish')}
             </Button>
             <Button type="submit" variant="primary" disabled={loading}>
               {loading
-                ? (isRu ? 'Создание...' : 'Yaratilmoqda...')
-                : isRu
-                ? (itemType === 'SERVICE' ? 'Создать услугу' : itemType === 'RAW_MATERIAL' ? 'Создать сырьё' : 'Создать товар')
-                : (itemType === 'SERVICE' ? 'Xizmatni yaratish' : itemType === 'RAW_MATERIAL' ? 'Xomashyoni yaratish' : 'Tovarni yaratish')}
+                ? (tr('yaratilmoqda'))
+                : (itemType === 'SERVICE' ? tr('xizmatniYaratish') : (itemType === 'RAW_MATERIAL' ? tr('xomashyoniYaratish') : tr('tovarniYaratish')))}
             </Button>
           </div>
         </form>

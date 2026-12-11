@@ -51,8 +51,8 @@ interface ExpensesResponse {
 const FILTER_DEFAULTS = { status: '', expenseType: '' };
 
 export default function ExpensesPage() {
+  const tx = useTranslations('screens.purchasesExpensesPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const router = useRouter();
   const { token, company } = useAuth();
@@ -89,17 +89,13 @@ export default function ExpensesPage() {
     e.stopPropagation();
     const isPosted = item.status === 'POSTED';
     const confirmed = await confirm({
-      title: isRu ? 'Удаление расхода' : 'Xarajatni o‘chirish',
+      title: tx('xarajatniOchirish'),
       description: isPosted
-        ? isRu
-          ? 'Этот расход уже проведен и распределен на себестоимость товаров. При удалении он будет автоматически отменен, распределение себестоимости и долг будут откачены, после чего документ будет удален. Продолжить?'
-          : 'Ushbu xarajat tasdiqlangan va tovarlar tannarxiga taqsimlangan. O‘chirish jarayonida u avtomatik bekor qilinadi, tannarx taqsimoti va qarz orqaga qaytariladi, so‘ngra hujjat butunlay o‘chiriladi. Davom ettirasizmi?'
-        : isRu
-        ? 'Вы уверены, что хотите удалить этот документ расхода?'
-        : 'Ushbu xarajat hujjatini o‘chirishni xohlaysizmi?',
+        ? tx('ushbuXarajatTasdiqlanganVaTovarlar')
+        : tx('ushbuXarajatHujjatiniOchirishniXohlaysiz'),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('ochirish'),
+      cancelText: tx('bekorQilish'),
     });
 
     if (!confirmed) {
@@ -120,25 +116,25 @@ export default function ExpensesPage() {
         method: 'DELETE',
         locale,
       });
-      toast.success(isRu ? 'Расход успешно удален' : 'Xarajat muvaffaqiyatli o‘chirildi');
+      toast.success(tx('xarajatMuvaffaqiyatliOchirildi'));
       fetchExpenses();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении' : 'O‘chirishda xatolik'));
+      toast.error(errorMessage(err) || (tx('ochirishdaXatolik')));
     }
   };
 
   const getExpenseTypeBadge = (type: ExpenseType) => {
     switch (type) {
       case 'TRANSPORT':
-        return <Badge variant="warning">{isRu ? 'Транспорт' : 'Transport'}</Badge>;
+        return <Badge variant="warning">{tx('transport')}</Badge>;
       case 'CUSTOMS':
-        return <Badge variant="info">{isRu ? 'Таможня' : 'Bojxona'}</Badge>;
+        return <Badge variant="info">{tx('bojxona')}</Badge>;
       case 'BROKER':
-        return <Badge variant="neutral">{isRu ? 'Брокер' : 'Broker'}</Badge>;
+        return <Badge variant="neutral">{tx('broker')}</Badge>;
       case 'INSURANCE':
-        return <Badge variant="success">{isRu ? 'Страхование' : 'Sug‘urta'}</Badge>;
+        return <Badge variant="success">{tx('sugurta')}</Badge>;
       default:
-        return <Badge variant="neutral">{isRu ? 'Прочее' : 'Boshqa'}</Badge>;
+        return <Badge variant="neutral">{tx('boshqa')}</Badge>;
     }
   };
 
@@ -148,21 +144,21 @@ export default function ExpensesPage() {
         return (
           <Badge variant="neutral">
             <Clock size={12} style={{ marginRight: '4px' }} />
-            {isRu ? 'Черновик' : 'Qoralama'}
+            {tx('qoralama')}
           </Badge>
         );
       case 'POSTED':
         return (
           <Badge variant="success">
             <CheckCircle2 size={12} style={{ marginRight: '4px' }} />
-            {isRu ? 'Проведен' : 'Tasdiqlangan'}
+            {tx('tasdiqlangan')}
           </Badge>
         );
       case 'CANCELLED':
         return (
           <Badge variant="error">
             <XCircle size={12} style={{ marginRight: '4px' }} />
-            {isRu ? 'Отменен' : 'Bekor qilingan'}
+            {tx('bekorQilingan')}
           </Badge>
         );
       default:
@@ -179,11 +175,11 @@ export default function ExpensesPage() {
   const open = (item: AdditionalExpense) => router.push(`/${locale}/purchases/expenses/${item.id}`);
   const kpi = (list: CurrencyAmountItem[] | undefined) => (list && list.some((x) => x.amount !== 0) ? <MultiCurrencyValue inherit items={list} locale={locale} /> : '—');
   const typeLabel: Record<string, string> = {
-    TRANSPORT: isRu ? 'Транспорт' : 'Transport',
-    CUSTOMS: isRu ? 'Таможня' : 'Bojxona',
-    BROKER: isRu ? 'Брокер' : 'Broker',
-    INSURANCE: isRu ? 'Страхование' : 'Sug‘urta',
-    OTHER: isRu ? 'Прочее' : 'Boshqa',
+    TRANSPORT: tx('transport'),
+    CUSTOMS: tx('bojxona'),
+    BROKER: tx('broker'),
+    INSURANCE: tx('sugurta'),
+    OTHER: tx('boshqa'),
   };
 
   const columns: Column<AdditionalExpense>[] = [
@@ -261,9 +257,9 @@ export default function ExpensesPage() {
       kind: 'segmented',
       label: tl('status'),
       options: [
-        { value: 'DRAFT', label: isRu ? 'Черновик' : 'Qoralama' },
-        { value: 'POSTED', label: isRu ? 'Проведен' : 'Tasdiqlangan' },
-        { value: 'CANCELLED', label: isRu ? 'Отменен' : 'Bekor qilingan' },
+        { value: 'DRAFT', label: tx('qoralama') },
+        { value: 'POSTED', label: tx('tasdiqlangan') },
+        { value: 'CANCELLED', label: tx('bekorQilingan') },
       ],
     },
     { key: 'expenseType', kind: 'select', label: te('type'), options: Object.entries(typeLabel).map(([value, label]) => ({ value, label })) },
@@ -274,11 +270,11 @@ export default function ExpensesPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Дополнительные расходы' : 'Qo‘shimcha xarajatlar'}
+        title={tx('qoshimchaXarajatlar')}
         subtitle={te('subtitle')}
         actions={
           <Button onClick={() => router.push(`/${locale}/purchases/expenses/new`)}>
-            <Plus size={16} aria-hidden /> {isRu ? 'Новый расход' : 'Yangi xarajat'}
+            <Plus size={16} aria-hidden /> {tx('yangiXarajat')}
           </Button>
         }
       />
@@ -308,7 +304,7 @@ export default function ExpensesPage() {
       <FilterBar
         state={lf}
         defs={filterDefs}
-        searchPlaceholder={isRu ? 'Номер, поставщик, комментарий' : 'Raqam, kontragent yoki izoh'}
+        searchPlaceholder={tx('raqamKontragentYokiIzoh')}
         resultCount={loading ? null : (data?.total ?? items.length)}
         columns={activeTab === 'list' ? <ColumnChooser columns={columns.map((col) => ({ key: col.key, label: col.label, locked: col.locked }))} hidden={hiddenCols} onChange={setHiddenCols} /> : undefined}
       />
@@ -331,7 +327,7 @@ export default function ExpensesPage() {
                 anyFilter ? (
                   <EmptyState icon={Receipt} title={tl('nothingFound')} description={tl('nothingFoundHint')} action={<Button variant="secondary" onClick={clearAll}>{tl('clearFilters')}</Button>} />
                 ) : (
-                  <EmptyState icon={Receipt} title={te('none')} description={te('noneHint')} action={<Button onClick={() => router.push(`/${locale}/purchases/expenses/new`)}><Plus size={16} aria-hidden /> {isRu ? 'Новый расход' : 'Yangi xarajat'}</Button>} />
+                  <EmptyState icon={Receipt} title={te('none')} description={te('noneHint')} action={<Button onClick={() => router.push(`/${locale}/purchases/expenses/new`)}><Plus size={16} aria-hidden /> {tx('yangiXarajat')}</Button>} />
                 )
               }
             />
@@ -339,14 +335,14 @@ export default function ExpensesPage() {
           {data && data.totalPages > 1 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 'var(--space-3) var(--space-4)', borderTop: '1px solid var(--color-border-light)' }}>
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
-                {isRu ? `Показано ${data.items.length} из ${data.total}` : `Jami ${data.total} tadan ${data.items.length} tasi ko‘rsatilmoqda`}
+                {tx('jamiTadanTasiKorsatilmoqda', { length: String(data.items.length), total: String(data.total) })}
               </div>
               <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  {isRu ? 'Назад' : 'Oldingi'}
+                  {tx('oldingi')}
                 </Button>
                 <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-                  {isRu ? 'Вперед' : 'Keyingi'}
+                  {tx('keyingi')}
                 </Button>
               </div>
             </div>
@@ -358,12 +354,10 @@ export default function ExpensesPage() {
         <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
           <div>
             <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-              {isRu ? 'Влияние на себестоимость товаров (Landed Cost Breakdown)' : 'Tovarlar tannarxiga qo‘shilgan xarajatlar tahlili'}
+              {tx('tovarlarTannarxigaQoshilganXarajatlarTah')}
             </h2>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
-              {isRu
-                ? 'Детальная сводка распределения прямых расходов и прирост себестоимости по закупкам'
-                : 'Har bir xarid bo‘yicha tovarlar tannarxining dastlabki xarid narxidan qancha oshgani va taqsimlangan xarajatlar'}
+              {tx('harBirXaridBoyichaTovarlar')}
             </p>
           </div>
 
@@ -371,20 +365,20 @@ export default function ExpensesPage() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border-subtle)', textAlign: 'left', color: 'var(--color-text-secondary)' }}>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Закупка' : 'Xarid hujjati'}</th>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Поставщик' : 'Yetkazib beruvchi'}</th>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Расход' : 'Xarajat hujjati'}</th>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Тип' : 'Turi'}</th>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)', textAlign: 'right' }}>{isRu ? 'Сумма расхода' : 'Xarajat summasi'}</th>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)', textAlign: 'center' }}>{isRu ? 'Метод' : 'Taqsimot usuli'}</th>
-                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)', textAlign: 'center' }}>{isRu ? 'Статус' : 'Holati'}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{tx('xaridHujjati')}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{tx('yetkazibBeruvchi')}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{tx('xarajatHujjati')}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)' }}>{tx('turi')}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)', textAlign: 'right' }}>{tx('xarajatSummasi')}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)', textAlign: 'center' }}>{tx('taqsimotUsuli')}</th>
+                  <th style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-semibold)', textAlign: 'center' }}>{tx('holati')}</th>
                 </tr>
               </thead>
               <tbody>
                 {data?.items.filter((it) => it.status === 'POSTED').length === 0 ? (
                   <tr>
                     <td colSpan={7} style={{ padding: 'var(--space-6)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
-                      {isRu ? 'Нет проведенных расходов для анализа' : 'Tahlil qilish uchun tasdiqlangan xarajatlar mavjud emas'}
+                      {tx('tahlilQilishUchunTasdiqlanganXarajatlar')}
                     </td>
                   </tr>
                 ) : (
@@ -416,7 +410,7 @@ export default function ExpensesPage() {
                           {formatCurrency(Number(expense.amount) || 0, locale, expense.currency)}
                         </td>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                          {expense.allocationMethod === 'BY_AMOUNT' ? (isRu ? 'По стоимости' : 'Qiymatiga mutanosib') : expense.allocationMethod === 'BY_QUANTITY' ? (isRu ? 'По количеству' : 'Miqdoriga mutanosib') : (isRu ? 'По весу' : 'Vazniga mutanosib')}
+                          {expense.allocationMethod === 'BY_AMOUNT' ? (tx('qiymatigaMutanosib')) : expense.allocationMethod === 'BY_QUANTITY' ? (tx('miqdorigaMutanosib')) : (tx('vaznigaMutanosib'))}
                         </td>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'center' }}>
                           {getStatusBadge(expense.status)}

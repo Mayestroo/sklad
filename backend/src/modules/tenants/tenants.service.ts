@@ -9,6 +9,7 @@ import { asJson } from '../../common/utils/json-column';
 import { PrismaService } from '../../common/prisma';
 import { CreateTenantDto, UpdateCompanySettingsDto } from './dto';
 import { assertTenantOwned } from '../../common/prisma/assert-tenant-owned';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 /** Shape of `Company.settings` (JSON); every section is optional. */
 interface StoredCompanySettings {
@@ -280,7 +281,7 @@ export class TenantsService {
       sales: {
         enableMultiTierPriceLists: false,
         allowSellerPriceOverride: false,
-        defaultCurrency: 'UZS',
+        defaultCurrency: LEDGER_CURRENCY,
         ...(settings.sales || {}),
       },
       inventory: settings.inventory || {},

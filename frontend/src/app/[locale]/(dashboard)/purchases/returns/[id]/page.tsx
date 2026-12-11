@@ -1,12 +1,14 @@
 'use client';
 
 import { useParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { FORM_SNAPSHOT, useApiQuery } from '@/lib/query/useApiQuery';
 import { PurchaseReturn } from '@shared/types';
 import { PurchaseReturnDocumentForm } from '@/components/purchases/PurchaseReturnDocumentForm';
 import { DocumentLoadState } from '@/components/ui/DocumentLoadState';
 
 export default function ViewPurchaseReturnPage() {
+  const tr = useTranslations('screens.purchasesReturnsIdPage');
   const params = useParams();
   const id = params?.id as string;
 
@@ -20,8 +22,8 @@ export default function ViewPurchaseReturnPage() {
         query={returnQuery}
         missing
         listHref="/purchases/returns"
-        listLabel={{ uz: 'Qaytarishlar ro‘yxatiga', ru: 'К списку возвратов' }}
-        notFound={{ uz: 'Qaytarish hujjati topilmadi', ru: 'Документ возврата не найден' }}
+        listLabel={tr('backToList')}
+        notFound={tr('notFound')}
       />
     );
   }

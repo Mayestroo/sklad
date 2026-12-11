@@ -41,6 +41,7 @@ import { JournalLineDto } from '../accounting/dto';
 import { assertTenantOwned } from '../../common/prisma/assert-tenant-owned';
 import { assertPeriodOpen } from '../../common/accounting-period/period-lock';
 import { createFifoBatch } from '../inventory/fifo/fifo-batches';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 const COUNTERPARTY_CATEGORIES: OpeningBalanceCategory[] = [
   OpeningBalanceCategory.CUSTOMER_DEBT,
@@ -105,7 +106,7 @@ export class OpeningBalancesService {
         'Boshlang‘ich qoldiq valyutasi USD yoki UZS bo‘lishi kerak',
       );
     }
-    if (currency === 'UZS') return 1;
+    if (currency === LEDGER_CURRENCY) return 1;
     if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
       throw new BadRequestException(
         'USD qoldiqlari uchun UZS kursi 0 dan katta bo‘lishi shart',
@@ -188,7 +189,7 @@ export class OpeningBalancesService {
             'Привяжите строку основного средства к средству из реестра основных средств (сначала добавьте его в реестр).',
         );
       }
-      if (line.currency !== 'UZS') {
+      if (line.currency !== LEDGER_CURRENCY) {
         throw new BadRequestException(
           "Asosiy vosita qoldig'i UZS da kiritiladi (reyestr UZS da yuritiladi). / " +
             'Остаток основного средства вводится в UZS (реестр ведётся в UZS).',
@@ -316,7 +317,7 @@ export class OpeningBalancesService {
       // Stored on the document: assets − liabilities − entered capital, i.e.
       // the part of equity the system posts to 8710.
       balanceDifference: totals.retainedEarnings,
-      currency: 'UZS',
+      currency: LEDGER_CURRENCY,
     };
   }
 
@@ -720,7 +721,7 @@ export class OpeningBalancesService {
           where: { tenantId, id: line.productId as string, costPrice: 0 },
           data: {
             costPrice: unitCostUzs,
-            costPriceCurrency: 'UZS',
+            costPriceCurrency: LEDGER_CURRENCY,
             costPriceExchangeRate: 1,
           },
         });

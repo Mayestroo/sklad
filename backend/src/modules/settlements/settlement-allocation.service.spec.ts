@@ -7,21 +7,8 @@ import { SettlementAllocationService } from './settlement-allocation.service';
 
 describe('SettlementAllocationService', () => {
   let service: SettlementAllocationService;
-  let tx: any;
-
-  const allocation = (overrides: Record<string, unknown> = {}) => ({
-    tenantId: 'tenant-1',
-    counterpartyId: 'counterparty-1',
-    financeTransactionId: 'finance-1',
-    targetType: SettlementAllocationTarget.SALES_INVOICE,
-    targetId: 'invoice-1',
-    amount: 100,
-    idempotencyKey: 'finance-1:invoice-1:100',
-    ...overrides,
-  });
-
-  beforeEach(() => {
-    tx = {
+  function buildTx() {
+    return {
       financeTransaction: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'finance-1',
@@ -54,6 +41,22 @@ describe('SettlementAllocationService', () => {
       },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
+  }
+  let tx: ReturnType<typeof buildTx>;
+
+  const allocation = (overrides: Record<string, unknown> = {}) => ({
+    tenantId: 'tenant-1',
+    counterpartyId: 'counterparty-1',
+    financeTransactionId: 'finance-1',
+    targetType: SettlementAllocationTarget.SALES_INVOICE,
+    targetId: 'invoice-1',
+    amount: 100,
+    idempotencyKey: 'finance-1:invoice-1:100',
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    tx = buildTx();
     service = new SettlementAllocationService();
   });
 
@@ -68,7 +71,7 @@ describe('SettlementAllocationService', () => {
         reversesAllocationId: null,
       });
 
-    const result = await service.recordAllocation(tx, allocation());
+    const result = await service.recordAllocation(tx as never, allocation());
 
     expect(result.created).toBe(true);
     expect(tx.settlementAllocation.createMany).toHaveBeenCalledWith({
@@ -99,9 +102,9 @@ describe('SettlementAllocationService', () => {
       paidAmount: 100,
     });
 
-    await expect(service.recordAllocation(tx, allocation())).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      service.recordAllocation(tx as never, allocation()),
+    ).rejects.toThrow(BadRequestException);
     expect(tx.settlementAllocation.createMany).not.toHaveBeenCalled();
   });
 
@@ -125,14 +128,14 @@ describe('SettlementAllocationService', () => {
         reversesAllocationId: null,
       });
 
-    const result = await service.recordAllocation(tx, allocation());
+    const result = await service.recordAllocation(tx as never, allocation());
 
     expect(result.created).toBe(true);
   });
 
   it('rejects allocation beyond the source or target open amount', async () => {
     await expect(
-      service.recordAllocation(tx, allocation({ amount: 400 })),
+      service.recordAllocation(tx as never, allocation({ amount: 400 })),
     ).rejects.toThrow(BadRequestException);
     expect(tx.settlementAllocation.createMany).not.toHaveBeenCalled();
   });
@@ -146,7 +149,7 @@ describe('SettlementAllocationService', () => {
       reversesAllocationId: null,
     });
 
-    const result = await service.recordAllocation(tx, allocation());
+    const result = await service.recordAllocation(tx as never, allocation());
 
     expect(result.created).toBe(false);
     expect(tx.settlementAllocation.createMany).not.toHaveBeenCalled();
@@ -162,9 +165,9 @@ describe('SettlementAllocationService', () => {
       reversesAllocationId: null,
     });
 
-    await expect(service.recordAllocation(tx, allocation())).rejects.toThrow(
-      ConflictException,
-    );
+    await expect(
+      service.recordAllocation(tx as never, allocation()),
+    ).rejects.toThrow(ConflictException);
   });
 
   it('reverses an allocation by appending an equal negative event', async () => {
@@ -187,7 +190,7 @@ describe('SettlementAllocationService', () => {
       reversesAllocationId: null,
     });
 
-    await service.reverseAllocation(tx, {
+    await service.reverseAllocation(tx as never, {
       tenantId: 'tenant-1',
       allocationId: 'allocation-1',
       idempotencyKey: 'allocation-1:reversal',

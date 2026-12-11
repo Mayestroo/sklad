@@ -1,3 +1,4 @@
+import { PrismaService } from '../../common/prisma';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -27,17 +28,8 @@ describe('AuthService sign-up by email confirmation (D3)', () => {
     adminPreferredLanguage: 'ru' as const,
   };
 
-  let prisma: any;
-  let sent: MailMessage[];
-  let mail: MailTransport;
-  let audit: { logAction: jest.Mock };
-  let service: AuthService;
-
-  beforeEach(() => {
-    sent = [];
-    mail = { send: jest.fn(async (m: MailMessage) => void sent.push(m)) };
-    audit = { logAction: jest.fn() };
-    prisma = {
+  function buildPrisma() {
+    return {
       company: {
         findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn(),
@@ -56,24 +48,39 @@ describe('AuthService sign-up by email confirmation (D3)', () => {
         findUnique: jest.fn(),
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
-      $transaction: jest.fn(async (cb: (tx: unknown) => unknown) => cb(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let sent: MailMessage[];
+  let mail: MailTransport;
+  let audit: { logAction: jest.Mock };
+  let service: AuthService;
+
+  beforeEach(() => {
+    sent = [];
+    mail = { send: jest.fn(async (m: MailMessage) => void sent.push(m)) };
+    audit = { logAction: jest.fn() };
+    prisma = buildPrisma();
     service = new AuthService(
-      prisma,
+      prisma as unknown as PrismaService,
       new JwtService({ secret: 'access-secret' }),
       new ConfigService({
         JWT_SECRET: 'access-secret',
         JWT_REFRESH_SECRET: 'refresh-secret',
         FRONTEND_URL: 'https://app.example.uz',
       }),
-      audit as any,
+      audit as never,
       mail,
       {
         create: jest.fn().mockResolvedValue({
           session: { id: 'session-1' },
           refreshToken: 'opaque-refresh-token',
         }),
-      } as any,
+      } as never,
     );
   });
 

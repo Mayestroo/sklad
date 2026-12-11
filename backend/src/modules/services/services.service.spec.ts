@@ -16,18 +16,8 @@ jest.mock('../../common/accounting-period/period-lock');
 
 describe('ServicesService Unit Tests', () => {
   let service: ServicesService;
-  let prisma: any;
-  let journalService: any;
-  let settlementService: { recordMovement: jest.Mock };
-
-  const tenantId = 'test-tenant-uuid';
-  const counterpartyId = 'test-cp-uuid';
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
       serviceAct: {
         count: jest.fn(),
         create: jest.fn(),
@@ -55,8 +45,24 @@ describe('ServicesService Unit Tests', () => {
       openingBalanceDocument: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
-      $transaction: jest.fn(async (cb) => cb(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let journalService: Record<string, jest.Mock>;
+  let settlementService: { recordMovement: jest.Mock };
+
+  const tenantId = 'test-tenant-uuid';
+  const counterpartyId = 'test-cp-uuid';
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     journalService = {
       autoPostServiceAct: jest.fn().mockResolvedValue(undefined),
@@ -100,7 +106,7 @@ describe('ServicesService Unit Tests', () => {
     it('should calculate line subtotal, VAT, and total correctly on create', async () => {
       prisma.counterparty.findFirst.mockResolvedValue({ id: counterpartyId });
       prisma.serviceAct.count.mockResolvedValue(0);
-      prisma.serviceAct.create.mockImplementation(({ data }: any) => ({
+      prisma.serviceAct.create.mockImplementation(({ data }) => ({
         id: 'act-1',
         ...data,
       }));
@@ -148,7 +154,7 @@ describe('ServicesService Unit Tests', () => {
         service.create(tenantId, {
           type: ServiceActType.PROVIDED,
           counterpartyId,
-          currency: '' as any,
+          currency: '',
           items: [{ serviceName: 'Test', quantity: 1, unitPrice: 100 }],
         }),
       ).rejects.toThrow(BadRequestException);

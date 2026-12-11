@@ -5,6 +5,23 @@ import {
 } from '../auth/permission-catalog';
 import * as bcrypt from 'bcrypt';
 import type { PrismaClient } from '@prisma/client';
+import { Logger } from '@nestjs/common';
+
+const logger = new Logger('AutoSeed');
+
+/**
+ * The demo company with its known admin password is for local development
+ * and demos only. Production seeds the system reference data and nothing
+ * else, unless SEED_DEMO_TENANT=true asks for the demo explicitly.
+ */
+export function shouldSeedDemoTenant(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env.SEED_DEMO_TENANT !== undefined) {
+    return env.SEED_DEMO_TENANT === 'true';
+  }
+  return env.NODE_ENV !== 'production';
+}
 
 export async function autoSeedIfEmpty(prisma: PrismaClient) {
   try {
@@ -13,9 +30,7 @@ export async function autoSeedIfEmpty(prisma: PrismaClient) {
       return;
     }
 
-    console.log(
-      '🌱 Database is empty! Auto-seeding initial system data & admin user...',
-    );
+    logger.log('Database is empty: seeding system reference data.');
 
     // 1. Currencies
     const currencies = [
@@ -128,7 +143,14 @@ export async function autoSeedIfEmpty(prisma: PrismaClient) {
       }
     }
 
-    // 5. Demo Company & Admin User
+    if (!shouldSeedDemoTenant()) {
+      logger.log(
+        'System data seeded. No demo company (create the first one with npm run create:superadmin).',
+      );
+      return;
+    }
+
+    // 5. Demo Company & Admin User (development and demos only)
     let company = await prisma.company.findUnique({
       where: { slug: 'orient-trading' },
     });
@@ -173,10 +195,13 @@ export async function autoSeedIfEmpty(prisma: PrismaClient) {
       });
     }
 
-    console.log(
-      '✅ Auto-seed completed successfully! Admin: admin@orient.uz / Admin123!',
+    logger.warn(
+      'Demo company seeded with admin@orient.uz / Admin123! - for development only.',
     );
   } catch (error) {
-    console.error('⚠️ Auto-seed failed:', error);
+    logger.error(
+      'Auto-seed failed',
+      error instanceof Error ? error.stack : String(error),
+    );
   }
 }

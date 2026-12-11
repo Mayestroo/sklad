@@ -25,10 +25,11 @@ import { FloatingBar, FormKeyboardToolbar, money, PillButton } from '@/ui/Bits';
 import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 const KINDS: StockDocKind[] = ['TRANSFER', 'INBOUND', 'OUTBOUND', 'STOCKTAKING'];
 /** Inventory costs are kept in UZS, as on the web inventory documents page. */
-const COST_CURRENCY = 'UZS';
+const COST_CURRENCY = LEDGER_CURRENCY;
 
 /**
  * New stock transfer (`kind=TRANSFER`, created as a draft, shipped and

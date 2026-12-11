@@ -1,3 +1,4 @@
+import { PrismaService } from '../../common/prisma';
 import { ExpenseAllocationMethod } from '@prisma/client';
 import { PurchasesService } from './purchases.service';
 import { ExpenseAllocationEngine } from './expense-allocation.engine';
@@ -8,7 +9,7 @@ import { ExpenseAllocationEngine } from './expense-allocation.engine';
  */
 describe('PurchasesService.getSupplierProfile totals', () => {
   it('splits totals by currency and ignores drafts', async () => {
-    const prisma: any = {
+    const prisma = {
       counterparty: {
         findFirst: jest.fn().mockResolvedValue({
           id: 's-1',
@@ -40,11 +41,11 @@ describe('PurchasesService.getSupplierProfile totals', () => {
       counterpartyBalance: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new PurchasesService(
-      prisma,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
+      prisma as unknown as PrismaService,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
     );
 
     const { metrics } = await service.getSupplierProfile('t-1', 's-1');

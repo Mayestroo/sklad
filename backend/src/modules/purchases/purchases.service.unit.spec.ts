@@ -22,20 +22,18 @@ jest.mock('../../common/sequences/document-sequence');
 jest.mock('../../common/prisma/assert-tenant-owned');
 jest.mock('../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 describe('PurchasesService Full Unit & Invariant Test Suite', () => {
   let service: PurchasesService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-  let settlementAllocationService: { recordAllocation: jest.Mock };
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    settlementAllocationService = {
-      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
       purchaseReceipt: {
         count: jest.fn(),
         create: jest.fn(),
@@ -103,6 +101,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         deleteMany: jest.fn(),
       },
       product: {
+        findMany: jest.fn(),
         findFirst: jest.fn(),
         findUnique: jest.fn(),
       },
@@ -122,8 +121,23 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       },
       // lockDocumentStatus (SELECT ... FOR UPDATE) reads the row status.
       $queryRaw: jest.fn().mockResolvedValue([{ status: 'DRAFT' }]),
-      $transaction: jest.fn((cb: any) => cb(prisma)),
+      $transaction: jest.fn((cb: (tx: unknown) => unknown): unknown =>
+        cb(prisma),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+  let settlementAllocationService: { recordAllocation: jest.Mock };
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    settlementAllocationService = {
+      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -179,14 +193,12 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         ],
       };
 
-      prisma.purchaseReceipt.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'receipt-1',
-          ...data,
-          status: PurchaseDocStatus.DRAFT,
-          paymentStatus: PurchasePaymentStatus.UNPAID,
-        }),
-      );
+      prisma.purchaseReceipt.create.mockImplementation(({ data }) => ({
+        id: 'receipt-1',
+        ...data,
+        status: PurchaseDocStatus.DRAFT,
+        paymentStatus: PurchasePaymentStatus.UNPAID,
+      }));
 
       await service.createReceipt(tenantId, userId, dto);
 
@@ -206,18 +218,18 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         service.createReceipt('tenant-123', 'user-456', {
           counterpartyId: 'supp-1',
           warehouseId: 'wh-1',
-          currency: '' as any,
+          currency: '',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
-        } as any),
+        }),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
         service.createReceipt('tenant-123', 'user-456', {
           counterpartyId: 'supp-1',
           warehouseId: 'wh-1',
-          currency: 'JPY' as any,
+          currency: 'JPY',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
-        } as any),
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -228,7 +240,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
           warehouseId: 'wh-1',
           currency: 'USD',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
-        } as any),
+        }),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
@@ -238,7 +250,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
           currency: 'USD',
           exchangeRate: 0,
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
-        } as any),
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -249,7 +261,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
           warehouseId: 'wh-1',
           currency: 'UZS',
           items: [{ productId: 'p1', quantity: 0, unitPrice: 100 }],
-        } as any),
+        }),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
@@ -258,7 +270,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
           warehouseId: 'wh-1',
           currency: 'UZS',
           items: [{ productId: 'p1', quantity: 1, unitPrice: -50 }],
-        } as any),
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -338,9 +350,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         },
       ]);
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.addExpense('tenant-123', {
         receiptId: 'rec-1',
@@ -417,9 +430,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         },
       ]);
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.addExpense('tenant-123', {
         receiptId: 'rec-2',
@@ -550,9 +564,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         prisma.purchaseExpense.findMany.mockResolvedValue([
           { amount: 40, currency: 'USD', allocationMethod: 'BY_AMOUNT' },
         ]);
-        prisma.purchaseReceipt.update.mockImplementation(
-          ({ data }: { data: any }) => ({ ...receipt, ...data }),
-        );
+        prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+          ...receipt,
+          ...data,
+        }));
 
         await service.addExpense('tenant-123', {
           receiptId: 'rec-usd',
@@ -603,9 +618,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
           { amount: 100000, currency: 'UZS', allocationMethod: 'BY_AMOUNT' },
           { amount: 100000, currency: 'UZS', allocationMethod: 'BY_QUANTITY' },
         ]);
-        prisma.purchaseReceipt.update.mockImplementation(
-          ({ data }: { data: any }) => ({ ...receipt, ...data }),
-        );
+        prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+          ...receipt,
+          ...data,
+        }));
 
         await service.addExpense('tenant-123', {
           receiptId: 'rec-usd',
@@ -674,17 +690,16 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       prisma.productBatch.create.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
       prisma.journalEntry.count.mockResolvedValue(0);
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.postReceipt('tenant-123', 'user-1', 'rec-post');
 
@@ -788,17 +803,16 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       prisma.productBatch.create.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
       prisma.journalEntry.count.mockResolvedValue(1);
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.postReceipt('tenant-123', 'user-1', 'rec-mixed');
 
@@ -812,16 +826,16 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       const lines = lastJeCall.data.lines.create;
       expect(lines).toHaveLength(4);
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-2910')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-2910')?.amount,
       ).toBe(200000);
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-1010')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-1010')?.amount,
       ).toBe(100000);
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-9420')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-9420')?.amount,
       ).toBe(50000);
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-4410')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-4410')?.amount,
       ).toBe(42000);
     });
 
@@ -878,28 +892,24 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       };
 
       prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
-      prisma.stockLevel.findUnique.mockImplementation(
-        ({ where }: { where: any }) => {
-          if (where.tenantId_warehouseId_productId.productId === 'prod-1') {
-            return Promise.resolve({ id: 'stock-prod', quantity: 10 });
-          }
-          if (where.tenantId_warehouseId_productId.productId === 'raw-1') {
-            return Promise.resolve({ id: 'stock-raw', quantity: 20 });
-          }
-          return Promise.resolve(null);
-        },
-      );
+      prisma.stockLevel.findUnique.mockImplementation(({ where }) => {
+        if (where.tenantId_warehouseId_productId.productId === 'prod-1') {
+          return Promise.resolve({ id: 'stock-prod', quantity: 10 });
+        }
+        if (where.tenantId_warehouseId_productId.productId === 'raw-1') {
+          return Promise.resolve({ id: 'stock-raw', quantity: 20 });
+        }
+        return Promise.resolve(null);
+      });
       prisma.stockLevel.update.mockResolvedValue({});
       prisma.productBatch.deleteMany.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
       prisma.journalEntry.deleteMany.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({
-          ...receipt,
-          ...data,
-        }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       const res = await service.unpostReceipt(
         'tenant-123',
@@ -962,12 +972,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
   describe('Ticket #17: Purchase Returns & Inventory Reversal', () => {
     it('should create purchase return, decrement stock, reduce supplier debt, and update returnStatus', async () => {
       prisma.purchaseReturn.count.mockResolvedValue(0);
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'ret-1',
-          ...data,
-        }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-1',
+        ...data,
+      }));
       prisma.stockLevel.findUnique.mockResolvedValue({
         id: 'stock-1',
         quantity: 10,
@@ -1476,34 +1484,32 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
   describe('Multi-Currency Purchases Summary (ADR 0023)', () => {
     it('should return segregated currency totals for purchases, debts, and returns without flattening to UZS', async () => {
       // Mock receipts: 1 in UZS (12,000,000 UZS), 1 in USD ($1,500)
-      (prisma.purchaseReceipt.findMany as jest.Mock).mockImplementation(
-        ({ where }: { where: any }) => {
-          if (where?.paymentStatus) {
-            // Unpaid receipts for debt by currency
-            return Promise.resolve([
-              { totalAmount: 2000000, paidAmount: 0, currency: 'UZS' },
-              { totalAmount: 500, paidAmount: 0, currency: 'USD' },
-            ]);
-          }
-          // Monthly posted receipts
+      prisma.purchaseReceipt.findMany.mockImplementation(({ where }) => {
+        if (where?.paymentStatus) {
+          // Unpaid receipts for debt by currency
           return Promise.resolve([
-            { totalAmount: 12000000, currency: 'UZS', exchangeRate: 1 },
-            { totalAmount: 1500, currency: 'USD', exchangeRate: 12800 },
+            { totalAmount: 2000000, paidAmount: 0, currency: 'UZS' },
+            { totalAmount: 500, paidAmount: 0, currency: 'USD' },
           ]);
-        },
-      );
+        }
+        // Monthly posted receipts
+        return Promise.resolve([
+          { totalAmount: 12000000, currency: 'UZS', exchangeRate: 1 },
+          { totalAmount: 1500, currency: 'USD', exchangeRate: 12800 },
+        ]);
+      });
 
       // Mock returns: 1 in USD ($200)
-      (prisma.purchaseReturn.findMany as jest.Mock).mockResolvedValue([
+      prisma.purchaseReturn.findMany.mockResolvedValue([
         { totalAmount: 200, currency: 'USD' },
       ]);
 
       // Debt totals are based on the currency-specific settlement projection.
-      (prisma.counterpartyBalance.findMany as jest.Mock).mockResolvedValue([
+      prisma.counterpartyBalance.findMany.mockResolvedValue([
         { counterpartyId: 'supp-1', currency: 'UZS', supplierDebt: 2000000 },
         { counterpartyId: 'supp-2', currency: 'USD', supplierDebt: 500 },
       ]);
-      (prisma.counterparty.count as jest.Mock).mockResolvedValue(2);
+      prisma.counterparty.count.mockResolvedValue(2);
 
       const stats = await service.getSummaryStats('tenant-123');
 
@@ -1523,8 +1529,14 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       expect(stats.suppliersWithDebtCount).toBe(2);
     });
   });
+  /** A receipt expense row as the receipt query returns it. */
+  type ReceiptExpense = Record<string, unknown> & { amount: number };
+
   describe('Receipt expenses are owed to their own supplier', () => {
-    const draftWithExpenses = (expenses: any[], totalAmount: number) => ({
+    const draftWithExpenses = (
+      expenses: Record<string, unknown>[],
+      totalAmount: number,
+    ) => ({
       id: 'rec-split',
       tenantId: 'tenant-123',
       docNumber: 'PUR-2026-0042',
@@ -1538,7 +1550,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       subtotalAmount: 1000000,
       discountAmount: 0,
       vatAmount: 0,
-      additionalExpensesTotal: expenses.reduce((s, e) => s + e.amount, 0),
+      additionalExpensesTotal: expenses.reduce(
+        (s, e) => s + Number(e.amount),
+        0,
+      ),
       totalAmount,
       counterparty: { id: 'supp-1', name: 'Global Tech' },
       items: [
@@ -1556,23 +1571,22 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       expenses,
     });
 
-    const preparePosting = (receipt: any) => {
+    const preparePosting = (receipt: object) => {
       prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
       prisma.stockLevel.findUnique.mockResolvedValue(null);
       prisma.stockLevel.create.mockResolvedValue({});
       prisma.productBatch.create.mockResolvedValue({});
       prisma.journalEntry.count.mockResolvedValue(0);
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
     };
 
     it('posting books a carrier expense to the carrier, not to the receipt supplier', async () => {
@@ -1708,9 +1722,10 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         },
       ]);
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.addExpense('tenant-123', {
         receiptId: 'rec-split',
@@ -1735,7 +1750,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
   });
 
   describe('Editing a draft keeps its receipt expenses on the lines', () => {
-    const existingDraft = (expenses: any[]) => ({
+    const existingDraft = (expenses: ReceiptExpense[]) => ({
       id: 'rec-edit',
       tenantId: 'tenant-123',
       docNumber: 'PUR-2026-0050',
@@ -1749,7 +1764,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       additionalExpensesTotal: expenses.reduce((s, e) => s + e.amount, 0),
       expenses,
     });
-    const editDto = (overrides: any = {}) => ({
+    const editDto = (overrides: Record<string, unknown> = {}) => ({
       counterpartyId: 'supp-1',
       warehouseId: 'wh-1',
       currency: 'UZS',
@@ -1766,9 +1781,7 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
         { id: 'prod-2', sku: 'P2', weight: null },
       ]);
       prisma.purchaseReceiptItem.deleteMany.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => data,
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => data);
     });
 
     it('spreads the expenses again over the new lines, by each expense method', async () => {
@@ -1812,9 +1825,11 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       await service.updateReceipt('tenant-123', 'rec-edit', editDto());
 
       const data = prisma.purchaseReceipt.update.mock.calls[0][0].data;
-      expect(data.items.create.map((i: any) => i.allocatedExpenses)).toEqual([
-        0, 0,
-      ]);
+      expect(
+        data.items.create.map(
+          (i: { allocatedExpenses: number }) => i.allocatedExpenses,
+        ),
+      ).toEqual([0, 0]);
       expect(data.items.create[0].landedCost).toBe(30000);
       expect(data.additionalExpensesTotal).toBe(0);
     });
@@ -1877,17 +1892,16 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       prisma.productBatch.create.mockResolvedValue({});
       prisma.purchaseReceiptItem.update.mockResolvedValue({});
       prisma.journalEntry.count.mockResolvedValue(0);
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.postReceipt('tenant-123', 'user-1', 'rec-edit');
 
@@ -1934,17 +1948,16 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       prisma.stockLevel.create.mockResolvedValue({});
       prisma.productBatch.create.mockResolvedValue({});
       prisma.journalEntry.count.mockResolvedValue(0);
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({ ...receipt, ...data }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       await service.postReceipt('tenant-123', 'user-1', 'rec-edit');
 

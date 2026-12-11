@@ -10,7 +10,7 @@ vi.mock('@/lib/api', () => ({
 }));
 const auth = { token: 'tok', company: { id: 'tenant-1' }, hasPermission: () => true };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({ useLocale: () => 'uz', useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 
 import { PartialDispatchModal } from './PartialDispatchModal';
 import type { SalesOrderDetail } from './order-form/types';

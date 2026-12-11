@@ -14,7 +14,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { formatCurrencyIfAvailable, formatDate, CURRENCY_OPTIONS, errorMessage, type LocalizedName } from '@/lib/utils';
+import { formatCurrencyIfAvailable, formatDate, CURRENCY_OPTIONS, errorMessage, type LocalizedName, LEDGER_CURRENCY } from '@/lib/utils';
 import { roundTo } from '@/lib/round';
 import { quantityWithUnit } from '@/lib/units';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
@@ -27,7 +27,7 @@ import {
   AlertCircle,
   XCircle,
 } from 'lucide-react';
-import { PurchaseReceipt, PurchaseReturn } from '@shared/types';
+import { PurchaseReceipt, PurchaseReturn, type TranslatableField } from '@shared/types';
 import { ReturnActModal } from './ReturnActModal';
 import { useConfirm } from '@/context/ConfirmContext';
 import { toast } from '@/context/ToastContext';
@@ -42,7 +42,7 @@ interface CounterpartyOption {
 
 interface WarehouseOption {
   id: string;
-  name: string | Record<string, string>;
+  name: TranslatableField;
 }
 
 interface ProductOption {
@@ -74,8 +74,8 @@ interface PurchaseReturnDocumentFormProps {
 }
 
 export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturnDocumentFormProps) {
+  const tx = useTranslations('screens.PurchaseReturnDocumentForm');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tf = useTranslations('rd.docForm');
   const router = useRouter();
   const { token, company } = useAuth();
@@ -95,7 +95,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
   const [receiptId, setReceiptId] = useState<string>(initialData?.receiptId || '');
   const [currency, setCurrency] = useState(initialData?.currency?.trim() || '');
   const [exchangeRate, setExchangeRate] = useState(
-    initialData?.exchangeRate != null && initialData.currency !== 'UZS' ? String(initialData.exchangeRate) : '',
+    initialData?.exchangeRate != null && initialData.currency !== LEDGER_CURRENCY ? String(initialData.exchangeRate) : '',
   );
   const [actNumber, setActNumber] = useState(initialData?.actNumber || '');
   const [reason, setReason] = useState(initialData?.reason || '');
@@ -141,23 +141,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
     return name[locale] || name.ru || name.uz || Object.values(name)[0] || '—';
   };
 
-  const REASON_PRESETS = isRu
-    ? [
-        'Брак / дефект товара',
-        'Нарушение условий договора',
-        'Излишек при поставке',
-        'Несоответствие номенклатуры / пересорт',
-        'Повреждение при транспортировке',
-        'Другая причина',
-      ]
-    : [
-        'Brak / nuqsonli tovar',
-        'Shartnoma shartlari buzilgan',
-        'Yetkazib berishdagi ortiqcha kirim',
-        'Noto‘g‘ri tovar / sort adashuvi',
-        'Tashishda yetkazilgan zarar',
-        'Boshqa sabab',
-      ];
+  const REASON_PRESETS = (tx.raw('brakNuqsonliTovarList') as string[]);
 
   // Fetch Counterparties, Warehouses, Products
   useEffect(() => {
@@ -279,9 +263,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
     const exists = items.find((i) => i.productId === productId);
     if (exists) {
       setError(
-        isRu
-          ? 'Этот товар уже добавлен в таблицу'
-          : 'Ushbu mahsulot allaqachon jadvalga qo‘shilgan',
+        tx('ushbuMahsulotAllaqachonJadvalgaQoshilgan'),
       );
       return;
     }
@@ -322,9 +304,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         const q = Math.max(0.001, val);
         if (row.maxQty !== undefined && q > row.maxQty) {
           setError(
-            isRu
-              ? `Количество возврата (${q}) превышает остаток по накладной (${row.maxQty})`
-              : `Qaytarish miqdori (${q}) xariddan qolgan miqdordan (${row.maxQty}) oshishi mumkin emas`,
+            tx('qaytarishMiqdoriXariddanQolganMiqdordan', { q: String(q), maxQty: String(row.maxQty) }),
           );
           row.quantity = row.maxQty;
         } else {
@@ -374,42 +354,38 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
     setError('');
 
     if (!counterpartyId) {
-      setError(isRu ? 'Выберите поставщика' : 'Yetkazib beruvchini tanlang');
+      setError(tx('yetkazibBeruvchiniTanlang'));
       return;
     }
     if (!warehouseId) {
-      setError(isRu ? 'Выберите склад' : 'Omborni tanlang');
+      setError(tx('omborniTanlang'));
       return;
     }
     if (!currency.trim()) {
-      setError(isRu ? 'Выберите валюту' : 'Valyutani tanlang');
+      setError(tx('valyutaniTanlang'));
       return;
     }
     // A linked return reverses at the receipt's rate; a standalone one needs its own.
-    const needsExchangeRate = currency.trim() !== 'UZS' && !receiptId;
+    const needsExchangeRate = currency.trim() !== LEDGER_CURRENCY && !receiptId;
     if (needsExchangeRate && !(Number(exchangeRate) > 0)) {
-      setError(isRu ? 'Укажите курс валюты (больше 0)' : 'Valyuta kursini kiriting (0 dan katta)');
+      setError(tx('valyutaKursiniKiriting0Dan'));
       return;
     }
     if (items.length === 0) {
       setError(
-        isRu
-          ? 'Добавьте хотя бы один товар для возврата'
-          : 'Kamida bitta tovar qo‘shing',
+        tx('kamidaBittaTovarQoshing'),
       );
       return;
     }
     if (items.some((i) => !i.productId || Number(i.quantity) <= 0 || isNaN(Number(i.quantity)))) {
       setError(
-        isRu
-          ? 'Выберите номенклатуру и укажите правильное количество во всех строках'
-          : 'Barcha qatorlarda nomenklatura tanlanishi va miqdor kiritilishi shart',
+        tx('barchaQatorlardaNomenklaturaTanlanishiVa'),
       );
       return;
     }
     if (items.some((i) => Number(i.unitPrice) < 0 || isNaN(Number(i.unitPrice)))) {
       setError(
-        isRu ? 'Цена товара не может быть отрицательной' : 'Tovar narxi manfiy bo‘lishi mumkin emas',
+        tx('tovarNarxiManfiyBolishiMumkin'),
       );
       return;
     }
@@ -446,7 +422,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
 
       router.push('/purchases/returns');
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка при сохранении возврата' : 'Qaytarishni saqlashda xatolik'));
+      setError(errorMessage(err) || (tx('qaytarishniSaqlashdaXatolik')));
     } finally {
       setSaving(false);
     }
@@ -467,7 +443,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
       setStatus('POSTED');
       router.push('/purchases/returns');
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка при утверждении' : 'Tasdiqlashda xatolik'));
+      setError(errorMessage(err) || (tx('tasdiqlashdaXatolik')));
     } finally {
       setSaving(false);
     }
@@ -477,13 +453,11 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
   const handleCancel = async () => {
     if (!initialData?.id) return;
     const confirmed = await confirm({
-      title: isRu ? 'Отмена возврата' : 'Qaytarishni bekor qilish',
-      description: isRu
-        ? 'Вы действительно хотите отменить этот возврат?'
-        : 'Ushbu qaytarish hujjatini bekor qilishni tasdiqlaysizmi?',
+      title: tx('qaytarishniBekorQilish'),
+      description: tx('ushbuQaytarishHujjatiniBekorQilishni'),
       variant: 'warning',
-      confirmText: isRu ? 'Да' : 'Ha',
-      cancelText: isRu ? 'Нет' : 'Yo‘q',
+      confirmText: tx('ha'),
+      cancelText: tx('yoq'),
     });
     if (!confirmed) return;
 
@@ -497,10 +471,10 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         method: 'POST',
       });
       setStatus('CANCELLED');
-      toast.success(isRu ? 'Возврат успешно отменен' : 'Qaytarish muvaffaqiyatli bekor qilindi');
+      toast.success(tx('qaytarishMuvaffaqiyatliBekorQilindi'));
       router.push('/purchases/returns');
     } catch (err) {
-      const msg = errorMessage(err) || (isRu ? 'Ошибка при отмене' : 'Bekor qilishda xatolik');
+      const msg = errorMessage(err) || (tx('bekorQilishdaXatolik'));
       setError(msg);
       toast.error(msg);
     } finally {
@@ -523,7 +497,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
   }));
 
   const receiptSelectOptions: SelectOption[] = [
-    { value: '', label: isRu ? '— Без накладной (С нуля) —' : '— Xaridsiz (Noldan mustaqil) —' },
+    { value: '', label: tx('xaridsizNoldanMustaqil') },
     ...availableReceipts.map((r) => ({
       value: r.id,
       label: `№ ${r.docNumber} (${formatDate(r.docDate, locale)}) — ${formatCurrencyIfAvailable(Number(r.totalAmount) || 0, locale, r.currency) || '—'}`,
@@ -540,28 +514,24 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
             onClick={() => router.push('/purchases/returns')}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <ArrowLeft size={16} /> {isRu ? 'Назад к возвратам' : 'Qaytarishlar ro‘yxatiga'}
+            <ArrowLeft size={16} /> {tx('qaytarishlarRoyxatiga')}
           </Button>
           <div>
             <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, margin: 0 }}>
               {isReadOnly
-                ? `${isRu ? 'Документ возврата №' : 'Qaytarish hujjati №'} ${returnNumber}`
-                : isRu
-                ? 'Новый возврат поставщику'
-                : 'Yetkazib beruvchiga yangi qaytarish'}
+                ? `${tx('qaytarishHujjatiNo')} ${returnNumber}`
+                : tx('yetkazibBeruvchigaYangiQaytarish')}
             </h1>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-              {isRu
-                ? 'Оформление возврата ТМЦ, списание со склада и взаиморасчеты с контрагентом'
-                : 'Tovarlarni qaytarish, ombordan hisobdan chiqarish va kontragent balansi qayta hisobi'}
+              {tx('tovarlarniQaytarishOmbordanHisobdanChiqa')}
             </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {status === 'DRAFT' && <Badge variant="neutral">{isRu ? 'Черновик' : 'Qoralama'}</Badge>}
-          {status === 'POSTED' && <Badge variant="success">{isRu ? 'Проведён' : 'Tasdiqlangan'}</Badge>}
-          {status === 'CANCELLED' && <Badge variant="error">{isRu ? 'Отменён' : 'Bekor qilingan'}</Badge>}
+          {status === 'DRAFT' && <Badge variant="neutral">{tx('qoralama')}</Badge>}
+          {status === 'POSTED' && <Badge variant="success">{tx('tasdiqlangan')}</Badge>}
+          {status === 'CANCELLED' && <Badge variant="error">{tx('bekorQilingan')}</Badge>}
 
           {isReadOnly && (
             <Button
@@ -569,7 +539,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
               onClick={() => setIsActModalOpen(true)}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Printer size={16} /> {isRu ? 'Печать акта' : 'Aktni chop etish'}
+              <Printer size={16} /> {tx('aktniChopEtish')}
             </Button>
           )}
 
@@ -580,7 +550,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
               disabled={saving}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <CheckCircle2 size={16} /> {isRu ? 'Провести возврат' : 'Tasdiqlash'}
+              <CheckCircle2 size={16} /> {tx('tasdiqlash')}
             </Button>
           )}
 
@@ -591,7 +561,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
               disabled={saving}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <XCircle size={16} /> {isRu ? 'Отменить' : 'Bekor qilish'}
+              <XCircle size={16} /> {tx('bekorQilish')}
             </Button>
           )}
         </div>
@@ -610,23 +580,23 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
       {/* Primary Metadata Form */}
       <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-          {isRu ? 'Основные реквизиты' : 'Asosiy rekvizitlar'}
+          {tx('asosiyRekvizitlar')}
         </h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 'var(--space-4)' }}>
           {/* Supplier */}
           <div>
             <Select
-              label={isRu ? 'Поставщик *' : 'Yetkazib beruvchi *'}
+              label={tx('yetkazibBeruvchi')}
               options={supplierSelectOptions}
               value={counterpartyId}
               onChange={handleSelectCounterparty}
               disabled={isReadOnly}
-              placeholder={isRu ? 'Выберите поставщика' : 'Yetkazib beruvchini tanlang'}
+              placeholder={tx('yetkazibBeruvchiniTanlang')}
             />
             {selectedSupplier && (
               <div style={{ fontSize: 'var(--text-xs)', marginTop: '4px', color: currentSupplierDebt > 0 ? 'var(--color-danger-700)' : 'var(--color-success-700)' }}>
-                {isRu ? 'Текущий долг: ' : 'Joriy qarzdorlik: '}
+                {tx('joriyQarzdorlik')}
                 <strong>
                   {formatCurrencyIfAvailable(
                     currentSupplierDebt,
@@ -641,40 +611,36 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
           {/* Warehouse */}
           <div>
             <Select
-              label={isRu ? 'Склад списания *' : 'Chiqim ombori *'}
+              label={tx('chiqimOmbori')}
               options={warehouseSelectOptions}
               value={warehouseId}
               onChange={(val) => setWarehouseId(val)}
               disabled={isReadOnly}
-              placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
+              placeholder={tx('omborniTanlang')}
             />
           </div>
 
           {/* Source Purchase Receipt (Optional) */}
           <div>
             <Select
-              label={isRu ? 'Основание (Документ закупки)' : 'Asos (Xarid hujjati)'}
+              label={tx('asosXaridHujjati')}
               options={receiptSelectOptions}
               value={receiptId}
               onChange={handleSelectReceipt}
               disabled={isReadOnly || !counterpartyId}
-              placeholder={isRu ? 'Выберите накладную или оставьте пустым' : 'Xaridni tanlang yoki bo‘sh qoldiring'}
+              placeholder={tx('xaridniTanlangYokiBoshQoldiring')}
             />
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
               {receiptId
-                ? isRu
-                  ? 'Товары и цены автозаполнены из закупки'
-                  : 'Tovarlar va narxlar xarid hujjatidan yuklandi'
-                : isRu
-                ? 'Возврат без привязки к конкретной накладной'
-                : 'Noldan mustaqil qaytarish tartibi'}
+                ? tx('tovarlarVaNarxlarXaridHujjatidan')
+                : tx('noldanMustaqilQaytarishTartibi')}
             </div>
           </div>
 
           {/* Return Date */}
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Дата возврата *' : 'Qaytarish sanasi *'}
+              {tx('qaytarishSanasi')}
             </label>
             <DatePicker
               value={returnDate}
@@ -688,7 +654,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 'var(--space-4)', marginTop: '8px' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Причина возврата' : 'Qaytarish sababi'}
+              {tx('qaytarishSababi')}
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <Select
@@ -697,7 +663,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                 disabled={isReadOnly}
                 style={{ width: '100%' }}
                 options={[
-                  { value: '', label: isRu ? '— Выберите причину —' : '— Sababni tanlang —' },
+                  { value: '', label: tx('sababniTanlang') },
                   ...REASON_PRESETS.map((preset) => ({ value: preset, label: preset })),
                 ]}
               />
@@ -706,29 +672,29 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
 
           <div>
             <Input
-              label={isRu ? 'Номер акта возврата / претензии' : 'Qaytarish akti / da’vo raqami'}
+              label={tx('qaytarishAktiDavoRaqami')}
               value={actNumber}
               onChange={(e) => setActNumber(e.target.value)}
               disabled={isReadOnly}
-              placeholder={isRu ? 'Напр: АКТ-042' : 'Masalan: AKT-042'}
+              placeholder={tx('masalanAkt042')}
             />
           </div>
 
           <div>
             <Select
-              label={isRu ? 'Валюта *' : 'Valyuta *'}
+              label={tx('valyuta')}
               options={CURRENCY_OPTIONS}
               value={currency}
-              placeholder={isRu ? 'Валюта' : 'Valyuta'}
+              placeholder={tx('valyuta2')}
               onChange={(val) => setCurrency(val)}
               disabled={isReadOnly}
             />
           </div>
 
-          {currency && currency !== 'UZS' && !receiptId && (
+          {currency && currency !== LEDGER_CURRENCY && !receiptId && (
             <div>
               <MoneyInput
-                label={isRu ? `Курс (UZS за 1 ${currency}) *` : `Kurs (1 ${currency} uchun UZS) *`}
+                label={tx('kurs1UchunUzs', { currency: String(currency) })}
                 value={exchangeRate}
                 onValueChange={setExchangeRate}
                 decimals={4}
@@ -741,11 +707,11 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
 
         <div>
           <Input
-            label={isRu ? 'Дополнительные примечания / Изъяны' : 'Qo‘shimcha izoh / Kamchiliklar'}
+            label={tx('qoshimchaIzohKamchiliklar')}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             disabled={isReadOnly}
-            placeholder={isRu ? 'Опишите характер брака или дефекта...' : 'Brak yoki nuqson tafsilotlarini yozing...'}
+            placeholder={tx('brakYokiNuqsonTafsilotlariniYozing')}
           />
         </div>
       </Card>
@@ -755,12 +721,10 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-              {isRu ? 'Номенклатура к возврату' : 'Qaytarilayotgan nomenklatura'}
+              {tx('qaytarilayotganNomenklatura')}
             </h3>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-              {isRu
-                ? 'Разрешены только товары [Товар] и сырье [Сырье]. Услуги исключены.'
-                : 'Faqat moddiy tovarlar [Tovar] va xomashyo [Xomashyo] qaytariladi.'}
+              {tx('faqatModdiyTovarlarTovarVa')}
             </div>
           </div>
 
@@ -769,11 +733,11 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
               <Select
                 value=""
                 onChange={handleAddItem}
-                placeholder={isRu ? '+ Добавить позицию...' : '+ Tovar yoki xomashyo qo‘shish...'}
+                placeholder={tx('tovarYokiXomashyoQoshish')}
                 style={{ flex: 1 }}
                 options={products.map((product) => ({
                   value: product.id,
-                  label: `[${product.type === 'RAW_MATERIAL' ? (isRu ? 'Сырье' : 'Xomashyo') : (isRu ? 'Tovar' : 'Tovar')}] ${getProductName(product.name)} ${product.sku ? `(${product.sku})` : ''}`,
+                  label: `[${product.type === 'RAW_MATERIAL' ? (tx('xomashyo')) : tx('productKind')}] ${getProductName(product.name)} ${product.sku ? `(${product.sku})` : ''}`,
                 }))}
               />
             </div>
@@ -781,18 +745,18 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         </div>
 
         {/* Table */}
-        <div role="region" tabIndex={0} aria-label={isRu ? 'Строки документа' : 'Hujjat qatorlari'} style={{ overflowX: 'auto' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto' }}>
           <table className="doc-lines" style={{ width: '100%', minWidth: '760px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 <th style={{ padding: '10px 12px', textAlign: 'center', width: '40px' }}>№</th>
-                <th style={{ padding: '10px 12px', textAlign: 'left', minWidth: '220px' }}>{isRu ? 'Наименование' : 'Nomi'}</th>
-                <th style={{ padding: '10px 12px', textAlign: 'center', width: '90px', whiteSpace: 'nowrap' }}>{isRu ? 'Тип' : 'Turi'}</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>{isRu ? 'Кол-во' : 'Miqdor'}</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>{isRu ? `Цена (${currency})` : `Narxi (${currency})`}</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>{isRu ? 'НДС %' : 'QQS %'}</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>{isRu ? `Сумма НДС (${currency})` : `QQS summasi (${currency})`}</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>{isRu ? `Итого (${currency})` : `Jami (${currency})`}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'left', minWidth: '220px' }}>{tx('nomi')}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'center', width: '90px', whiteSpace: 'nowrap' }}>{tx('turi')}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>{tx('miqdor')}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>{tx('narxi', { currency: String(currency) })}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>{tx('qqs')}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>{tx('qqsSummasi', { currency: String(currency) })}</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>{tx('jami', { currency: String(currency) })}</th>
                 {!isReadOnly && <th style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }} />}
               </tr>
             </thead>
@@ -800,9 +764,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
               {items.length === 0 ? (
                 <tr>
                   <td colSpan={isReadOnly ? 8 : 9} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-                    {isRu
-                      ? 'Нет добавленных позиций для возврата'
-                      : 'Hozircha qaytariladigan pozitsiyalar qo‘shilmadi'}
+                    {tx('hozirchaQaytariladiganPozitsiyalarQoshil')}
                   </td>
                 </tr>
               ) : (
@@ -820,7 +782,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                       )}
                       {row.maxQty !== undefined && (
                         <div style={{ fontSize: '11px', color: 'var(--color-primary-600)', marginTop: '2px' }}>
-                          {isRu ? `Доступно по накладной: ${quantityWithUnit(row.maxQty, row.unit, locale)}` : `Xarid bo‘yicha qoldiq: ${quantityWithUnit(row.maxQty, row.unit, locale)}`}
+                          {tx('xaridBoyichaQoldiq', { value: String(quantityWithUnit(row.maxQty, row.unit, locale)) })}
                         </div>
                       )}
                     </td>
@@ -842,12 +804,8 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                         }}
                       >
                         {row.productType === 'RAW_MATERIAL'
-                          ? isRu
-                            ? 'Сырье'
-                            : 'Xomashyo'
-                          : isRu
-                          ? 'Товар'
-                          : 'Tovar'}
+                          ? tx('xomashyo')
+                          : tx('tovar')}
                       </span>
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>
@@ -859,7 +817,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                           value={row.quantity}
                           max={row.maxQty}
                           onValueChange={(value) => handleUpdateItem(idx, 'quantity', Number(value) || 0)}
-                          aria-label={isRu ? 'Количество возврата' : 'Qaytarish miqdori'}
+                          aria-label={tx('qaytarishMiqdori')}
                           style={{ width: '130px' }}
                         />
                       )}
@@ -897,7 +855,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                     </td>
                     {!isReadOnly && (
                       <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                        <Button aria-label={isRu ? 'Удалить' : 'O‘chirish'} title={isRu ? 'Удалить' : 'O‘chirish'}
+                        <Button aria-label={tx('ochirish')} title={tx('ochirish')}
                           size="sm"
                           variant="danger-ghost"
                           onClick={() => handleRemoveItem(idx)}
@@ -935,24 +893,24 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         {/* Counterparty Settlement Impact Card */}
         <Card style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', order: 3 }}>
           <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
-            {isRu ? 'Взаиморасчеты с контрагентом' : 'Kontragent hisob-kitobi'}
+            {tx('kontragentHisobKitobi')}
           </h4>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)' }}>
-            <span>{isRu ? 'Текущий долг перед поставщиком:' : 'Yetkazib beruvchiga joriy qarz:'}</span>
+            <span>{tx('yetkazibBeruvchigaJoriyQarz')}</span>
             <span style={{ fontWeight: 600 }}>{formatCurrencyIfAvailable(currentSupplierDebt, locale, currency) || '—'}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-danger-700)' }}>
-            <span>{isRu ? 'Сумма возврата (уменьшение долга):' : 'Qaytarish summasi (qarz kamayishi):'}</span>
+            <span>{tx('qaytarishSummasiQarzKamayishi')}</span>
             <span style={{ fontWeight: 600 }}>- {formatCurrencyIfAvailable(totalAmount, locale, currency) || '—'}</span>
           </div>
           <div style={{ height: '1px', backgroundColor: 'var(--color-border-light)', margin: '4px 0' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', fontWeight: 700 }}>
-            <span>{isRu ? 'Остаток долга после проведения:' : 'Tasdiqlangandan so‘ng qarz:'}</span>
+            <span>{tx('tasdiqlangandanSongQarz')}</span>
             <span style={{ color: projectedSupplierDebt >= 0 ? 'var(--color-text-primary)' : 'var(--color-success-700)' }}>
               {formatCurrencyIfAvailable(projectedSupplierDebt, locale, currency) || '—'}
               {projectedSupplierDebt < 0 && (
                 <span style={{ fontSize: '11px', display: 'block', color: 'var(--color-success-700)', fontWeight: 500 }}>
-                  ({isRu ? 'Аванс поставщику' : 'Yetkazib beruvchiga avans'})
+                  ({tx('yetkazibBeruvchigaAvans')})
                 </span>
               )}
             </span>
@@ -962,16 +920,16 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
         {/* Totals & Submit */}
         <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)' }}>
-            <span style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Сумма без НДС:' : 'QQSsiz summa:'}</span>
+            <span style={{ color: 'var(--color-text-secondary)' }}>{tx('qqssizSumma')}</span>
             <span style={{ fontWeight: 600 }}>{formatCurrencyIfAvailable(subtotal, locale, currency) || '—'}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)' }}>
-            <span style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Сумма НДС:' : 'QQS summasi:'}</span>
+            <span style={{ color: 'var(--color-text-secondary)' }}>{tx('qqsSummasi2')}</span>
             <span style={{ fontWeight: 600 }}>{formatCurrencyIfAvailable(totalVat, locale, currency) || '—'}</span>
           </div>
           <div style={{ height: '1px', backgroundColor: 'var(--color-border-light)', margin: '4px 0' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-lg)', fontWeight: 800, color: 'var(--color-primary-600)' }}>
-            <span>{isRu ? 'ИТОГО К ВОЗВРАТУ:' : 'JAMI QAYTARISH:'}</span>
+            <span>{tx('jamiQaytarish')}</span>
             <span>{formatCurrencyIfAvailable(totalAmount, locale, currency) || '—'}</span>
           </div>
 
@@ -983,7 +941,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                 disabled={saving}
                 style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
               >
-                <Save size={16} /> {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+                <Save size={16} /> {tx('qoralamaSaqlash')}
               </Button>
               <Button
                 variant="primary"
@@ -991,7 +949,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                 disabled={saving}
                 style={{ flex: 1.2, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
               >
-                <CheckCircle2 size={16} /> {isRu ? 'Сохранить и провести' : 'Saqlash va Tasdiqlash'}
+                <CheckCircle2 size={16} /> {tx('saqlashVaTasdiqlash')}
               </Button>
             </div>
           )}
@@ -1013,7 +971,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
               counterpartyId,
               warehouseId,
               currency,
-              exchangeRate: currency === 'UZS' ? 1 : Number(exchangeRate),
+              exchangeRate: currency === LEDGER_CURRENCY ? 1 : Number(exchangeRate),
               actNumber,
               reason,
               comment,
@@ -1032,7 +990,7 @@ export function PurchaseReturnDocumentForm({ initialData, mode }: PurchaseReturn
                 vatRate: i.vatRate,
                 vatAmount: i.vatAmount,
                 totalPrice: i.totalPrice,
-                product: { id: i.productId, name: i.productName, sku: i.sku, type: i.productType },
+                product: { id: i.productId, name: { uz: i.productName, ru: i.productName }, sku: i.sku, type: i.productType },
               })),
             }
           }

@@ -1,5 +1,6 @@
 import { statusGroup } from '@/lib/production-math';
 import type { useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 export function productionColor(status: string, c: ReturnType<typeof useColors>) {
   const g = statusGroup(status);
@@ -7,4 +8,4 @@ export function productionColor(status: string, c: ReturnType<typeof useColors>)
 }
 
 /** UZS: production costs are kept in UZS (backend production.service.ts). */
-export const PRODUCTION_CURRENCY = 'UZS';
+export const PRODUCTION_CURRENCY = LEDGER_CURRENCY;

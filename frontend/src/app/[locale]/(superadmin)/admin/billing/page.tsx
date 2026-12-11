@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
-import { formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
+import { PRICING_PLANS } from '@shared/constants/billing';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { FilterBar, useFilterState } from '@/components/ui/filters';
@@ -15,17 +16,12 @@ import { SkeletonRows } from '@/components/ui/Skeleton';
 import { COMPANY_STATUS_LABELS, PLAN_LABELS, labelOf, variantOf } from '@/lib/platform-labels';
 import { TenantCompanySummary } from '@shared/types';
 
-const PLANS: Array<{ id: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE'; price: string; features: { uz: string; ru: string } }> = [
-  { id: 'STARTER', price: '490 000', features: { uz: '5 tagacha xodim, 1 ta ombor, asosiy hisobotlar', ru: 'До 5 сотрудников, 1 склад, базовая аналитика' } },
-  { id: 'PROFESSIONAL', price: '990 000', features: { uz: '20 tagacha xodim, 5 ta ombor, to‘liq BHMS buxgalteriya', ru: 'До 20 сотрудников, 5 складов, полная бухгалтерия НСБУ' } },
-  { id: 'ENTERPRISE', price: '1 990 000', features: { uz: 'Cheksiz ombor va xodimlar, shaxsiy menejer', ru: 'Без ограничений по складам и сотрудникам, персональный менеджер' } },
-];
 
 const FILTER_DEFAULTS = { plan: '' };
 
 export default function SuperAdminBillingPage() {
+  const tx = useTranslations('screens.adminBillingPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tenantsQuery = useApiQuery<TenantCompanySummary[]>('/super-admin/tenants', { scope: 'platform' });
   const tenants = tenantsQuery.data ?? [];
   const count = (plan: string) => tenants.filter((t) => t.plan === plan).length;
@@ -44,21 +40,21 @@ export default function SuperAdminBillingPage() {
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
           showBreadcrumbs={false}
-          title={isRu ? 'Тарифы и подписки' : 'Tariflar va obunalar'}
-          subtitle={isRu ? 'Сколько компаний на каждом тарифе и состояние их подписок.' : 'Har bir tarifda nechta korxona bor va obunalari holati.'}
+          title={tx('tariflarVaObunalar')}
+          subtitle={tx('harBirTarifdaNechtaKorxona')}
         />
       </div>
 
-      <StatCardGrid label={isRu ? 'Тарифы' : 'Tariflar'} count={3}>
-        {PLANS.map((plan) => (
+      <StatCardGrid label={tx('tariflar')} count={PRICING_PLANS.length}>
+        {PRICING_PLANS.map((plan) => (
           <StatCard
             key={plan.id}
-            label={plan.id === 'PROFESSIONAL' ? `${labelOf(PLAN_LABELS, plan.id, locale)} · ${isRu ? 'Чаще выбирают' : 'Ko‘p tanlanadi'}` : labelOf(PLAN_LABELS, plan.id, locale)}
-            value={`${plan.price} UZS / ${isRu ? 'мес.' : 'oy'}`}
+            label={plan.isPopular ? `${labelOf(PLAN_LABELS, plan.id, locale)} · ${tx('kopTanlanadi')}` : labelOf(PLAN_LABELS, plan.id, locale)}
+            value={`${formatCurrency(plan.priceMonthly, locale, plan.currency)} / ${tx('oy')}`}
             secondary={
               <>
-                <span className="tabular-nums" style={{ display: 'block', fontWeight: 'var(--font-medium)' }}>{isRu ? `Компаний: ${count(plan.id)}` : `Korxonalar: ${count(plan.id)}`}</span>
-                {plan.features[locale]}
+                <span className="tabular-nums" style={{ display: 'block', fontWeight: 'var(--font-medium)' }}>{tx('korxonalar', { value: String(count(plan.id)) })}</span>
+                {plan.features.map((feature) => feature[locale]).join(' · ')}
               </>
             }
           />
@@ -67,28 +63,28 @@ export default function SuperAdminBillingPage() {
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <h2 style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-border-light)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>
-          {isRu ? 'Подписки компаний' : 'Korxonalar obunalari'}
+          {tx('korxonalarObunalari')}
         </h2>
         <div style={{ padding: 'var(--space-3) var(--space-5)', borderBottom: '1px solid var(--color-border-light)' }}>
-          <FilterBar state={lf} defs={[{ key: 'plan', kind: 'segmented', label: isRu ? 'Тариф' : 'Tarif', options: PLANS.map((p) => ({ value: p.id, label: labelOf(PLAN_LABELS, p.id, locale), count: count(p.id) })) }]} resultCount={tenantsQuery.isPending ? null : shown.length} />
+          <FilterBar state={lf} defs={[{ key: 'plan', kind: 'segmented', label: tx('tarif'), options: PRICING_PLANS.map((p) => ({ value: p.id, label: labelOf(PLAN_LABELS, p.id, locale), count: count(p.id) })) }]} resultCount={tenantsQuery.isPending ? null : shown.length} />
         </div>
         {tenantsQuery.isError ? (
           <LoadError error={tenantsQuery.error} onRetry={() => void tenantsQuery.refetch()} retrying={tenantsQuery.isFetching} />
         ) : tenantsQuery.isPending ? (
           <SkeletonRows rows={4} columns={5} />
         ) : tenants.length === 0 ? (
-          <EmptyState compact title={isRu ? 'Компаний пока нет' : 'Hozircha korxonalar yo‘q'} />
+          <EmptyState compact title={tx('hozirchaKorxonalarYoq')} />
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                  <th scope="col" style={th}>{isRu ? 'Компания' : 'Korxona'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Тариф' : 'Tarif'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Статус' : 'Holat'}</th>
+                  <th scope="col" style={th}>{tx('korxona')}</th>
+                  <th scope="col" style={th}>{tx('tarif')}</th>
+                  <th scope="col" style={th}>{tx('holat')}</th>
                   <th scope="col" style={th}>{tb('trialCol')}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Сотрудники' : 'Xodimlar'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Создана' : 'Yaratilgan'}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('xodimlar')}</th>
+                  <th scope="col" style={th}>{tx('yaratilgan')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,17 +99,17 @@ export default function SuperAdminBillingPage() {
                   return (
                     <tr key={t.id} className="ux-row-hover" style={{ borderBottom: '1px solid var(--color-border-light)' }}>
                       <td data-primary style={{ padding: '12px 16px', fontWeight: 'var(--font-semibold)' }}>{name}</td>
-                      <td data-label={isRu ? 'Тариф' : 'Tarif'} style={{ padding: '12px 16px' }}>
+                      <td data-label={tx('tarif')} style={{ padding: '12px 16px' }}>
                         <Badge variant={variantOf(PLAN_LABELS, t.plan)}>{labelOf(PLAN_LABELS, t.plan, locale)}</Badge>
                       </td>
-                      <td data-label={isRu ? 'Статус' : 'Holat'} style={{ padding: '12px 16px' }}>
+                      <td data-label={tx('holat')} style={{ padding: '12px 16px' }}>
                         <Badge variant={variantOf(COMPANY_STATUS_LABELS, t.status)}>{labelOf(COMPANY_STATUS_LABELS, t.status, locale)}</Badge>
                       </td>
                       <td data-label={tb('trialCol')} style={{ padding: '12px 16px', color: left != null && left <= 3 ? 'var(--color-error-700)' : 'var(--color-text-secondary)', fontWeight: left != null && left <= 3 ? 'var(--font-semibold)' : undefined }}>
                         {left == null ? '—' : left <= 0 ? tb('trialEnded') : tb('trialLeft', { count: left, date: formatDate(t.trialEndsAt as string, locale) })}
                       </td>
-                      <td data-label={isRu ? 'Сотрудники' : 'Xodimlar'} style={{ padding: '12px 16px', textAlign: 'right' }} className="tabular-nums">{t.userCount}</td>
-                      <td data-label={isRu ? 'Создана' : 'Yaratilgan'} style={{ padding: '12px 16px', color: 'var(--color-text-secondary)' }}>{formatDate(t.createdAt, locale)}</td>
+                      <td data-label={tx('xodimlar')} style={{ padding: '12px 16px', textAlign: 'right' }} className="tabular-nums">{t.userCount}</td>
+                      <td data-label={tx('yaratilgan')} style={{ padding: '12px 16px', color: 'var(--color-text-secondary)' }}>{formatDate(t.createdAt, locale)}</td>
                     </tr>
                   );
                 })}
