@@ -50,7 +50,7 @@ docker-compose.override.yml
 *.orig
 *.tmp
 
-# Local database dumps (backend/scripts/backup-db.ps1)
+# Local database dumps
 backend/backups/
 
 # Playwright output
