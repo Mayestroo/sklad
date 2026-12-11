@@ -1,0 +1,15 @@
+# HTTPS certificates are issued and renewed automatically (Let's Encrypt).
+# Both domains must point at this server (DNS A record) before the first start.
+{
+	email {$ACME_EMAIL}
+}
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:3001
+}

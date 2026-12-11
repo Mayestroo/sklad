@@ -1,5 +1,7 @@
 # Deploying Sklad
 
+For a single Linux VPS with Docker (Postgres, Redis, both apps and Caddy on one server), follow [deploy-vps.md](deploy-vps.md): it uses the files in `deploy/` and the Release workflow.
+
 Two images, both built from the repo root because each imports `shared/`:
 
 | Image | Dockerfile | Listens on | Health check |
