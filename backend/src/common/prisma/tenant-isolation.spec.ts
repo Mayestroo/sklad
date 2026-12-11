@@ -19,7 +19,14 @@ import { SalesOrdersService } from '../../modules/sales/orders/sales-orders.serv
  * B's rows, and checks B's rows are neither returned nor changed.
  */
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
+/** The arguments a Prisma delegate method receives. */
+interface Args {
+  where?: Row;
+  data?: Row;
+  create?: Row;
+  update?: Row;
+}
 type Store = Record<string, Row[]>;
 
 /** Relation filters: model → relation field → [parent model, foreign key]. */
@@ -35,7 +42,7 @@ function matches(store: Store, model: string, row: Row, where: Row): boolean {
   return Object.entries(where ?? {}).every(([key, cond]) => {
     if (key === 'AND') {
       return (Array.isArray(cond) ? cond : [cond]).every((c) =>
-        matches(store, model, row, c),
+        matches(store, model, row, c as Row),
       );
     }
     if (key === 'OR') {
@@ -45,15 +52,15 @@ function matches(store: Store, model: string, row: Row, where: Row): boolean {
     if (relation) {
       const [parentModel, fk] = relation;
       const parent = store[parentModel].find((p) => p.id === row[fk]);
-      return !!parent && matches(store, parentModel, parent, cond);
+      return !!parent && matches(store, parentModel, parent, cond as Row);
     }
     if (key.includes('_') && !(key in row) && typeof cond === 'object') {
-      return matches(store, model, row, cond); // compound unique key
+      return matches(store, model, row, cond as Row); // compound unique key
     }
     if (cond !== null && typeof cond === 'object' && !(cond instanceof Date)) {
-      if ('in' in cond) return cond.in.includes(row[key]);
+      if ('in' in cond) return (cond.in as unknown[]).includes(row[key]);
       if ('not' in cond) return row[key] !== cond.not;
-      return matches(store, model, row[key] ?? {}, cond);
+      return matches(store, model, (row[key] ?? {}) as Row, cond as Row);
     }
     return row[key] === cond;
   });
@@ -73,26 +80,26 @@ function applyData(row: Row, data: Row) {
 function fakePrisma(store: Store, uniqueKeys: Record<string, string> = {}) {
   const delegate = (model: string) => {
     const rows = () => store[model];
-    const find = (where: Row) =>
+    const find = (where: Row = {}) =>
       rows().filter((r) => matches(store, model, r, where));
-    const one = (where: Row) => {
+    const one = (where?: Row) => {
       const [row] = find(where);
       if (!row) throw new Error(`P2025: ${model} record not found`);
       return row;
     };
     return {
-      findFirst: jest.fn(async ({ where }: Row) => find(where)[0] ?? null),
-      findUnique: jest.fn(async ({ where }: Row) => find(where)[0] ?? null),
-      findMany: jest.fn(async ({ where }: Row = {}) => find(where)),
-      count: jest.fn(async ({ where }: Row = {}) => find(where).length),
-      create: jest.fn(async ({ data }: Row) => {
-        const row = { id: `${model}-${rows().length + 1}`, ...data };
+      findFirst: jest.fn(async ({ where }: Args) => find(where)[0] ?? null),
+      findUnique: jest.fn(async ({ where }: Args) => find(where)[0] ?? null),
+      findMany: jest.fn(async ({ where }: Args = {}) => find(where)),
+      count: jest.fn(async ({ where }: Args = {}) => find(where).length),
+      create: jest.fn(async ({ data }: Args) => {
+        const row: Row = { id: `${model}-${rows().length + 1}`, ...data };
         rows().push(row);
         return row;
       }),
-      createMany: jest.fn(async ({ data }: Row) => {
+      createMany: jest.fn(async ({ data }: Args) => {
         let count = 0;
-        for (const item of data as Row[]) {
+        for (const item of data as unknown as Row[]) {
           const key = uniqueKeys[model];
           // A globally unique column: the insert is skipped on a clash.
           if (key && rows().some((r) => r[key] === item[key])) continue;
@@ -101,41 +108,45 @@ function fakePrisma(store: Store, uniqueKeys: Record<string, string> = {}) {
         }
         return { count };
       }),
-      update: jest.fn(async ({ where, data }: Row) => {
+      update: jest.fn(async ({ where, data }: Args) => {
         const row = one(where);
-        applyData(row, data);
+        applyData(row, data ?? {});
         return row;
       }),
-      updateMany: jest.fn(async ({ where, data }: Row) => {
+      updateMany: jest.fn(async ({ where, data }: Args) => {
         const hit = find(where);
-        hit.forEach((r) => applyData(r, data));
+        hit.forEach((r) => applyData(r, data ?? {}));
         return { count: hit.length };
       }),
-      delete: jest.fn(async ({ where }: Row) => {
+      delete: jest.fn(async ({ where }: Args) => {
         const row = one(where);
         store[model] = rows().filter((r) => r !== row);
         return row;
       }),
-      deleteMany: jest.fn(async ({ where }: Row = {}) => {
+      deleteMany: jest.fn(async ({ where }: Args = {}) => {
         const hit = find(where);
         store[model] = rows().filter((r) => !hit.includes(r));
         return { count: hit.length };
       }),
-      upsert: jest.fn(async ({ where, create, update }: Row) => {
+      upsert: jest.fn(async ({ where, create, update }: Args) => {
         const [row] = find(where);
         if (row) {
-          applyData(row, update);
+          applyData(row, update ?? {});
           return row;
         }
-        const created = { id: `${model}-${rows().length + 1}`, ...create };
+        const created: Row = { id: `${model}-${rows().length + 1}`, ...create };
         rows().push(created);
         return created;
       }),
     };
   };
-  const client: Row = {};
-  for (const model of Object.keys(store)) client[model] = delegate(model);
-  client.$transaction = jest.fn(async (fn: (tx: Row) => unknown) => fn(client));
+  const delegates: Record<string, ReturnType<typeof delegate>> = {};
+  for (const model of Object.keys(store)) delegates[model] = delegate(model);
+  const client = Object.assign(delegates, {
+    $transaction: jest.fn(
+      async (fn: (tx: unknown) => unknown): Promise<unknown> => fn(client),
+    ),
+  });
   return client;
 }
 

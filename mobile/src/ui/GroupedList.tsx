@@ -2,6 +2,7 @@ import { useRoute } from 'expo-router';
 import type { ReactElement } from 'react';
 import { FlatList, Platform, StyleSheet, View, type FlatListProps } from 'react-native';
 import { onLargeTitleScroll } from './header-state';
+import { LargeTitle } from './LargeTitle';
 import { refreshControl } from './refresh';
 import { radius, useColors } from './theme';
 
@@ -41,7 +42,12 @@ export function GroupedList<T>({
       onScroll={Platform.OS === 'android' ? (e) => onLargeTitleScroll(route.key, e) : undefined}
       style={{ flex: 1, backgroundColor: c.groupedBackground }}
       contentContainerStyle={{ paddingBottom: 48 }}
-      ListHeaderComponent={header ?? undefined}
+      ListHeaderComponent={
+        <>
+          <LargeTitle />
+          {header}
+        </>
+      }
       ListEmptyComponent={empty ?? undefined}
       refreshControl={refreshControl(c, refreshing, onRefresh)}
       renderItem={({ item, index }) => (

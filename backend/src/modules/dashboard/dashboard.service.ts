@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma';
 import {
   SalesDocStatus,
+  SalesOrderStatus,
   TransactionDirection,
   Prisma,
   TransactionStatus,
@@ -13,6 +14,7 @@ import {
   businessRangeStart,
   startOfBusinessMonth,
 } from '../../common/utils/business-day';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 interface DashboardFilters {
   date_from?: string;
@@ -37,16 +39,17 @@ export class DashboardService {
   // ─── /api/dashboard ──────────────────────────────────────────────
 
   async getFullDashboard(tenantId: string, filters: DashboardFilters) {
-    const [finance, sales, debts, cashFlow, recentTransactions] =
+    const [finance, sales, debts, cashFlow, recentTransactions, topProducts] =
       await Promise.all([
         this.getFinanceKPIs(tenantId, filters),
         this.getSalesKPIs(tenantId, filters),
         this.getDebts(tenantId),
         this.getCashFlow(tenantId, filters),
         this.getRecentTransactions(tenantId, 10),
+        this.getTopProducts(tenantId, filters, 5),
       ]);
 
-    return { finance, sales, debts, cashFlow, recentTransactions };
+    return { finance, sales, debts, cashFlow, recentTransactions, topProducts };
   }
 
   // ─── /api/dashboard/finance ──────────────────────────────────────
@@ -348,6 +351,80 @@ export class DashboardService {
     return { totalSales, invoiceCount: invoices.length, byCurrency, dynamics };
   }
 
+  // ─── /api/dashboard/top-products ─────────────────────────────────
+
+  /**
+   * Best-selling products of the period: posted invoice lines, ranked by
+   * revenue. Each line is converted to UZS at its own invoice rate (ADR 0023),
+   * as the analytics page does; quantities are summed per product.
+   */
+  async getTopProducts(tenantId: string, filters: DashboardFilters, limit = 5) {
+    const { from, to } = this.dateRange(filters);
+    const items = await this.prisma.salesInvoiceItem.findMany({
+      where: {
+        invoice: {
+          tenantId,
+          status: SalesDocStatus.POSTED,
+          invoiceDate: { gte: from, lte: to },
+          ...(filters.currency ? { currency: filters.currency } : {}),
+        },
+      },
+      select: {
+        quantity: true,
+        totalPrice: true,
+        invoice: { select: { currency: true, exchangeRate: true } },
+        product: {
+          select: { id: true, name: true, sku: true, unitOfMeasure: true },
+        },
+      },
+    });
+
+    const byProduct = new Map<
+      string,
+      {
+        productId: string;
+        productName: { uz: string; ru: string };
+        sku: string;
+        unitOfMeasure: string;
+        totalQuantity: number;
+        totalRevenue: number;
+      }
+    >();
+    for (const item of items) {
+      const p = item.product;
+      let row = byProduct.get(p.id);
+      if (!row) {
+        row = {
+          productId: p.id,
+          productName: p.name as { uz: string; ru: string },
+          sku: p.sku,
+          unitOfMeasure: p.unitOfMeasure,
+          totalQuantity: 0,
+          totalRevenue: 0,
+        };
+        byProduct.set(p.id, row);
+      }
+      row.totalQuantity += Number(item.quantity);
+      row.totalRevenue += convertAmountToUzs(
+        Number(item.totalPrice),
+        item.invoice.currency,
+        Number(item.invoice.exchangeRate),
+      );
+    }
+
+    return Array.from(byProduct.values())
+      .sort(
+        (a, b) =>
+          b.totalRevenue - a.totalRevenue || b.totalQuantity - a.totalQuantity,
+      )
+      .slice(0, limit)
+      .map((row) => ({
+        ...row,
+        currency: LEDGER_CURRENCY,
+        totalRevenue: Math.round(row.totalRevenue * 100) / 100,
+      }));
+  }
+
   // ─── /api/dashboard/debts ────────────────────────────────────────
 
   async getDebts(tenantId: string) {
@@ -518,7 +595,9 @@ export class DashboardService {
     );
 
     // Legacy flat series: UZS only (or first currency if no UZS)
-    const uzsEntry = seriesByCurrency.find((e) => e.currency === 'UZS');
+    const uzsEntry = seriesByCurrency.find(
+      (e) => e.currency === LEDGER_CURRENCY,
+    );
     const legacySeries = uzsEntry?.series ?? seriesByCurrency[0]?.series ?? [];
 
     return { seriesByCurrency, series: legacySeries, granularity };
@@ -558,7 +637,11 @@ export class DashboardService {
             lte: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           },
           status: {
-            notIn: ['SHIPPED', 'COMPLETED', 'CANCELLED'] as any[],
+            notIn: [
+              SalesOrderStatus.SHIPPED,
+              SalesOrderStatus.COMPLETED,
+              SalesOrderStatus.CANCELLED,
+            ],
           },
         },
         include: { counterparty: { select: { id: true, name: true } } },
@@ -568,7 +651,9 @@ export class DashboardService {
       this.prisma.salesOrder.aggregate({
         where: {
           tenantId,
-          status: { notIn: ['CANCELLED', 'COMPLETED'] as any[] },
+          status: {
+            notIn: [SalesOrderStatus.CANCELLED, SalesOrderStatus.COMPLETED],
+          },
         },
         _sum: { totalAmount: true },
       }),

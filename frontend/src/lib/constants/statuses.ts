@@ -68,6 +68,11 @@ export const PAYMENT_METHOD_LABELS: Record<string, { uz: string; ru: string }> =
   PAYME: { uz: 'Payme', ru: 'Payme' },
 };
 
+/** The text of a `{ uz, ru }` label in the user's language. */
+export function localeText(label: { uz: string; ru: string }, locale: string): string {
+  return locale === 'ru' ? label.ru : label.uz;
+}
+
 /**
  * Label and badge variant of a status in the user's language. An unknown
  * code is shown as is (better than nothing) with a neutral badge.
@@ -79,5 +84,5 @@ export function statusLabel(
 ): { text: string; variant: StatusBadgeVariant } {
   const meta = status ? labels[status] : undefined;
   if (!meta) return { text: status || '—', variant: 'neutral' };
-  return { text: locale === 'ru' ? meta.ru : meta.uz, variant: meta.variant ?? 'neutral' };
+  return { text: localeText(meta, locale), variant: meta.variant ?? 'neutral' };
 }

@@ -1,18 +1,14 @@
-﻿import { IsIn, IsNotEmpty } from 'class-validator';
+import { IsIn, IsNotEmpty } from 'class-validator';
 import { applyDecorators } from '@nestjs/common';
 
-/**
- * Supported transaction currencies in the system.
- * Changing this list requires a coordinated DTO + service update.
- */
-export const SUPPORTED_CURRENCIES = ['USD', 'UZS'] as const;
-export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
+import {
+  SUPPORTED_CURRENCIES,
+  isSupportedCurrency,
+  type SupportedCurrency,
+} from '../../../../shared/constants/currency';
 
-export function isSupportedCurrency(
-  currency: string,
-): currency is SupportedCurrency {
-  return (SUPPORTED_CURRENCIES as readonly string[]).includes(currency);
-}
+/** Single source: shared/constants/currency (also used by the web and mobile apps). */
+export { SUPPORTED_CURRENCIES, isSupportedCurrency, type SupportedCurrency };
 
 /**
  * Validates that a currency field is present and belongs to the

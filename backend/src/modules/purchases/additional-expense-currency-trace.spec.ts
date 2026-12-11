@@ -18,14 +18,29 @@ import { PrismaService } from '../../common/prisma';
 import { CounterpartySettlementService } from '../settlements/counterparty-settlement.service';
 import { AccountsService } from '../accounting/accounts/accounts.service';
 import { JournalService } from '../accounting/journal/journal.service';
-import { convertAndAllocate } from './expense-allocation.engine';
+import {
+  convertAndAllocate,
+  type AllocationDocument,
+  type AllocationTargetItem,
+  type BatchInfo,
+} from './expense-allocation.engine';
 
 jest.mock('../../common/sequences/document-sequence');
 jest.mock('../../common/prisma/assert-tenant-owned');
 jest.mock('../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 const D = Prisma.Decimal;
 type Row = Record<string, unknown> & { id: string };
+/** The arguments a Prisma delegate method receives. */
+type Args = { where?: Record<string, unknown>; data?: Record<string, unknown> };
 
 // ─── In-memory Prisma fake ──────────────────────────────────────────────────
 
@@ -174,39 +189,39 @@ class FakeDb {
     }
   }
 
-  client(): any {
+  client() {
     return makeClient(this);
   }
 }
 
-function makeClient(db: FakeDb): any {
+function makeClient(db: FakeDb) {
   {
     const simple = (table: string) => ({
-      findFirst: jest.fn(async ({ where }: any = {}) => {
+      findFirst: jest.fn(async ({ where }: Args = {}) => {
         const row = db.tables[table].find((r) => matches(r, where));
         return row ? { ...row } : null;
       }),
-      findUnique: jest.fn(async ({ where }: any = {}) => {
+      findUnique: jest.fn(async ({ where }: Args = {}) => {
         const row = db.tables[table].find((r) => matches(r, where));
         return row ? { ...row } : null;
       }),
-      findMany: jest.fn(async ({ where }: any = {}) =>
+      findMany: jest.fn(async ({ where }: Args = {}) =>
         db.tables[table]
           .filter((r) => matches(r, where))
           .map((r) => ({ ...r })),
       ),
-      update: jest.fn(async ({ where, data }: any) => {
+      update: jest.fn(async ({ where, data }: Args) => {
         const row = db.tables[table].find((r) => matches(r, where));
         if (!row) throw new Error(`${table} not found`);
-        applyData(row, data);
+        applyData(row, data ?? {});
         return { ...row };
       }),
     });
 
-    const client: any = {
+    const client = {
       purchaseReceipt: {
         ...simple('purchaseReceipt'),
-        findFirst: jest.fn(async ({ where }: any) => {
+        findFirst: jest.fn(async ({ where }: Args) => {
           const r = db.tables.purchaseReceipt.find((x) => matches(x, where));
           return r ? db.receiptWithIncludes(r) : null;
         }),
@@ -215,7 +230,7 @@ function makeClient(db: FakeDb): any {
       product: simple('product'),
       productBatch: {
         ...simple('productBatch'),
-        findFirst: jest.fn(async ({ where }: any) => {
+        findFirst: jest.fn(async ({ where }: Args) => {
           const b = db.tables.productBatch.find((x) => matches(x, where));
           if (!b) return null;
           return {
@@ -237,11 +252,11 @@ function makeClient(db: FakeDb): any {
       },
       batchConsumption: {
         ...simple('batchConsumption'),
-        updateMany: jest.fn(async ({ where, data }: any) => {
+        updateMany: jest.fn(async ({ where, data }: Args) => {
           const rows = db.tables.batchConsumption.filter((r) =>
             matches(r, where),
           );
-          rows.forEach((r) => applyData(r, data));
+          rows.forEach((r) => applyData(r, data ?? {}));
           return { count: rows.length };
         }),
       },
@@ -249,32 +264,32 @@ function makeClient(db: FakeDb): any {
       salesInvoiceItem: simple('salesInvoiceItem'),
       cashAccount: simple('cashAccount'),
       additionalExpense: {
-        findFirst: jest.fn(async ({ where }: any) => {
+        findFirst: jest.fn(async ({ where }: Args) => {
           const e = db.tables.additionalExpense.find((x) => matches(x, where));
           return e ? db.expenseWithIncludes(e) : null;
         }),
-        create: jest.fn(async ({ data }: any) => {
+        create: jest.fn(async ({ data }: Args) => {
           const row = db.insert('additionalExpense', {
             ...data,
             items: undefined,
           });
-          db.createExpenseItems(row.id, data);
+          db.createExpenseItems(row.id, data ?? {});
           return db.expenseWithIncludes(row);
         }),
-        update: jest.fn(async ({ where, data }: any) => {
+        update: jest.fn(async ({ where, data }: Args) => {
           const row = db.tables.additionalExpense.find((x) =>
             matches(x, where),
           );
           if (!row) throw new Error('expense not found');
-          applyData(row, data);
-          db.createExpenseItems(row.id, data);
+          applyData(row, data ?? {});
+          db.createExpenseItems(row.id, data ?? {});
           return db.expenseWithIncludes(row);
         }),
         delete: jest.fn(),
       },
       additionalExpenseItem: {
         ...simple('additionalExpenseItem'),
-        deleteMany: jest.fn(async ({ where }: any) => {
+        deleteMany: jest.fn(async ({ where }: Args) => {
           const before = db.tables.additionalExpenseItem.length;
           db.tables.additionalExpenseItem =
             db.tables.additionalExpenseItem.filter((r) => !matches(r, where));
@@ -288,8 +303,8 @@ function makeClient(db: FakeDb): any {
       },
       settlementAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       account: {
-        findFirst: jest.fn(async ({ where }: any) => ({
-          id: `acc-${where.code}`,
+        findFirst: jest.fn(async ({ where }: Args) => ({
+          id: `acc-${String(where?.code)}`,
         })),
       },
       auditLog: { create: jest.fn() },
@@ -298,10 +313,10 @@ function makeClient(db: FakeDb): any {
         const row = db.tables.additionalExpense.find((e) => e.id === id);
         return row ? [{ status: row.status }] : [];
       }),
+      $transaction: jest.fn(
+        async (fn: (tx: unknown) => unknown): Promise<unknown> => fn(client),
+      ),
     };
-    client.$transaction = jest.fn(async (fn: (tx: unknown) => unknown) =>
-      fn(client),
-    );
     return client;
   }
 }
@@ -532,9 +547,13 @@ describe('Additional Expense currency trace: preview and draft', () => {
       allocationMethod: ExpenseAllocationMethod.BY_QUANTITY,
       docDate: '2026-11-10',
     });
-    const receipt = await db
-      .client()
-      .purchaseReceipt.findFirst({ where: { id: 'receipt-1' } });
+    // The fake stores untyped rows: the stored receipt has the engine's shape.
+    const receipt = (await db.client().purchaseReceipt.findFirst({
+      where: { id: 'receipt-1' },
+    })) as unknown as AllocationDocument & {
+      items: AllocationTargetItem[];
+      batches: BatchInfo[];
+    };
     expect(preview).toEqual(
       convertAndAllocate({
         items: receipt.items,
@@ -634,7 +653,8 @@ describe('Additional Expense currency trace: posting', () => {
     // Journal in UZS: stock + COGS = the stored UZS total.
     const lines = journalService.createJournalEntry.mock.calls[0][1].lines;
     const debit = (code: string) =>
-      lines.find((l: any) => l.debitAccountId === `acc-${code}`)?.amount ?? 0;
+      lines.find((l: PostedLine) => l.debitAccountId === `acc-${code}`)
+        ?.amount ?? 0;
     expect(debit('2910') + debit('9110')).toBe(100000);
     expect(debit('9110')).toBe(cogsDelta);
     expect(row(db, 'additionalExpense', draft.id).status).toBe(

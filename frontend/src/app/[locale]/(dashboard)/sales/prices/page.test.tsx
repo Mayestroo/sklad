@@ -7,10 +7,7 @@ vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args
 const auth = { token: 'tok', company: { id: 'tenant-1' }, hasPermission: () => true };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/hooks/useDefaultCurrency', () => ({ useDefaultCurrency: () => 'UZS' }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => vi.fn(async () => true) }));
 vi.mock('@/context/ToastContext', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 

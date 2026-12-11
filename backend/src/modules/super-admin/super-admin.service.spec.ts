@@ -14,10 +14,8 @@ import * as bcrypt from 'bcrypt';
 
 describe('SuperAdminService', () => {
   let service: SuperAdminService;
-  let prisma: any;
-
-  beforeEach(async () => {
-    prisma = {
+  function buildPrisma() {
+    return {
       company: {
         findUnique: jest.fn(),
         findMany: jest.fn(),
@@ -51,14 +49,21 @@ describe('SuperAdminService', () => {
       auditLog: {
         create: jest.fn(),
       },
-      $transaction: jest.fn((callback) => callback(prisma)),
+      $transaction: jest.fn((cb: (tx: unknown) => unknown): unknown =>
+        cb(prisma),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+
+  beforeEach(async () => {
+    prisma = buildPrisma();
 
     const mockJwtService = {
       sign: jest.fn().mockReturnValue('mock-impersonated-jwt-token'),
     };
     const mockConfigService = {
-      get: jest.fn((key: string, defaultVal: any) => defaultVal),
+      get: jest.fn((key: string, defaultVal: unknown) => defaultVal),
       getOrThrow: jest.fn((key: string) => `test-${key}`),
     };
 
@@ -194,8 +199,7 @@ describe('SuperAdminService', () => {
       expect(result.generatedAdminPassword).toBeUndefined();
     });
 
-    type MockDb = Record<string, Record<string, jest.Mock>>;
-    const db = () => prisma as MockDb;
+    const db = () => prisma;
     const storedPasswordHash = (call = 0): string => {
       const calls = db().user.create.mock.calls as [
         { data: { passwordHash: string } },
@@ -311,7 +315,7 @@ describe('SuperAdminService', () => {
       });
       expect(result.tokens.accessToken).toBeDefined();
       expect(result.user.email).toBe('admin@test.uz');
-      expect((result as any).isImpersonated).toBe(true);
+      expect(result).toMatchObject({ isImpersonated: true });
     });
   });
 

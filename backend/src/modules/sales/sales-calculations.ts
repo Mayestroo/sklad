@@ -1,3 +1,7 @@
+import {
+  LEDGER_CURRENCY,
+  isSupportedCurrency,
+} from '../../../../shared/constants/currency';
 export interface SalesLineInput {
   quantity: number;
   unitPrice: number;
@@ -222,17 +226,17 @@ export function grossProfitInUzs(
   if (!Number.isFinite(cogsInUzs) || cogsInUzs < 0) {
     throw new Error('COGS must be a non-negative UZS amount');
   }
-  if (currency !== 'USD' && currency !== 'UZS') {
+  if (!isSupportedCurrency(currency)) {
     throw new Error('Sales currency must be USD or UZS');
   }
   if (
-    currency !== 'UZS' &&
+    currency !== LEDGER_CURRENCY &&
     (!Number.isFinite(exchangeRate) || exchangeRate <= 0)
   ) {
     throw new Error(
       'A positive exchange rate is required for foreign-currency revenue',
     );
   }
-  const rate = currency === 'UZS' ? 1 : exchangeRate;
+  const rate = currency === LEDGER_CURRENCY ? 1 : exchangeRate;
   return roundMoney(netRevenueAmount * rate - cogsInUzs);
 }

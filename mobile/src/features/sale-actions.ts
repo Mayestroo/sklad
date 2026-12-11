@@ -5,6 +5,7 @@ import { parseDecimal } from '@/lib/sale-draft-math';
 import type { SalesOrder } from './queries';
 import { isoToYmd } from '@/lib/dates';
 import { CURRENCIES, PAYMENT_CONDITIONS, saleDraft, type Currency, type OrderToEdit, type PaymentCondition } from './sale-draft';
+import { requiresExchangeRate } from '@shared/constants/currency';
 
 /**
  * Price for one product in the draft's currency, from the backend price
@@ -14,14 +15,16 @@ import { CURRENCIES, PAYMENT_CONDITIONS, saleDraft, type Currency, type OrderToE
 export async function resolvePrice(productId: string): Promise<number | null> {
   const d = saleDraft.get();
   const rate = parseDecimal(d.rateText);
+  if (!d.currency) return null; // no price until a currency is chosen
+  const currency = d.currency;
   try {
     const res = await api<{ resolvedPrice: number | string | null }>(
       `/sales/products/${encodeURIComponent(productId)}/price`,
       {
         query: {
           counterpartyId: d.counterparty?.id,
-          currency: d.currency,
-          exchangeRate: d.currency !== 'UZS' && rate && rate > 0 ? rate : undefined,
+          currency,
+          exchangeRate: requiresExchangeRate(currency) && rate && rate > 0 ? rate : undefined,
         },
       },
     );

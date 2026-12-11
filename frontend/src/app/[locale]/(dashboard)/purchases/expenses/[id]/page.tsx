@@ -8,7 +8,7 @@ import { Link, useRouter } from '@/i18n/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
-import { formatCurrency, formatUnitCost, formatPercent, formatDate, errorMessage, getLocalizedName } from '@/lib/utils';
+import { formatCurrency, formatUnitCost, formatPercent, formatDate, errorMessage, getLocalizedName, LEDGER_CURRENCY } from '@/lib/utils';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -34,8 +34,8 @@ type ExpenseDetail = AdditionalExpense & {
 };
 
 export default function ExpenseDetailPage() {
+  const tx = useTranslations('screens.purchasesExpensesIdPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const router = useRouter();
   const params = useParams();
@@ -51,13 +51,11 @@ export default function ExpenseDetailPage() {
 
   const handlePost = async () => {
     const confirmed = await confirm({
-      title: isRu ? 'Проведение расхода' : 'Xarajatni tasdiqlash',
-      description: isRu
-        ? 'Провести этот расход и обновить себестоимость товаров?'
-        : 'Ushbu xarajatni tasdiqlash va tovarlar tannarxini yangilashni xohlaysizmi?',
+      title: tx('xarajatniTasdiqlash'),
+      description: tx('ushbuXarajatniTasdiqlashVaTovarlar'),
       variant: 'info',
-      confirmText: isRu ? 'Провести' : 'Tasdiqlash',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('tasdiqlash'),
+      cancelText: tx('bekorQilish'),
     });
     if (!confirmed) {
       return;
@@ -70,10 +68,10 @@ export default function ExpenseDetailPage() {
         method: 'POST',
         locale,
       });
-      toast.success(isRu ? 'Расход проведён, себестоимость обновлена' : 'Xarajat tasdiqlandi, tannarx yangilandi');
+      toast.success(tx('xarajatTasdiqlandiTannarxYangilandi'));
       fetchExpense();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при проведении' : 'Tasdiqlashda xatolik'));
+      toast.error(errorMessage(err) || (tx('tasdiqlashdaXatolik')));
     } finally {
       setActionLoading(false);
     }
@@ -95,13 +93,11 @@ export default function ExpenseDetailPage() {
         locale,
       });
       toast.success(
-        isRu
-          ? 'Распределение пересчитано по текущим курсам — проверьте его перед проведением'
-          : 'Taqsimot joriy kurslar bo‘yicha qayta hisoblandi — tasdiqlashdan oldin tekshiring',
+        tx('taqsimotJoriyKurslarBoyichaQayta'),
       );
       fetchExpense();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при пересчёте' : 'Qayta hisoblashda xatolik'));
+      toast.error(errorMessage(err) || (tx('qaytaHisoblashdaXatolik')));
     } finally {
       setActionLoading(false);
     }
@@ -109,13 +105,11 @@ export default function ExpenseDetailPage() {
 
   const handleCancel = async () => {
     const ok = await confirm({
-      title: isRu ? 'Отменить проведение расхода?' : 'Xarajat tasdig‘i bekor qilinsinmi?',
-      description: isRu
-        ? 'Себестоимость товаров на складе и пересчитанная себестоимость прошлых продаж вернутся к прежним значениям, долг поставщику будет снят.'
-        : 'Ombordagi tovarlar tannarxi va o‘tgan sotuvlar bo‘yicha qayta hisoblangan tannarx avvalgi holatiga qaytadi, yetkazib beruvchiga qarz olib tashlanadi.',
+      title: tx('xarajatTasdigiBekorQilinsinmi'),
+      description: tx('ombordagiTovarlarTannarxiVaOtgan'),
       variant: 'warning',
-      confirmText: isRu ? 'Отменить проведение' : 'Tasdiqni bekor qilish',
-      cancelText: isRu ? 'Не отменять' : 'Bekor qilmaslik',
+      confirmText: tx('tasdiqniBekorQilish'),
+      cancelText: tx('bekorQilmaslik'),
     });
     if (!ok) return;
     setActionLoading(true);
@@ -126,10 +120,10 @@ export default function ExpenseDetailPage() {
         method: 'POST',
         locale,
       });
-      toast.success(isRu ? 'Проведение расхода отменено' : 'Xarajat tasdig‘i bekor qilindi');
+      toast.success(tx('xarajatTasdigiBekorQilindi'));
       fetchExpense();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при отмене' : 'Bekor qilishda xatolik'));
+      toast.error(errorMessage(err) || (tx('bekorQilishdaXatolik')));
     } finally {
       setActionLoading(false);
     }
@@ -138,17 +132,13 @@ export default function ExpenseDetailPage() {
   const handleDeleteExpense = async () => {
     const isPosted = expense?.status === 'POSTED';
     const confirmed = await confirm({
-      title: isRu ? 'Удаление расхода' : 'Xarajatni o‘chirish',
+      title: tx('xarajatniOchirish'),
       description: isPosted
-        ? isRu
-          ? 'Этот расход уже проведен и распределен на себестоимость товаров. При удалении он будет автоматически отменен, распределение себестоимости и долг будут откачены, после чего документ будет удален. Продолжить?'
-          : 'Ushbu xarajat tasdiqlangan va tovarlar tannarxiga taqsimlangan. O‘chirish jarayonida u avtomatik bekor qilinadi, tannarx taqsimoti va qarz orqaga qaytariladi, so‘ngra hujjat butunlay o‘chiriladi. Davom ettirasizmi?'
-        : isRu
-        ? 'Вы уверены, что хотите удалить этот документ расхода?'
-        : 'Ushbu xarajat hujjatini o‘chirishni xohlaysizmi?',
+        ? tx('ushbuXarajatTasdiqlanganVaTovarlar')
+        : tx('ushbuXarajatHujjatiniOchirishniXohlaysiz'),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('ochirish'),
+      cancelText: tx('bekorQilish'),
     });
 
     if (!confirmed) {
@@ -170,10 +160,10 @@ export default function ExpenseDetailPage() {
         method: 'DELETE',
         locale,
       });
-      toast.success(isRu ? 'Расход удалён' : 'Xarajat o‘chirildi');
+      toast.success(tx('xarajatOchirildi'));
       router.push('/purchases/expenses');
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при удалении' : 'O‘chirishda xatolik'));
+      toast.error(errorMessage(err) || (tx('ochirishdaXatolik')));
       setActionLoading(false);
     }
   };
@@ -181,15 +171,15 @@ export default function ExpenseDetailPage() {
   const getExpenseTypeBadge = (type: ExpenseType) => {
     switch (type) {
       case 'TRANSPORT':
-        return <Badge variant="warning">{isRu ? 'Транспорт' : 'Transport'}</Badge>;
+        return <Badge variant="warning">{tx('transport')}</Badge>;
       case 'CUSTOMS':
-        return <Badge variant="info">{isRu ? 'Таможня' : 'Bojxona'}</Badge>;
+        return <Badge variant="info">{tx('bojxona')}</Badge>;
       case 'BROKER':
-        return <Badge variant="neutral">{isRu ? 'Брокер' : 'Broker'}</Badge>;
+        return <Badge variant="neutral">{tx('broker')}</Badge>;
       case 'INSURANCE':
-        return <Badge variant="success">{isRu ? 'Страхование' : 'Sug‘urta'}</Badge>;
+        return <Badge variant="success">{tx('sugurta')}</Badge>;
       default:
-        return <Badge variant="neutral">{isRu ? 'Прочее' : 'Boshqa'}</Badge>;
+        return <Badge variant="neutral">{tx('boshqa')}</Badge>;
     }
   };
 
@@ -199,21 +189,21 @@ export default function ExpenseDetailPage() {
         return (
           <Badge variant="neutral">
             <Clock size={12} style={{ marginRight: '4px' }} />
-            {isRu ? 'Черновик' : 'Qoralama'}
+            {tx('qoralama')}
           </Badge>
         );
       case 'POSTED':
         return (
           <Badge variant="success">
             <CheckCircle2 size={12} style={{ marginRight: '4px' }} />
-            {isRu ? 'Проведен' : 'Tasdiqlangan'}
+            {tx('tasdiqlangan')}
           </Badge>
         );
       case 'CANCELLED':
         return (
           <Badge variant="error">
             <XCircle size={12} style={{ marginRight: '4px' }} />
-            {isRu ? 'Отменен' : 'Bekor qilingan'}
+            {tx('bekorQilingan')}
           </Badge>
         );
       default:
@@ -227,8 +217,8 @@ export default function ExpenseDetailPage() {
         query={expenseQuery}
         missing
         listHref="/purchases/expenses"
-        listLabel={{ uz: 'Qo‘shimcha xarajatlar ro‘yxatiga', ru: 'К списку доп. расходов' }}
-        notFound={{ uz: 'Xarajat hujjati topilmadi', ru: 'Расход не найден' }}
+        listLabel={tx('backToList')}
+        notFound={tx('notFound')}
       />
     );
   }
@@ -262,23 +252,23 @@ export default function ExpenseDetailPage() {
               {getExpenseTypeBadge(expense.expenseType)}
             </span>
           }
-          subtitle={`${isRu ? 'Доп. расход от' : 'Qo‘shimcha xarajat,'} ${formatDate(expense.docDate, locale)} · ${isRu ? 'распределяется на себестоимость прихода' : 'kirim tannarxiga taqsimlanadi'}`}
+          subtitle={`${tx('qoshimchaXarajat')} ${formatDate(expense.docDate, locale)} · ${tx('kirimTannarxigaTaqsimlanadi')}`}
           actions={
             <>
               <ActionsMenu
                 label={tIn('boshqa_amallar')}
                 actions={[
-                  { label: isRu ? 'Пересчитать и сохранить' : 'Qayta hisoblash va saqlash', onSelect: () => void handleResave(), hidden: expense.status !== 'DRAFT' },
-                  { label: isRu ? 'Отменить проведение' : 'Tasdiqni bekor qilish', onSelect: () => void handleCancel(), hidden: expense.status !== 'POSTED', danger: true },
-                  { label: isRu ? 'Удалить' : 'O‘chirish', onSelect: () => void handleDeleteExpense(), danger: true },
+                  { label: tx('qaytaHisoblashVaSaqlash'), onSelect: () => void handleResave(), hidden: expense.status !== 'DRAFT' },
+                  { label: tx('tasdiqniBekorQilish'), onSelect: () => void handleCancel(), hidden: expense.status !== 'POSTED', danger: true },
+                  { label: tx('ochirish'), onSelect: () => void handleDeleteExpense(), danger: true },
                 ]}
               />
               <Button variant="outline" onClick={() => window.print()} className="no-print">
-                <Printer size={16} aria-hidden /> {isRu ? 'Печать' : 'Chop etish'}
+                <Printer size={16} aria-hidden /> {tx('chopEtish')}
               </Button>
               {expense.status === 'DRAFT' && (
-                <Button loading={actionLoading} loadingText={isRu ? 'Подождите…' : 'Kuting…'} onClick={() => void handlePost()}>
-                  <CheckCircle2 size={16} aria-hidden /> {isRu ? 'Провести' : 'Tasdiqlash'}
+                <Button loading={actionLoading} loadingText={tx('kuting')} onClick={() => void handlePost()}>
+                  <CheckCircle2 size={16} aria-hidden /> {tx('tasdiqlash')}
                 </Button>
               )}
             </>
@@ -305,13 +295,11 @@ export default function ExpenseDetailPage() {
         >
           <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
           <span>
-            {isRu
-              ? 'Этот черновик сохранён до хранения курсов: суммы ниже не пересчитаны в валюту закупки. Нажмите «Пересчитать и сохранить» и проверьте распределение перед проведением.'
-              : 'Bu qoralama kurslar saqlanishidan oldin yozilgan: quyidagi summalar xarid valyutasiga o‘tkazilmagan. «Qayta hisoblash va saqlash» tugmasini bosing va tasdiqlashdan oldin taqsimotni tekshiring.'}
+            {tx('buQoralamaKurslarSaqlanishidanOldin')}
             {/* The action the message asks for, right here (it is also in the ⋯ menu). */}
             <span style={{ display: 'block', marginTop: 'var(--space-2)' }}>
               <Button size="sm" onClick={() => void handleResave()}>
-                {isRu ? 'Пересчитать и сохранить' : 'Qayta hisoblash va saqlash'}
+                {tx('qaytaHisoblashVaSaqlash')}
               </Button>
             </span>
           </span>
@@ -321,23 +309,23 @@ export default function ExpenseDetailPage() {
       {/* Card 3: Item Allocation Breakdown */}
       <Card style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-          {isRu ? 'Распределение расхода по товарам' : 'Tovarlar bo‘yicha xarajat taqsimoti'}
+          {tx('tovarlarBoyichaXarajatTaqsimoti')}
         </h2>
 
         <div style={{ overflowX: 'auto' }}>
           <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                <th style={{ padding: '8px 12px', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Товар' : 'Tovar'}</th>
-                <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Старая себестоимость' : 'Eski tannarx'}</th>
+                <th style={{ padding: '8px 12px', fontWeight: 'var(--font-semibold)' }}>{tx('tovar')}</th>
+                <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{tx('eskiTannarx')}</th>
                 <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>
-                  {isRu ? 'Доп. расход' : 'Taqsimlangan xarajat'}
+                  {tx('taqsimlanganXarajat')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>
-                  {isRu ? 'Новая себестоимость' : 'Yangi tannarx'}
+                  {tx('yangiTannarx')}
                 </th>
-                <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Прирост' : 'Tannarx o‘sishi'}</th>
-                <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'На складе / продано' : 'Omborda / sotilgan'}</th>
+                <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{tx('tannarxOsishi')}</th>
+                <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{tx('ombordaSotilgan')}</th>
               </tr>
             </thead>
             <tbody>
@@ -359,10 +347,10 @@ export default function ExpenseDetailPage() {
                       {(item.product?.name ? getLocalizedName(item.product?.name, locale) : '—')}
                       <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontWeight: 'var(--font-normal)' }}>{item.product?.sku}</div>
                     </td>
-                    <td data-label={isRu ? 'Старая себестоимость' : 'Eski tannarx'} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
+                    <td data-label={tx('eskiTannarx')} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
                       {unitCost(oldCost, receiptCurrency)}
                     </td>
-                    <td data-label={isRu ? 'Доп. расход' : 'Taqsimlangan xarajat'} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }} className="tabular-nums">
+                    <td data-label={tx('taqsimlanganXarajat')} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }} className="tabular-nums">
                       {money(Number(item.allocatedAmount), expense.currency)}
                       {snapshot && receiptCurrency !== expense.currency && (
                         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontWeight: 'var(--font-normal)' }}>
@@ -375,19 +363,19 @@ export default function ExpenseDetailPage() {
                         </div>
                       )}
                     </td>
-                    <td data-label={isRu ? 'Новая себестоимость' : 'Yangi tannarx'} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }} className="tabular-nums">
+                    <td data-label={tx('yangiTannarx')} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }} className="tabular-nums">
                       {snapshot ? unitCost(Number(item.newLandedCost), receiptCurrency) : '—'}
                     </td>
-                    <td data-label={isRu ? 'Прирост' : 'Tannarx o‘sishi'} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
+                    <td data-label={tx('tannarxOsishi')} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
                       {percent != null ? `+${formatPercent(percent)}` : '—'}
                     </td>
-                    <td data-label={isRu ? 'На складе / продано' : 'Omborda / sotilgan'} style={{ padding: '8px 12px', textAlign: 'right' }}>
+                    <td data-label={tx('ombordaSotilgan')} style={{ padding: '8px 12px', textAlign: 'right' }}>
                       <span>
-                        {quantityWithUnit(item.remainingQuantity, item.product?.unitOfMeasure, locale)} {isRu ? 'на складе' : 'omborda'}
+                        {quantityWithUnit(item.remainingQuantity, item.product?.unitOfMeasure, locale)} {tx('omborda')}
                       </span>
                       {Number(item.soldQuantity) > 0 && (
                         <span style={{ color: 'var(--color-text-secondary)', marginLeft: '4px' }}>
-                          / {quantityWithUnit(item.soldQuantity, item.product?.unitOfMeasure, locale)} {isRu ? 'продано' : 'sotilgan'}
+                          / {quantityWithUnit(item.soldQuantity, item.product?.unitOfMeasure, locale)} {tx('sotilgan')}
                         </span>
                       )}
                     </td>
@@ -405,22 +393,20 @@ export default function ExpenseDetailPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <TrendingDown size={20} color="var(--color-warning-700)" />
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)', color: 'var(--color-warning-700)' }}>
-              {isRu ? 'Пересчитана себестоимость прошлых продаж' : 'O‘tgan sotuvlar tannarxi qayta hisoblandi'}
+              {tx('otganSotuvlarTannarxiQaytaHisoblandi')}
             </h2>
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-warning-700)' }}>
-            {isRu
-              ? 'Товары из этой закупки были частично проданы до внесения расхода. Себестоимость и валовая прибыль следующих счетов-фактур были автоматически пересчитаны:'
-              : 'Ushbu xariddagi tovarlar xarajat kiritilishidan oldin sotilgan. Quyidagi sotuv hisob-fakturalarining tannarxi va yalpi foydasi avtomatik qayta hisoblandi:'}
+            {tx('ushbuXariddagiTovarlarXarajatKiritilishi')}
           </p>
 
           <div style={{ overflowX: 'auto', marginTop: '4px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-xs)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-warning-200)', textAlign: 'left', color: 'var(--color-warning-700)' }}>
-                  <th style={{ padding: '6px 10px', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Продажа' : 'Sotuv hujjati'}</th>
-                  <th style={{ padding: '6px 10px', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Клиент' : 'Xaridor'}</th>
-                  <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Рост себестоимости' : 'Tannarx oshishi'}</th>
+                  <th style={{ padding: '6px 10px', fontWeight: 'var(--font-semibold)' }}>{tx('sotuvHujjati')}</th>
+                  <th style={{ padding: '6px 10px', fontWeight: 'var(--font-semibold)' }}>{tx('xaridor')}</th>
+                  <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 'var(--font-semibold)' }}>{tx('tannarxOshishi')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -433,7 +419,7 @@ export default function ExpenseDetailPage() {
                     </td>
                     <td style={{ padding: '6px 10px' }}>{impact.customerName || '—'}</td>
                     <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 'var(--font-bold)', color: 'var(--color-error-700)' }} className="tabular-nums">
-                      +{formatCurrency(Number(impact.totalDeltaCogs) || 0, locale, 'UZS')}
+                      +{formatCurrency(Number(impact.totalDeltaCogs) || 0, locale, LEDGER_CURRENCY)}
                     </td>
                   </tr>
                 ))}
@@ -454,19 +440,19 @@ export default function ExpenseDetailPage() {
           </div>
           <div className="rd-preview-amount">{formatCurrency(Number(expense.amount) || 0, locale, expense.currency)}</div>
           {expense.status === 'DRAFT' && (
-            <Button loading={actionLoading} loadingText={isRu ? 'Подождите…' : 'Kuting…'} onClick={() => void handlePost()} style={{ width: '100%' }}>
-              <CheckCircle2 size={16} aria-hidden /> {isRu ? 'Провести' : 'Tasdiqlash'}
+            <Button loading={actionLoading} loadingText={tx('kuting')} onClick={() => void handlePost()} style={{ width: '100%' }}>
+              <CheckCircle2 size={16} aria-hidden /> {tx('tasdiqlash')}
             </Button>
           )}
         </Card>
         {/* Facts (moved from the overview cards) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <Card style={{ padding: 'var(--space-4)' }}>
-          <h2 style={cardTitle}>{isRu ? 'Исполнитель и приход' : 'Xizmat ko‘rsatuvchi va kirim'}</h2>
+          <h2 style={cardTitle}>{tx('xizmatKorsatuvchiVaKirim')}</h2>
           <dl style={dl}>
-            <dt style={dt}>{isRu ? 'Исполнитель' : 'Xizmat ko‘rsatuvchi'}</dt>
+            <dt style={dt}>{tx('xizmatKorsatuvchi')}</dt>
             <dd>{expense.counterparty?.name || '—'}</dd>
-            <dt style={dt}>{isRu ? 'Приход' : 'Kirim hujjati'}</dt>
+            <dt style={dt}>{tx('kirimHujjati')}</dt>
             <dd>
               <Link href={`/purchases/${expense.receiptId}`} style={{ color: 'var(--color-primary-700)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 {expense.receipt?.docNumber} <ExternalLink size={12} aria-hidden />
@@ -474,48 +460,48 @@ export default function ExpenseDetailPage() {
             </dd>
             {expense.receipt?.counterparty?.name && expense.receipt.counterparty.name !== expense.counterparty?.name && (
               <>
-                <dt style={dt}>{isRu ? 'Поставщик товара' : 'Tovar yetkazib beruvchi'}</dt>
+                <dt style={dt}>{tx('tovarYetkazibBeruvchi')}</dt>
                 <dd>{expense.receipt.counterparty.name}</dd>
               </>
             )}
-            <dt style={dt}>{isRu ? 'Склад' : 'Ombor'}</dt>
+            <dt style={dt}>{tx('ombor')}</dt>
             <dd>{getLocalizedName(expense.receipt?.warehouse?.name, locale)}</dd>
           </dl>
         </Card>
 
         <Card style={{ padding: 'var(--space-4)' }}>
-          <h2 style={cardTitle}>{isRu ? 'Сумма и оплата' : 'Summa va to‘lov'}</h2>
+          <h2 style={cardTitle}>{tx('summaVaTolov')}</h2>
           <dl style={dl}>
-            <dt style={dt}>{isRu ? 'Сумма расхода' : 'Xarajat summasi'}</dt>
+            <dt style={dt}>{tx('xarajatSummasi')}</dt>
             <dd style={{ fontWeight: 'var(--font-semibold)' }} className="tabular-nums">{formatCurrency(Number(expense.amount) || 0, locale, expense.currency)}</dd>
             {receiptTotal != null && receiptCurrency && receiptCurrency !== expense.currency && (
               <>
-                <dt style={dt}>{isRu ? 'В валюте прихода' : 'Kirim valyutasida'}</dt>
+                <dt style={dt}>{tx('kirimValyutasida')}</dt>
                 <dd className="tabular-nums">
                   {formatCurrency(receiptTotal, locale, receiptCurrency)}
-                  {usdRate != null && <span style={{ color: 'var(--color-text-secondary)' }}> (1 USD = {formatCurrency(usdRate, locale, 'UZS')})</span>}
+                  {usdRate != null && <span style={{ color: 'var(--color-text-secondary)' }}> (1 USD = {formatCurrency(usdRate, locale, LEDGER_CURRENCY)})</span>}
                 </dd>
               </>
             )}
-            <dt style={dt}>{isRu ? 'Оплата' : 'To‘lov'}</dt>
+            <dt style={dt}>{tx('tolov')}</dt>
             <dd>
               {expense.isPaid ? (
-                <Badge variant="success">{isRu ? 'Оплачен из кассы' : 'Kassadan to‘langan'}</Badge>
+                <Badge variant="success">{tx('kassadanTolangan')}</Badge>
               ) : (
-                <Badge variant="warning">{isRu ? 'Долг поставщику' : 'Yetkazib beruvchiga qarz'}</Badge>
+                <Badge variant="warning">{tx('yetkazibBeruvchigaQarz')}</Badge>
               )}
             </dd>
-            <dt style={dt}>{isRu ? 'Распределение' : 'Taqsimot'}</dt>
+            <dt style={dt}>{tx('taqsimot')}</dt>
             <dd>
               {expense.allocationMethod === 'BY_AMOUNT'
-                ? isRu ? 'По стоимости товара' : 'Tovar qiymatiga mutanosib'
+                ? tx('tovarQiymatigaMutanosib')
                 : expense.allocationMethod === 'BY_QUANTITY'
-                ? isRu ? 'По количеству' : 'Miqdoriga mutanosib'
-                : isRu ? 'По весу' : 'Vazniga mutanosib'}
+                ? tx('miqdorigaMutanosib')
+                : tx('vaznigaMutanosib')}
             </dd>
             {expense.comment && (
               <>
-                <dt style={dt}>{isRu ? 'Комментарий' : 'Izoh'}</dt>
+                <dt style={dt}>{tx('izoh')}</dt>
                 <dd style={{ color: 'var(--color-text-secondary)' }}>{expense.comment}</dd>
               </>
             )}

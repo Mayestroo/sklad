@@ -9,7 +9,7 @@ vi.mock('@/i18n/navigation', () => ({
   useRouter: () => router,
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
-vi.mock('next-intl', () => ({ useLocale: () => 'uz', useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/components/ui/ThemeSwitcher', () => ({ ThemeSwitcher: () => null }));
 vi.mock('@/components/ui/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }));
 const auth = {

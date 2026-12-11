@@ -1,0 +1,176 @@
+name: CI
+
+# Every pull request and every push to main must pass these checks before a
+# deploy: lint, type check, unit tests, DB-backed tests on a throwaway
+# Postgres, production builds, the Docker images and a dependency audit.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  backend:
+    name: Backend (lint, types, unit tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # Placeholder config, as a developer's backend/.env provides it: some
+      # unit tests build the whole AppModule. Nothing here connects anywhere.
+      - name: Placeholder .env
+        run: |
+          printf '%s\n' \
+            'DATABASE_URL=postgresql://unused:unused@127.0.0.1:1/unused' \
+            'JWT_SECRET=ci-only-access-secret-not-used-anywhere-else-0001' \
+            'JWT_REFRESH_SECRET=ci-only-refresh-secret-not-used-anywhere-else-02' > .env
+      - run: npx prisma generate
+      - run: npm run lint:check
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - run: npm run build
+
+  backend-db:
+    name: Backend (integration and e2e tests on Postgres and Redis)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sklad_ci
+          POSTGRES_PASSWORD: sklad_ci
+          POSTGRES_DB: sklad_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sklad_ci -d sklad_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # A throwaway database: the only one these tests may touch.
+      DATABASE_URL_TEST: postgresql://sklad_ci:sklad_ci@127.0.0.1:5432/sklad_test
+      REDIS_URL_TEST: redis://127.0.0.1:6379/15
+      DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused
+      JWT_SECRET: ci-only-access-secret-not-used-anywhere-else-0001
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else-02
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      # Builds the schema from the migrations, as production does (never db push).
+      - run: npm run test:db:prepare
+      - run: npm run test:integration -- --ci
+      - run: npm run test:e2e -- --ci --runInBand
+
+  frontend:
+    name: Frontend (lint, types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint -- --max-warnings 0
+      - run: npm test
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid/api
+
+  mobile:
+    name: Mobile (lint, types, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  audit:
+    name: Dependency audit (production dependencies)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, frontend, mobile]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Fails on critical advisories. High ones remain via exceljs (no fixed
+      # release); raise to --audit-level=high once that is resolved.
+      - run: npm audit --omit=dev --audit-level=critical
+        working-directory: ${{ matrix.package }}
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: false
+          tags: sklad-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: false
+          tags: sklad-web:ci
+          build-args: NEXT_PUBLIC_API_URL=https://api.example.invalid/api
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web

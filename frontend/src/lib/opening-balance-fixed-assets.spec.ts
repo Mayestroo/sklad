@@ -15,11 +15,18 @@ const page = readFileSync(
 );
 const fixedAssetsTab = page.slice(page.indexOf('function FixedAssetsTable('));
 const table = page.slice(page.indexOf('function FixedAssetsTable('));
+const screen = (locale: 'uz' | 'ru'): Record<string, string> =>
+  JSON.parse(readFileSync(fileURLToPath(new URL(`../../messages/${locale}.json`, import.meta.url)), 'utf8')).screens
+    .openingBalancesPage;
 
 test('the fixed-asset tab states, in both languages, that depreciation is not computed', () => {
   assert.match(fixedAssetsTab, /data-testid="fixed-asset-depreciation-notice"/);
-  assert.match(fixedAssetsTab, /Амортизация не рассчитывается автоматически/);
-  assert.match(fixedAssetsTab, /Eskirish tizimda avtomatik hisoblanmaydi/);
+  const [uz, ru] = [screen('uz'), screen('ru')];
+  const key = Object.keys(uz).find(
+    (k) => /Eskirish tizimda avtomatik hisoblanmaydi/.test(uz[k]) && /Амортизация не рассчитывается автоматически/.test(ru[k]),
+  );
+  assert.ok(key, 'the notice is in both message files');
+  assert.ok(fixedAssetsTab.includes(`('${key}')`), 'the fixed-asset tab shows the notice');
 });
 
 test('depreciation above cost is flagged on the line instead of showing a net value of 0', () => {

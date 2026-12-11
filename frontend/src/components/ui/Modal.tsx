@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { DiscardPrompt, useDialog } from './useDialog';
 import { DialogFooter, DialogHeader, type DialogTone } from './DialogParts';
 
@@ -45,13 +45,13 @@ const sizeMap: Record<string, string> = {
  * The footer stays pinned; on phones (< 768 px) the dialog fills the screen.
  */
 export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, description, icon, tone, badge, children, size = 'md', footer, onSubmitShortcut, confirmDiscard = true }) => {
+  const tr = useTranslations('screens.Modal');
   const titleId = useId();
   const descId = useId();
-  const isRu = useLocale() === 'ru';
   const { surfaceRef, keepRef, asking, keepEditing, discard, requestClose, backdropProps } = useDialog({ isOpen, id: titleId, onClose, onSubmitShortcut, confirmDiscard });
 
   if (!isOpen) return null;
-  const closeLabel = isRu ? 'Закрыть' : 'Yopish';
+  const closeLabel = tr('yopish');
 
   return (
     <div
@@ -72,11 +72,11 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, descriptio
         <DialogHeader titleId={titleId} descId={descId} title={title} description={description} icon={icon} tone={tone} badge={badge} closeLabel={closeLabel} onClose={requestClose} />
         <div className="dlg-body">{children}</div>
         {footer && !asking && (
-          <DialogFooter shortcut={Boolean(onSubmitShortcut)} isRu={isRu} onCancel={requestClose}>
+          <DialogFooter shortcut={Boolean(onSubmitShortcut)} onCancel={requestClose}>
             {footer}
           </DialogFooter>
         )}
-        {asking && <DiscardPrompt isRu={isRu} keepRef={keepRef} onKeep={keepEditing} onDiscard={discard} padding="14px 24px" />}
+        {asking && <DiscardPrompt keepRef={keepRef} onKeep={keepEditing} onDiscard={discard} padding="14px 24px" />}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { parseDecimal } from './sale-draft-math.ts';
+import { type SupportedCurrency } from '../../../shared/constants/currency.ts';
 
 /**
  * CRM deal rules shared by the deal card and form. Same pipeline as the web
@@ -25,7 +26,7 @@ export interface DealFormInput {
   title: string;
   counterpartyId: string | null;
   amountText: string;
-  currency: 'UZS' | 'USD' | null;
+  currency: SupportedCurrency | null;
 }
 
 /** Empty amount means 0 (no amount yet); anything typed must be a number >= 0. */

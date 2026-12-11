@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { toast } from '@/context/ToastContext';
 import type { ServiceActDetail } from '@/lib/service-act';
 import { buildServiceActDoc, buildServiceActHtml, buildServiceActXlsx } from '@/lib/service-act-document';
+import { useTranslations } from 'next-intl';
 
 interface ServiceActPrintViewProps {
   act: ServiceActDetail;
@@ -21,7 +22,7 @@ interface ServiceActPrintViewProps {
  * Preview and print are the same HTML, so what is seen is what is printed.
  */
 export function ServiceActPrintView({ act, companyName = 'KORXONA', onClose, locale = 'uz' }: ServiceActPrintViewProps) {
-  const isRu = locale === 'ru';
+  const tr = useTranslations('screens.ServiceActPrintView');
   const [busy, setBusy] = useState(false);
   const doc = useMemo(() => buildServiceActDoc(act, companyName, locale), [act, companyName, locale]);
   const html = useMemo(() => buildServiceActHtml(doc), [doc]);
@@ -40,7 +41,7 @@ export function ServiceActPrintView({ act, companyName = 'KORXONA', onClose, loc
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      toast.error(isRu ? 'Не удалось сформировать Excel-файл' : 'Excel faylni tayyorlab bo‘lmadi');
+      toast.error(tr('excelFaylniTayyorlabBolmadi'));
     } finally {
       setBusy(false);
     }
@@ -70,32 +71,30 @@ export function ServiceActPrintView({ act, companyName = 'KORXONA', onClose, loc
       confirmDiscard={false}
       size="3xl"
       icon={<FileText size={20} />}
-      title={isRu ? `Акт ${act.actNumber}` : `${act.actNumber} dalolatnomasi`}
+      title={tr('dalolatnomasi', { actNumber: String(act.actNumber) })}
       description={
-        isRu
-          ? 'Скачайте акт в Excel или PDF, либо распечатайте. Для PDF выберите «Сохранить как PDF» в окне печати.'
-          : 'Dalolatnomani Excel yoki PDF ko‘rinishida yuklab oling yoki chop eting. PDF uchun chop etish oynasida «PDF sifatida saqlash»ni tanlang.'
+        tr('dalolatnomaniExcelYokiPdfKorinishida')
       }
       footer={
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', justifyContent: 'flex-end', width: '100%' }}>
           <Button data-dialog-cancel variant="outline" onClick={onClose}>
-            {isRu ? 'Закрыть' : 'Yopish'}
+            {tr('yopish')}
           </Button>
-          <Button variant="secondary" onClick={() => void downloadExcel()} loading={busy} loadingText={isRu ? 'Готовим…' : 'Tayyorlanmoqda…'}>
+          <Button variant="secondary" onClick={() => void downloadExcel()} loading={busy} loadingText={tr('tayyorlanmoqda')}>
             <Download size={16} aria-hidden /> Excel (.xlsx)
           </Button>
           <Button variant="secondary" onClick={print}>
             <Download size={16} aria-hidden /> PDF
           </Button>
           <Button variant="primary" onClick={print}>
-            <Printer size={16} aria-hidden /> {isRu ? 'Печать' : 'Chop etish'}
+            <Printer size={16} aria-hidden /> {tr('chopEtish')}
           </Button>
         </div>
       }
     >
       <div style={{ background: 'var(--color-bg-tertiary)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-4)', display: 'flex', justifyContent: 'center' }}>
         <iframe
-          title={isRu ? 'Предпросмотр акта' : 'Dalolatnoma ko‘rinishi'}
+          title={tr('dalolatnomaKorinishi')}
           srcDoc={html}
           style={{ width: '100%', maxWidth: 820, height: '70vh', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: '#fff', boxShadow: '0 2px 12px rgba(0,0,0,.08)' }}
         />

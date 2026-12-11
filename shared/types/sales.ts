@@ -1,4 +1,5 @@
 import { Product } from './inventory';
+import type { TranslatableField } from './i18n';
 
 export type CounterpartyType = 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
 export type SalesDocStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
@@ -83,7 +84,7 @@ export interface SalesInvoice {
   counterparty?: Counterparty;
   warehouse?: {
     id: string;
-    name: any;
+    name: TranslatableField;
   };
   createdBy?: {
     id: string;
@@ -128,7 +129,7 @@ export interface SalesReturn {
   counterparty?: Counterparty;
   warehouse?: {
     id: string;
-    name: any;
+    name: TranslatableField;
   };
   invoice?: SalesInvoice;
   items?: SalesReturnItem[];
@@ -137,7 +138,7 @@ export interface SalesReturn {
 export interface PriceList {
   id: string;
   tenantId: string;
-  name: any; // { uz: string, ru: string }
+  name: TranslatableField;
   currency: string;
   isDefault: boolean;
   isActive: boolean;

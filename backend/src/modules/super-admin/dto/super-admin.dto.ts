@@ -15,7 +15,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { TranslatableTextDto } from '../../inventory/dto/create-product.dto';
 
-const PLANS = ['STARTER', 'PROFESSIONAL', 'ENTERPRISE'] as const;
+import { SUBSCRIPTION_PLANS as PLANS } from '../../../../../shared/constants/billing';
 const STATUSES = ['TRIAL', 'ACTIVE', 'SUSPENDED', 'BLOCKED'] as const;
 
 export class CreateTenantDto {

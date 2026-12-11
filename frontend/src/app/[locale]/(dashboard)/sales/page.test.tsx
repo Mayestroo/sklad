@@ -9,10 +9,7 @@ vi.mock('@/lib/api', () => ({
 }));
 const auth = { token: 'tok', company: { id: 'tenant-1' }, hasPermission: () => true };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
   useRouter: () => ({ push: vi.fn() }),
@@ -38,9 +35,14 @@ const invoice = (invoiceNumber: string) => ({
   items: [],
 });
 
+/** The API's server-paged answer (`?page&limit`). */
+const paged = <T,>(data: T[], total: number, page = 1, limit = 50) => ({ data, total, page, limit });
+
 function respond(endpoint: string): unknown {
-  if (endpoint === '/sales/invoices?search=INV-9') return [invoice('INV-0009')];
-  if (endpoint.startsWith('/sales/invoices')) return [invoice('INV-0001')];
+  if (endpoint === '/sales/invoices?search=INV-9&page=1&limit=50') return paged([invoice('INV-0009')], 1);
+  if (endpoint === '/sales/invoices?status=DRAFT&page=1&limit=1') return paged([invoice('INV-0001')], 4, 1);
+  if (endpoint === '/sales/invoices?page=2&limit=50') return paged([invoice('PAGE-2')], 51, 2);
+  if (endpoint.startsWith('/sales/invoices')) return paged([invoice('INV-0001')], 51);
   if (endpoint === '/sales/summary') return { monthlySalesTotal: 0 };
   return [];
 }
@@ -63,15 +65,15 @@ describe('Sales invoices page', () => {
     expect(await screen.findByText('INV-0001')).toBeTruthy();
     expect(apiFetch.mock.calls.map((c) => c[0]).sort()).toEqual([
       '/sales/counterparties',
-      '/sales/invoices?',
-      '/sales/invoices?status=DRAFT',
+      '/sales/invoices?page=1&limit=50',
+      '/sales/invoices?status=DRAFT&page=1&limit=1',
       '/sales/summary',
       '/tenants/warehouses',
     ]);
 
     fireEvent.change(screen.getByPlaceholderText('searchPh'), { target: { value: 'INV-9' } });
     expect(await screen.findByText('INV-0009', {}, { timeout: 2000 })).toBeTruthy();
-    expect(invoiceCalls().filter((e) => e !== '/sales/invoices?status=DRAFT')).toEqual(['/sales/invoices?', '/sales/invoices?search=INV-9']);
+    expect(invoiceCalls().filter((e) => !e.includes('status=DRAFT'))).toEqual(['/sales/invoices?page=1&limit=50', '/sales/invoices?search=INV-9&page=1&limit=50']);
   });
 
   it('shows the error and reloads on retry', async () => {
@@ -88,6 +90,20 @@ describe('Sales invoices page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Qayta urinish' }));
 
     expect(await screen.findByText('INV-0001')).toBeTruthy();
-    await waitFor(() => expect(invoiceCalls().filter((e) => e === '/sales/invoices?')).toHaveLength(2));
+    await waitFor(() => expect(invoiceCalls().filter((e) => e === '/sales/invoices?page=1&limit=50')).toHaveLength(2));
+  });
+
+  it('pages on the server: shows the total, opens the next page and the draft count from the total', async () => {
+    apiFetch.mockImplementation(async (endpoint: string) => respond(endpoint));
+    renderPage(<SalesPage />);
+
+    expect(await screen.findByText('INV-0001')).toBeTruthy();
+    expect(screen.getByText('pagerRange')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pagerNext' }));
+
+    expect(await screen.findByText('PAGE-2')).toBeTruthy();
+    expect(invoiceCalls()).toContain('/sales/invoices?page=2&limit=50');
   });
 });

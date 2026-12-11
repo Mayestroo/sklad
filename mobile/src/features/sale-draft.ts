@@ -1,9 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { parseDecimal, type DraftLine } from '@/lib/sale-draft-math';
+import {
+  CURRENCY_CODES_FOR_SELECT,
+  requiresExchangeRate,
+  type SupportedCurrency,
+} from '@shared/constants/currency';
 
 /** Same options as the web CURRENCY_OPTIONS (ADR 0010). */
-export const CURRENCIES = ['UZS', 'USD'] as const;
-export type Currency = (typeof CURRENCIES)[number];
+export const CURRENCIES = CURRENCY_CODES_FOR_SELECT;
+export type Currency = SupportedCurrency;
 
 export interface SaleLine {
   key: string;
@@ -25,7 +30,8 @@ export interface SaleDraft {
   kind: SaleKind;
   counterparty: { id: string; name: string } | null;
   warehouseId: string | null;
-  currency: Currency;
+  /** Null until the operator picks one: never a default currency (ADR 0022). */
+  currency: Currency | null;
   rateText: string;
   comment: string;
   lines: SaleLine[];
@@ -43,7 +49,7 @@ const empty = (kind: SaleKind = 'invoice'): SaleDraft => ({
   kind,
   counterparty: null,
   warehouseId: null,
-  currency: 'UZS',
+  currency: null,
   rateText: '',
   comment: '',
   lines: [],
@@ -86,7 +92,7 @@ export const saleDraft = {
       counterparty: o.counterparty,
       warehouseId: o.warehouseId,
       currency: o.currency,
-      rateText: o.currency !== 'UZS' && o.exchangeRate ? String(o.exchangeRate) : '',
+      rateText: requiresExchangeRate(o.currency) && o.exchangeRate ? String(o.exchangeRate) : '',
       comment: o.comment ?? '',
       paymentCondition: o.paymentCondition,
       percentText: o.requiredPaymentPercent ? String(o.requiredPaymentPercent) : '50',

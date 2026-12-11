@@ -1,3 +1,5 @@
+import { requiresExchangeRate } from '../../../shared/constants/currency.ts';
+
 /**
  * Purchase additional expense (transport, customs…) checks. Mirrors backend
  * additional-expenses.service.ts: amount > 0, a foreign currency needs a
@@ -13,6 +15,7 @@ export type ExpenseProblem =
   | 'noReceipt'
   | 'noCounterparty'
   | 'badAmount'
+  | 'noCurrency'
   | 'noExchangeRate'
   | 'badVat'
   | 'noAccount';
@@ -21,7 +24,7 @@ export function expenseProblems(input: {
   receiptId: string | null;
   counterpartyId: string | null;
   amount: number | null;
-  currency: string;
+  currency: string | null;
   exchangeRate: number | null;
   vatRate: number | null;
   isPaid: boolean;
@@ -31,7 +34,8 @@ export function expenseProblems(input: {
   if (!input.receiptId) problems.push('noReceipt');
   if (!input.counterpartyId) problems.push('noCounterparty');
   if (!(input.amount !== null && input.amount > 0)) problems.push('badAmount');
-  if (input.currency !== 'UZS' && !(input.exchangeRate !== null && input.exchangeRate > 0)) problems.push('noExchangeRate');
+  if (!input.currency) problems.push('noCurrency');
+  else if (requiresExchangeRate(input.currency) && !(input.exchangeRate !== null && input.exchangeRate > 0)) problems.push('noExchangeRate');
   if (!(input.vatRate !== null && input.vatRate >= 0 && input.vatRate <= 100)) problems.push('badVat');
   if (input.isPaid && !input.cashAccountId) problems.push('noAccount');
   return problems;

@@ -1,4 +1,4 @@
-type SupportedCurrency = 'USD' | 'UZS';
+import { LEDGER_CURRENCY, isSupportedCurrency } from '../../../shared/constants/currency.ts';
 
 /** Convert a product's stored reference cost into the purchase document currency. */
 export function convertCostPriceToDocumentCurrency(
@@ -25,12 +25,8 @@ export function convertCostPriceToDocumentCurrency(
     return null;
   }
 
-  const costInUzs = costCurrency === 'UZS' ? amount : amount * costPriceExchangeRate;
-  return roundMoney(documentCurrency === 'UZS' ? costInUzs : costInUzs / documentExchangeRate);
-}
-
-function isSupportedCurrency(currency: string | null | undefined): currency is SupportedCurrency {
-  return currency === 'USD' || currency === 'UZS';
+  const costInUzs = costCurrency === LEDGER_CURRENCY ? amount : amount * costPriceExchangeRate;
+  return roundMoney(documentCurrency === LEDGER_CURRENCY ? costInUzs : costInUzs / documentExchangeRate);
 }
 
 function roundMoney(value: number): number {

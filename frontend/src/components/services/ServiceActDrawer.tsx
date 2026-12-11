@@ -2,12 +2,12 @@
 
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { MoneyInput } from '@/components/ui/MoneyInput';
-import React, { useState, useEffect, useRef } from 'react';
-import { useLocale } from 'next-intl';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { buildServiceActPayload } from '@/lib/service-act';
-import { CURRENCY_OPTIONS, formatCurrency, errorMessage } from '@/lib/utils';
+import { CURRENCY_OPTIONS, formatCurrency, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
 import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -19,6 +19,8 @@ import { toast } from '@/context/ToastContext';
 import type { ServiceActDetail } from '@/lib/service-act';
 import type { Counterparty, Product } from '@shared/types';
 import { localIsoDate } from '@/lib/date-range';
+import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 interface ServiceActDrawerProps {
   isOpen: boolean;
@@ -49,6 +51,8 @@ const UNIT_OPTIONS = [
   { value: 'service', label: 'xizmat / услуга' },
 ];
 
+const EMPTY_PRODUCTS: Product[] = [];
+
 export function ServiceActDrawer({
   isOpen,
   onClose,
@@ -56,6 +60,7 @@ export function ServiceActDrawer({
   initialData,
   defaultType = 'PROVIDED',
 }: ServiceActDrawerProps) {
+  const tr = useTranslations('screens.ServiceActDrawer');
   const locale = useLocale() as 'uz' | 'ru';
   const isRu = locale === 'ru';
   const { token, company } = useAuth();
@@ -81,34 +86,25 @@ export function ServiceActDrawer({
     },
   ]);
 
-  const [counterparties, setCounterparties] = useState<Counterparty[]>([]);
-  const [servicesCatalog, setServicesCatalog] = useState<Product[]>([]);
+  const counterpartiesQuery = useApiQuery<Counterparty[]>('/sales/counterparties', { enabled: isOpen });
+  // Catalog services (products of type SERVICE)
+  const servicesQuery = useApiQuery<Product[]>('/inventory/products?type=SERVICE', { enabled: isOpen });
+  const servicesCatalog = servicesQuery.data ?? EMPTY_PRODUCTS;
+  // A counterparty created from this drawer is shown before the list reloads.
+  const [addedCounterparties, setAddedCounterparties] = useState<Counterparty[]>([]);
+  const counterparties = useMemo(() => {
+    const loaded = counterpartiesQuery.data ?? [];
+    return [...addedCounterparties.filter((a) => !loaded.some((c) => c.id === a.id)), ...loaded];
+  }, [addedCounterparties, counterpartiesQuery.data]);
+  const invalidateApi = useInvalidateApi();
   const [loading, setLoading] = useState<false | 'draft' | 'post'>(false);
   const [error, setError] = useState<string | null>(null);
   const [createCounterpartyOpen, setCreateCounterpartyOpen] = useState(false);
   /** Set once the act exists: a post that fails after saving must not create it a second time. */
   const [savedId, setSavedId] = useState<string | null>(null);
 
-  useEffect(() => {
+  useSyncOnChange([isOpen, initialData, defaultType], () => {
     if (!isOpen) return;
-
-    // Both endpoints return plain arrays
-    apiFetch<Counterparty[]>('/sales/counterparties', {
-      token: token || undefined,
-      tenantId: company?.id,
-      locale,
-    })
-      .then((res) => setCounterparties(res))
-      .catch((err: Error) => setError(err.message));
-
-    // Catalog services (products of type SERVICE)
-    apiFetch<Product[]>('/inventory/products?type=SERVICE', {
-      token: token || undefined,
-      tenantId: company?.id,
-      locale,
-    })
-      .then((res) => setServicesCatalog(res))
-      .catch((err: Error) => setError(err.message));
 
     // Reset or populate initial data
     if (initialData) {
@@ -164,14 +160,16 @@ export function ServiceActDrawer({
     }
     setError(null);
     setSavedId(initialData?.id ?? null);
-  }, [isOpen, initialData, defaultType]);
+  });
+  const loadError = counterpartiesQuery.error ?? servicesQuery.error;
+  const shownError = error ?? loadError?.message ?? null;
 
   const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   // The message is at the top of a long form: bring it into view.
   useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [error]);
+    if (shownError) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [shownError]);
 
   const handleAddItem = () => {
     setItems([
@@ -257,7 +255,7 @@ export function ServiceActDrawer({
         setSavedId(id);
       }
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Не удалось сохранить акт' : 'Aktni saqlab bo‘lmadi'));
+      setError(errorMessage(err) || (tr('aktniSaqlabBolmadi')));
       setLoading(false);
       return;
     }
@@ -269,15 +267,15 @@ export function ServiceActDrawer({
         // Saved as a draft but not posted: say so and keep the form open to fix it.
         onSuccess();
         setError(
-          (isRu ? 'Акт сохранён черновиком, но не проведён: ' : 'Akt qoralama sifatida saqlandi, lekin tasdiqlanmadi: ') +
-            (errorMessage(err) || (isRu ? 'ошибка проведения' : 'tasdiqlashda xatolik')),
+          (tr('aktQoralamaSifatidaSaqlandiLekin')) +
+            (errorMessage(err) || (tr('tasdiqlashdaXatolik'))),
         );
         setLoading(false);
         return;
       }
-      toast.success(isRu ? 'Акт проведён' : 'Akt tasdiqlandi');
+      toast.success(tr('aktTasdiqlandi'));
     } else {
-      toast.success(isRu ? 'Черновик сохранён' : 'Qoralama saqlandi');
+      toast.success(tr('qoralamaSaqlandi'));
     }
     setLoading(false);
     onSuccess();
@@ -285,13 +283,14 @@ export function ServiceActDrawer({
   };
 
   const handleCounterpartyCreated = (created: { id: string; name: string; type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH' }) => {
-    setCounterparties((prev) => [created as Counterparty, ...prev.filter((c) => c.id !== created.id)]);
+    setAddedCounterparties((prev) => [created as Counterparty, ...prev.filter((c) => c.id !== created.id)]);
+    void invalidateApi('/sales/counterparties');
     setCounterpartyId(created.id);
   };
 
   const addCounterpartyLabel = type === 'PROVIDED'
-    ? isRu ? 'Добавить клиента' : 'Mijoz qo‘shish'
-    : isRu ? 'Добавить поставщика' : 'Yetkazib beruvchi qo‘shish';
+    ? tr('mijozQoshish')
+    : tr('yetkazibBeruvchiQoshish');
 
   const counterpartyOptions = counterparties.map((c) => ({
     value: c.id,
@@ -299,7 +298,7 @@ export function ServiceActDrawer({
   }));
 
   const serviceCatalogOptions = [
-    { value: '', label: isRu ? 'Своя услуга (ввести название)' : 'Erkin xizmat (nomini kiriting)' },
+    { value: '', label: tr('erkinXizmatNominiKiriting') },
     ...servicesCatalog.map((s) => ({
       value: s.id,
       label: typeof s.name === 'object' ? (isRu ? s.name.ru || s.name.uz : s.name.uz || s.name.ru) : s.name,
@@ -316,29 +315,25 @@ export function ServiceActDrawer({
       onClose={onClose}
       title={
         initialData?.id
-          ? isRu
-            ? `Акт ${initialData.actNumber}`
-            : `${initialData.actNumber} akti`
+          ? tr('akti', { actNumber: String(initialData.actNumber) })
           : type === 'PROVIDED'
-            ? isRu ? 'Новый акт оказанных услуг' : 'Yangi ko‘rsatilgan xizmat akti'
-            : isRu ? 'Новый акт полученных услуг' : 'Yangi olingan xizmat akti'
+            ? tr('yangiKorsatilganXizmatAkti')
+            : tr('yangiOlinganXizmatAkti')
       }
       description={
-        isRu
-          ? '«Сохранить и провести» сразу создаёт долг и проводки. Черновик можно дописать позже.'
-          : '«Saqlash va tasdiqlash» qarz va provodkalarni darhol yaratadi. Qoralamani keyin davom ettirish mumkin.'
+        tr('saqlashVaTasdiqlashQarzVa')
       }
       size="lg"
       onSubmitShortcut={() => formRef.current?.requestSubmit()}
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', width: '100%', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            {isRu ? 'Итого: ' : 'Jami: '}
+            {tr('jami')}
             <strong className="tabular-nums" style={{ color: 'var(--color-text-primary)' }}>{money(grandTotal)}</strong>
           </span>
           <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
             <Button data-dialog-cancel type="button" variant="outline" onClick={onClose} disabled={Boolean(loading)}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tr('bekorQilish')}
             </Button>
             <Button
               type="submit"
@@ -347,9 +342,9 @@ export function ServiceActDrawer({
               data-mode="draft"
               disabled={loading === 'post'}
               loading={loading === 'draft'}
-              loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}
+              loadingText={tr('saqlanmoqda')}
             >
-              {isRu ? 'Сохранить черновик' : 'Qoralama sifatida saqlash'}
+              {tr('qoralamaSifatidaSaqlash')}
             </Button>
             <Button
               type="submit"
@@ -358,29 +353,29 @@ export function ServiceActDrawer({
               data-mode="post"
               disabled={loading === 'draft'}
               loading={loading === 'post'}
-              loadingText={isRu ? 'Проведение…' : 'Tasdiqlanmoqda…'}
+              loadingText={tr('tasdiqlanmoqda')}
             >
-              <CheckCircle2 size={16} aria-hidden /> {isRu ? 'Сохранить и провести' : 'Saqlash va tasdiqlash'}
+              <CheckCircle2 size={16} aria-hidden /> {tr('saqlashVaTasdiqlash')}
             </Button>
           </div>
         </div>
       }
     >
       <form id="service-act-form" ref={formRef} onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-        {error && (
+        {shownError && (
           <div ref={errorRef} role="alert" className="doc-banner is-error" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <AlertCircle size={16} aria-hidden style={{ flexShrink: 0 }} />
-            <span>{error}</span>
+            <span>{shownError}</span>
           </div>
         )}
 
         {!initialData?.id && (
           <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
-            <legend style={labelStyle}>{isRu ? 'Вид акта' : 'Akt turi'}</legend>
+            <legend style={labelStyle}>{tr('aktTuri')}</legend>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 'var(--space-3)' }}>
               {([
-                ['PROVIDED', isRu ? 'Оказали услугу клиенту' : 'Mijozga xizmat ko‘rsatdik'],
-                ['RECEIVED', isRu ? 'Получили услугу от поставщика' : 'Yetkazib beruvchidan xizmat oldik'],
+                ['PROVIDED', tr('mijozgaXizmatKorsatdik')],
+                ['RECEIVED', tr('yetkazibBeruvchidanXizmatOldik')],
               ] as const).map(([value, label]) => {
                 const on = type === value;
                 return (
@@ -406,12 +401,12 @@ export function ServiceActDrawer({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 'var(--space-4)' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <Select
-            label={type === 'PROVIDED' ? (isRu ? 'Клиент *' : 'Mijoz *') : isRu ? 'Поставщик *' : 'Yetkazib beruvchi *'}
+            label={type === 'PROVIDED' ? (tr('mijoz')) : tr('yetkazibBeruvchi')}
             options={counterpartyOptions}
             value={counterpartyId}
             searchable
             onChange={(val) => setCounterpartyId(val)}
-            placeholder={type === 'PROVIDED' ? (isRu ? 'Выберите клиента' : 'Mijozni tanlang') : isRu ? 'Выберите поставщика' : 'Yetkazib beruvchini tanlang'}
+            placeholder={type === 'PROVIDED' ? (tr('mijozniTanlang')) : tr('yetkazibBeruvchiniTanlang')}
             onCreateNew={() => setCreateCounterpartyOpen(true)}
             createNewLabel={addCounterpartyLabel}
           />
@@ -423,34 +418,34 @@ export function ServiceActDrawer({
             <UserPlus size={14} aria-hidden /> {addCounterpartyLabel}
           </button>
           </div>
-          <DatePicker label={isRu ? 'Дата акта *' : 'Akt sanasi *'} value={actDate} onChange={setActDate} />
+          <DatePicker label={tr('aktSanasi')} value={actDate} onChange={setActDate} />
           <Select
-            label={isRu ? 'Валюта *' : 'Valyuta *'}
+            label={tr('valyuta')}
             options={CURRENCY_OPTIONS}
             value={currency}
-            placeholder={isRu ? 'Выберите валюту' : 'Valyutani tanlang'}
+            placeholder={tr('valyutaniTanlang')}
             onChange={(val) => setCurrency(val)}
           />
-          {currency && currency !== 'UZS' && (
+          {currency && currency !== LEDGER_CURRENCY && (
             <div>
-              <label htmlFor="service-act-rate" style={labelStyle}>{isRu ? `Курс: 1 ${currency} в UZS *` : `Kurs: 1 ${currency} = UZS *`}</label>
+              <label htmlFor="service-act-rate" style={labelStyle}>{tr('kurs1Uzs', { currency: String(currency) })}</label>
               <MoneyInput id="service-act-rate" value={exchangeRate} onValueChange={(value) => setExchangeRate(value === '' ? '' : Number(value))} decimals={4} placeholder="12 800" />
             </div>
           )}
           <Input
-            label={isRu ? 'Номер документа контрагента' : 'Kontragent hujjati raqami'}
+            label={tr('kontragentHujjatiRaqami')}
             type="text"
-            placeholder={isRu ? 'напр. 104-СФ' : 'masalan, 104-SF'}
+            placeholder={tr('masalan104Sf')}
             value={externalNumber}
             onChange={(e) => setExternalNumber(e.target.value)}
           />
-          <DatePicker label={isRu ? 'Дата документа контрагента' : 'Kontragent hujjati sanasi'} value={externalDate} onChange={setExternalDate} />
+          <DatePicker label={tr('kontragentHujjatiSanasi')} value={externalDate} onChange={setExternalDate} />
         </div>
 
         <section aria-labelledby="service-act-lines" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <h3 id="service-act-lines" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>
-              {isRu ? 'Услуги' : 'Xizmatlar'} ({items.length})
+              {tr('xizmatlar')} ({items.length})
             </h3>
           </div>
 
@@ -459,13 +454,13 @@ export function ServiceActDrawer({
             return (
               <div key={idx} style={{ padding: 'var(--space-4)', borderRadius: 'var(--radius-lg)', background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border-light)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>{isRu ? `Строка ${n}` : `${n}-qator`}</span>
+                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>{tr('qator', { n: String(n) })}</span>
                   {items.length > 1 && (
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(idx)}
-                      aria-label={isRu ? `Удалить строку ${n}` : `${n}-qatorni o‘chirish`}
-                      title={isRu ? 'Удалить строку' : 'Qatorni o‘chirish'}
+                      aria-label={tr('qatorniOchirish', { n: String(n) })}
+                      title={tr('qatorniOchirish2')}
                       style={{ width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-error-700)', cursor: 'pointer' }}
                     >
                       <Trash2 size={16} aria-hidden />
@@ -476,7 +471,7 @@ export function ServiceActDrawer({
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 'var(--space-3)' }}>
                   {servicesCatalog.length > 0 && (
                     <Select
-                      label={isRu ? 'Из каталога' : 'Katalogdan'}
+                      label={tr('katalogdan')}
                       options={serviceCatalogOptions}
                       value={item.productId || ''}
                       searchable={servicesCatalog.length > 8}
@@ -484,9 +479,9 @@ export function ServiceActDrawer({
                     />
                   )}
                   <Input
-                    label={isRu ? 'Название услуги *' : 'Xizmat nomi *'}
+                    label={tr('xizmatNomi')}
                     type="text"
-                    placeholder={isRu ? 'напр. Перевозка груза' : 'masalan, Yuk tashish'}
+                    placeholder={tr('masalanYukTashish')}
                     value={item.serviceName}
                     onChange={(e) => handleItemChange(idx, 'serviceName', e.target.value)}
                     required
@@ -494,20 +489,20 @@ export function ServiceActDrawer({
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: 'var(--space-3)' }}>
-                  <Select label={isRu ? 'Единица' : 'Birlik'} options={UNIT_OPTIONS} value={item.unit} onChange={(val) => handleItemChange(idx, 'unit', val)} />
+                  <Select label={tr('birlik')} options={UNIT_OPTIONS} value={item.unit} onChange={(val) => handleItemChange(idx, 'unit', val)} />
                   <div>
-                    <label htmlFor={`service-qty-${idx}`} style={labelStyle}>{isRu ? 'Количество *' : 'Miqdori *'}</label>
+                    <label htmlFor={`service-qty-${idx}`} style={labelStyle}>{tr('miqdori')}</label>
                     <QuantityInput id={`service-qty-${idx}`} unit={item.unit} value={item.quantity} onValueChange={(value) => handleItemChange(idx, 'quantity', Number(value) || 0)} />
                   </div>
                   <div>
-                    <label htmlFor={`service-price-${idx}`} style={labelStyle}>{isRu ? 'Цена за единицу *' : 'Birlik narxi *'}</label>
+                    <label htmlFor={`service-price-${idx}`} style={labelStyle}>{tr('birlikNarxi')}</label>
                     <MoneyInput id={`service-price-${idx}`} value={item.unitPrice || ''} onValueChange={(value) => handleItemChange(idx, 'unitPrice', Number(value) || 0)} />
                   </div>
                   <Select
-                    label={isRu ? 'НДС' : 'QQS'}
+                    label={tr('qqs')}
                     options={[
-                      { value: '0', label: isRu ? 'Без НДС' : 'QQSsiz' },
-                      { value: '12', label: isRu ? '12% НДС' : '12% QQS' },
+                      { value: '0', label: tr('qqssiz') },
+                      { value: '12', label: tr('n12Qqs') },
                     ]}
                     value={String(item.vatRate)}
                     onChange={(val) => handleItemChange(idx, 'vatRate', Number(val))}
@@ -515,15 +510,15 @@ export function ServiceActDrawer({
                 </div>
 
                 <Input
-                  label={isRu ? 'Описание (необязательно)' : 'Tavsif (ixtiyoriy)'}
+                  label={tr('tavsifIxtiyoriy')}
                   type="text"
-                  placeholder={isRu ? 'маршрут, период, детали' : 'yo‘nalish, davr, tafsilotlar'}
+                  placeholder={tr('yonalishDavrTafsilotlar')}
                   value={item.description || ''}
                   onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
                 />
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Сумма строки: ' : 'Qator summasi: '}
+                  {tr('qatorSummasi')}
                   <strong className="tabular-nums" style={{ color: 'var(--color-text-primary)', marginLeft: 4 }}>{money(calculatedRows[idx]?.total || 0)}</strong>
                 </div>
               </div>
@@ -531,12 +526,12 @@ export function ServiceActDrawer({
           })}
 
           <Button type="button" variant="outline" size="sm" onClick={handleAddItem} style={{ alignSelf: 'flex-start' }}>
-            <Plus size={14} aria-hidden /> {isRu ? 'Добавить услугу' : 'Xizmat qo‘shish'}
+            <Plus size={14} aria-hidden /> {tr('xizmatQoshish')}
           </Button>
         </section>
 
         <div>
-          <label htmlFor="service-act-notes" style={labelStyle}>{isRu ? 'Комментарий' : 'Izoh'}</label>
+          <label htmlFor="service-act-notes" style={labelStyle}>{tr('izoh')}</label>
           <textarea
             id="service-act-notes"
             rows={2}
@@ -547,11 +542,11 @@ export function ServiceActDrawer({
         </div>
 
         <dl style={{ padding: 'var(--space-4)', borderRadius: 'var(--radius-lg)', background: 'var(--color-bg-tertiary)', display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px 12px', fontSize: 'var(--text-sm)' }}>
-          <dt style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Без НДС' : 'QQSsiz'}</dt>
+          <dt style={{ color: 'var(--color-text-secondary)' }}>{tr('qqssiz')}</dt>
           <dd className="tabular-nums" style={{ textAlign: 'right' }}>{money(totalSubtotal)}</dd>
-          <dt style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'НДС' : 'QQS'}</dt>
+          <dt style={{ color: 'var(--color-text-secondary)' }}>{tr('qqs')}</dt>
           <dd className="tabular-nums" style={{ textAlign: 'right' }}>{money(totalVat)}</dd>
-          <dt style={{ fontWeight: 'var(--font-semibold)', borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>{isRu ? 'Итого' : 'Jami'}</dt>
+          <dt style={{ fontWeight: 'var(--font-semibold)', borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>{tr('jami2')}</dt>
           <dd className="tabular-nums" style={{ textAlign: 'right', fontWeight: 'var(--font-bold)', borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>{money(grandTotal)}</dd>
         </dl>
       </form>

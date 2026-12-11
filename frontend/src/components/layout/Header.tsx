@@ -26,12 +26,11 @@ interface HeaderProps {
 }
 
 export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
-  const t = useTranslations('common');
+  const tr = useTranslations('screens.Header');
   const tAuth = useTranslations('auth');
   const tUx = useTranslations('ux');
   const tNav = useTranslations('nav');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { user, company, logout, hasRole, isImpersonated, exitImpersonation } = useAuth();
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -65,21 +64,21 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
   const getRoleName = (roleSlug?: string) => {
     switch (roleSlug) {
       case 'super_admin':
-        return isRu ? 'Суперадминистратор' : 'Super administrator';
+        return tr('superAdministrator');
       case 'company_admin':
-        return isRu ? 'Главный администратор' : 'Bosh administrator';
+        return tr('boshAdministrator');
       case 'accountant':
-        return isRu ? 'Бухгалтер' : 'Buxgalter';
+        return tr('buxgalter');
       case 'cashier':
-        return isRu ? 'Кассир' : 'Kassir';
+        return tr('kassir');
       case 'warehouse_manager':
-        return isRu ? 'Менеджер склада' : 'Ombor mudiri';
+        return tr('omborMudiri');
       case 'salesperson':
-        return isRu ? 'Продавец' : 'Sotuvchi';
+        return tr('sotuvchi');
       case 'viewer':
-        return isRu ? 'Только просмотр' : 'Kuzatuvchi';
+        return tr('kuzatuvchi');
       default:
-        return roleSlug || (isRu ? 'Сотрудник' : 'Xodim');
+        return roleSlug || (tr('xodim'));
     }
   };
 
@@ -326,7 +325,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                     }}
                   >
                     <ArrowLeftRight size={14} />
-                    <span>{isRu ? 'Выйти из кабинета клиента' : 'Mijoz kabinetidan chiqish'}</span>
+                    <span>{tr('mijozKabinetidanChiqish')}</span>
                   </button>
                 </div>
               )}
@@ -352,7 +351,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                     }}
                   >
                     <ShieldCheck size={16} />
-                    <span>{isRu ? 'SuperAdmin консоль' : 'SuperAdmin konsoli'}</span>
+                    <span>{tr('superadminKonsoli')}</span>
                   </Link>
                 )}
 
@@ -379,7 +378,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                   }}
                 >
                   <Building2 size={16} style={{ color: 'var(--color-text-tertiary)' }} />
-                  <span>{isRu ? 'Филиалы и склады' : 'Filial va omborlar'}</span>
+                  <span>{tr('filialVaOmborlar')}</span>
                 </Link>
 
                 <Link
@@ -405,7 +404,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                   }}
                 >
                   <Shield size={16} style={{ color: 'var(--color-text-tertiary)' }} />
-                  <span>{isRu ? 'Безопасность' : 'Xavfsizlik'}</span>
+                  <span>{tr('xavfsizlik')}</span>
                 </Link>
 
                 <Link
@@ -431,7 +430,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                   }}
                 >
                   <CreditCard size={16} style={{ color: 'var(--color-text-tertiary)' }} />
-                  <span>{isRu ? 'Тариф и оплата' : 'Tarif va to‘lov'}</span>
+                  <span>{tr('tarifVaTolov')}</span>
                 </Link>
               </div>
 
@@ -463,7 +462,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <LogOut size={16} />
-                <span>{isRu ? 'Выйти из системы' : 'Tizimdan chiqish'}</span>
+                <span>{tr('tizimdanChiqish')}</span>
               </button>
             </div>
           )}

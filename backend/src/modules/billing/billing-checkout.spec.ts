@@ -1,3 +1,4 @@
+import { PrismaService } from '../../common/prisma';
 import { BadRequestException } from '@nestjs/common';
 import { BillingService } from './billing.service';
 
@@ -10,7 +11,15 @@ describe('BillingService.createCheckout provider configuration', () => {
     'PAYME_MERCHANT_ID',
   ];
   const saved: Record<string, string | undefined> = {};
-  let prisma: any;
+  function buildPrisma() {
+    return {
+      subscription: { create: jest.fn().mockResolvedValue({ id: 'sub-1' }) },
+      subscriptionPayment: {
+        create: jest.fn().mockResolvedValue({ id: 'pay-1' }),
+      },
+    };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
   let service: BillingService;
 
   beforeEach(() => {
@@ -18,13 +27,8 @@ describe('BillingService.createCheckout provider configuration', () => {
       saved[k] = process.env[k];
       delete process.env[k];
     });
-    prisma = {
-      subscription: { create: jest.fn().mockResolvedValue({ id: 'sub-1' }) },
-      subscriptionPayment: {
-        create: jest.fn().mockResolvedValue({ id: 'pay-1' }),
-      },
-    };
-    service = new BillingService(prisma);
+    prisma = buildPrisma();
+    service = new BillingService(prisma as unknown as PrismaService);
   });
 
   afterEach(() =>

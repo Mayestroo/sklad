@@ -1,6 +1,7 @@
 'use client';
 
 import { use } from 'react';
+import { useTranslations } from 'next-intl';
 import { FORM_SNAPSHOT, useApiQuery } from '@/lib/query/useApiQuery';
 import { SalesOrderForm } from '@/components/sales/SalesOrderForm';
 import { DocumentLoadState } from '@/components/ui/DocumentLoadState';
@@ -11,6 +12,7 @@ interface PageProps {
 }
 
 export default function SalesOrderDetailPage({ params }: PageProps) {
+  const tr = useTranslations('screens.salesOrdersIdPage');
   const { id } = use(params);
 
   // Loaded once per visit: the form copies it into its own state.
@@ -23,8 +25,8 @@ export default function SalesOrderDetailPage({ params }: PageProps) {
         query={docQuery}
         missing
         listHref="/sales/orders"
-        listLabel={{ uz: 'Buyurtmalar ro‘yxatiga', ru: 'К списку заказов' }}
-        notFound={{ uz: 'Buyurtma topilmadi', ru: 'Заказ не найден' }}
+        listLabel={tr('backToList')}
+        notFound={tr('notFound')}
       />
     );
   }

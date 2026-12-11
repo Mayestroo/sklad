@@ -3,24 +3,8 @@ import { CounterpartySettlementService } from './counterparty-settlement.service
 
 describe('CounterpartySettlementService', () => {
   let service: CounterpartySettlementService;
-  let tx: any;
-
-  const movement = (overrides: Record<string, unknown> = {}) => ({
-    tenantId: 'tenant-1',
-    counterpartyId: 'counterparty-1',
-    currency: 'USD',
-    side: 'CUSTOMER' as const,
-    amount: 125,
-    entryType: 'DOCUMENT_POSTED',
-    effectiveAt: new Date('2026-09-24T00:00:00.000Z'),
-    sourceDocType: 'SalesInvoice',
-    sourceDocId: 'invoice-1',
-    idempotencyKey: 'SalesInvoice:invoice-1:POSTED',
-    ...overrides,
-  });
-
-  beforeEach(() => {
-    tx = {
+  function buildTx() {
+    return {
       counterparty: {
         findFirst: jest
           .fn()
@@ -66,11 +50,30 @@ describe('CounterpartySettlementService', () => {
         createMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
     };
+  }
+  let tx: ReturnType<typeof buildTx>;
+
+  const movement = (overrides: Record<string, unknown> = {}) => ({
+    tenantId: 'tenant-1',
+    counterpartyId: 'counterparty-1',
+    currency: 'USD',
+    side: 'CUSTOMER' as const,
+    amount: 125,
+    entryType: 'DOCUMENT_POSTED',
+    effectiveAt: new Date('2026-09-24T00:00:00.000Z'),
+    sourceDocType: 'SalesInvoice',
+    sourceDocId: 'invoice-1',
+    idempotencyKey: 'SalesInvoice:invoice-1:POSTED',
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    tx = buildTx();
     service = new CounterpartySettlementService();
   });
 
   it('increments only the selected side and native currency', async () => {
-    const result = await service.recordMovement(tx, movement());
+    const result = await service.recordMovement(tx as never, movement());
 
     expect(result.created).toBe(true);
     expect(tx.counterpartySettlementEntry.createMany).toHaveBeenCalledWith({
@@ -122,7 +125,7 @@ describe('CounterpartySettlementService', () => {
       id: 'entry-2',
     });
 
-    await service.recordMovement(tx, input);
+    await service.recordMovement(tx as never, input);
 
     expect(tx.counterpartyBalance.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -142,7 +145,7 @@ describe('CounterpartySettlementService', () => {
   it('does not increment the projection when the identical source event is retried', async () => {
     tx.counterpartySettlementEntry.createMany.mockResolvedValue({ count: 0 });
 
-    const result = await service.recordMovement(tx, movement());
+    const result = await service.recordMovement(tx as never, movement());
 
     expect(result.created).toBe(false);
     expect(tx.counterpartyBalance.upsert).not.toHaveBeenCalled();
@@ -156,18 +159,18 @@ describe('CounterpartySettlementService', () => {
       id: 'entry-1',
     });
 
-    await expect(service.recordMovement(tx, movement())).rejects.toThrow(
-      ConflictException,
-    );
+    await expect(
+      service.recordMovement(tx as never, movement()),
+    ).rejects.toThrow(ConflictException);
     expect(tx.counterpartyBalance.upsert).not.toHaveBeenCalled();
   });
 
   it('rejects unsupported currency and zero movement before writing', async () => {
     await expect(
-      service.recordMovement(tx, movement({ currency: 'EUR' })),
+      service.recordMovement(tx as never, movement({ currency: 'EUR' })),
     ).rejects.toThrow();
     await expect(
-      service.recordMovement(tx, movement({ amount: 0 })),
+      service.recordMovement(tx as never, movement({ amount: 0 })),
     ).rejects.toThrow();
     expect(tx.counterpartySettlementEntry.createMany).not.toHaveBeenCalled();
     expect(tx.counterpartyBalance.upsert).not.toHaveBeenCalled();
@@ -201,7 +204,7 @@ describe('CounterpartySettlementService', () => {
       },
     ]);
 
-    await service.rebuildBalances(tx, 'tenant-1');
+    await service.rebuildBalances(tx as never, 'tenant-1');
 
     expect(tx.counterpartyBalance.deleteMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-1' },
@@ -209,11 +212,17 @@ describe('CounterpartySettlementService', () => {
     const rebuilt = tx.counterpartyBalance.createMany.mock.calls[0][0].data;
     expect(rebuilt).toHaveLength(2);
     expect(
-      rebuilt.map((row: any) => ({
-        currency: row.currency,
-        customerDebt: Number(row.customerDebt),
-        supplierDebt: Number(row.supplierDebt),
-      })),
+      rebuilt.map(
+        (row: {
+          currency: string;
+          customerDebt: unknown;
+          supplierDebt: unknown;
+        }) => ({
+          currency: row.currency,
+          customerDebt: Number(row.customerDebt),
+          supplierDebt: Number(row.supplierDebt),
+        }),
+      ),
     ).toEqual(
       expect.arrayContaining([
         { currency: 'USD', customerDebt: 375, supplierDebt: 40 },

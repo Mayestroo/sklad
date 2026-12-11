@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId } from 'react';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { DiscardPrompt, useDialog } from './useDialog';
 import { DialogFooter, DialogHeader, type DialogTone } from './DialogParts';
 
@@ -35,13 +35,13 @@ const sizeMap: Record<string, string> = {
  * Ctrl+Enter submits, the page behind does not scroll. Full width on phones.
  */
 export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, description, icon, tone, badge, children, footer, size = 'md', onSubmitShortcut, confirmDiscard = true }) => {
+  const tr = useTranslations('screens.Drawer');
   const titleId = useId();
   const descId = useId();
-  const isRu = useLocale() === 'ru';
   const { surfaceRef, keepRef, asking, keepEditing, discard, requestClose, backdropProps } = useDialog({ isOpen, id: titleId, onClose, onSubmitShortcut, confirmDiscard });
 
   if (!isOpen) return null;
-  const closeLabel = isRu ? 'Закрыть' : 'Yopish';
+  const closeLabel = tr('yopish');
 
   return (
     <div
@@ -62,11 +62,11 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, descript
         <DialogHeader titleId={titleId} descId={descId} title={title} description={description} icon={icon} tone={tone} badge={badge} closeLabel={closeLabel} onClose={requestClose} />
         <div className="dlg-body">{children}</div>
         {footer && !asking && (
-          <DialogFooter shortcut={Boolean(onSubmitShortcut)} isRu={isRu} onCancel={requestClose}>
+          <DialogFooter shortcut={Boolean(onSubmitShortcut)} onCancel={requestClose}>
             {footer}
           </DialogFooter>
         )}
-        {asking && <DiscardPrompt isRu={isRu} keepRef={keepRef} onKeep={keepEditing} onDiscard={discard} padding="14px 24px" />}
+        {asking && <DiscardPrompt keepRef={keepRef} onKeep={keepEditing} onDiscard={discard} padding="14px 24px" />}
       </div>
     </div>
   );

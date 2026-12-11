@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDate, formatQuantity } from '@/lib/utils';
 import { Printer, X, FileText } from 'lucide-react';
@@ -57,8 +57,8 @@ export function OrderDeliveryNoteModal({
   companyName,
   order,
 }: OrderDeliveryNoteModalProps) {
+  const tx = useTranslations('screens.OrderDeliveryNoteModal');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   if (!isOpen || !order) return null;
 
@@ -92,15 +92,15 @@ export function OrderDeliveryNoteModal({
           <div className="flex items-center gap-2 text-gray-800">
             <FileText className="h-5 w-5 text-indigo-600" />
             <h3 className="text-lg font-semibold">
-              {isRu ? 'Товарная накладная / Акт передачи' : 'Tovar yuk xati (Nakladnaya)'}
+              {tx('tovarYukXatiNakladnaya')}
             </h3>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="primary" onClick={handlePrint} className="gap-2">
               <Printer className="h-4 w-4" />
-              {isRu ? 'Печать документа (A4)' : 'Hujjatni chop etish (A4)'}
+              {tx('hujjatniChopEtishA4')}
             </Button>
-            <Button aria-label={isRu ? 'Закрыть' : 'Yopish'} title={isRu ? 'Закрыть' : 'Yopish'} variant="ghost" onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+            <Button aria-label={tx('yopish')} title={tx('yopish')} variant="ghost" onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
               <X className="h-5 w-5" />
             </Button>
           </div>
@@ -113,10 +113,10 @@ export function OrderDeliveryNoteModal({
             <div className="flex justify-between items-start">
               <div>
                 <h1 className="text-lg font-black uppercase tracking-wider text-gray-900">
-                  {isRu ? 'ТОВАРНО-ТРАНСПОРТНАЯ НАКЛАДНАЯ' : 'TOVAR YUK XATI (NAKLADNAYA)'}
+                  {tx('tovarYukXatiNakladnaya2')}
                 </h1>
                 <p className="text-xs text-gray-600 mt-0.5">
-                  {isRu ? 'Основание:' : 'Asos:'}{' '}
+                  {tx('asos')}{' '}
                   <span className="font-semibold text-gray-900">
                     Buyurtma № {order.orderNumber} / Faktura № {invoiceDocNo}
                   </span>
@@ -134,20 +134,20 @@ export function OrderDeliveryNoteModal({
             <div className="grid grid-cols-2 gap-4 mt-4 bg-gray-50 p-3 rounded border border-gray-200">
               <div>
                 <p className="text-gray-500 font-bold uppercase text-[10px]">
-                  {isRu ? 'Поставщик (Грузоотправитель):' : 'Yetkazib beruvchi (Yuboruvchi):'}
+                  {tx('yetkazibBeruvchiYuboruvchi')}
                 </p>
                 <p className="font-bold text-gray-900 text-sm mt-0.5">{companyName || 'Sklad ERP Savdo MCHJ'}</p>
                 <p className="text-gray-600 text-[11px] mt-0.5">
-                  {isRu ? 'Склад:' : 'Ombor:'} <span className="font-medium text-gray-800">{warehouseName}</span>
+                  {tx('ombor')} <span className="font-medium text-gray-800">{warehouseName}</span>
                 </p>
               </div>
               <div>
                 <p className="text-gray-500 font-bold uppercase text-[10px]">
-                  {isRu ? 'Покупатель (Грузополучатель):' : 'Xaridor (Qabul qiluvchi):'}
+                  {tx('xaridorQabulQiluvchi')}
                 </p>
                 <p className="font-bold text-gray-900 text-sm mt-0.5">{order.counterparty?.name || '-'}</p>
                 <p className="text-gray-600 text-[11px] mt-0.5">
-                  {isRu ? 'Тел:' : 'Tel:'}{' '}
+                  {tx('tel')}{' '}
                   <span className="font-mono text-gray-800">{order.counterparty?.phone || '-'}</span>
                   {order.deliveryAddress ? ` | Manzil: ${order.deliveryAddress}` : ''}
                 </p>
@@ -161,12 +161,12 @@ export function OrderDeliveryNoteModal({
               <thead>
                 <tr className="bg-gray-100 text-gray-800 font-bold uppercase">
                   <th className="border border-gray-300 p-2 w-8 text-center">№</th>
-                  <th className="border border-gray-300 p-2">{isRu ? 'Наименование товара' : 'Tovar nomi'}</th>
-                  <th className="border border-gray-300 p-2 w-16 text-center">{isRu ? 'Ед. изм.' : 'Birligi'}</th>
-                  <th className="border border-gray-300 p-2 w-16 text-right">{isRu ? 'Кол-во' : 'Miqdor'}</th>
-                  <th className="border border-gray-300 p-2 w-24 text-right">{isRu ? 'Цена' : 'Narxi'}</th>
-                  <th className="border border-gray-300 p-2 w-16 text-right">{isRu ? 'Скидка' : 'Chegirma'}</th>
-                  <th className="border border-gray-300 p-2 w-28 text-right font-black">{isRu ? 'Сумма' : 'Summa'}</th>
+                  <th className="border border-gray-300 p-2">{tx('tovarNomi')}</th>
+                  <th className="border border-gray-300 p-2 w-16 text-center">{tx('birligi')}</th>
+                  <th className="border border-gray-300 p-2 w-16 text-right">{tx('miqdor')}</th>
+                  <th className="border border-gray-300 p-2 w-24 text-right">{tx('narxi')}</th>
+                  <th className="border border-gray-300 p-2 w-16 text-right">{tx('chegirma')}</th>
+                  <th className="border border-gray-300 p-2 w-28 text-right font-black">{tx('summa')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -176,7 +176,7 @@ export function OrderDeliveryNoteModal({
                       ? item.product?.name?.[locale] || item.product?.name?.uz || 'Mahsulot'
                       : item.product?.name || 'Mahsulot';
 
-                  const uom = item.product?.unitOfMeasure || (isRu ? 'шт' : 'dona');
+                  const uom = item.product?.unitOfMeasure || (tx('dona'));
                   const qty = Number(item.quantity || 0);
                   const price = Number(item.unitPrice || 0);
                   const disc = Number(item.discount || 0);
@@ -208,13 +208,13 @@ export function OrderDeliveryNoteModal({
               <tfoot>
                 <tr className="bg-gray-50 font-bold border-t-2 border-gray-400">
                   <td colSpan={3} className="border border-gray-300 p-2 text-right uppercase">
-                    {isRu ? 'Итого:' : 'Jami:'}
+                    {tx('jami')}
                   </td>
                   <td className="border border-gray-300 p-2 text-right font-bold">
                     {formatQuantity(totalQty)}
                   </td>
                   <td colSpan={2} className="border border-gray-300 p-2 text-right text-gray-600">
-                    {discountNum > 0 && `${isRu ? 'Скидка:' : 'Chegirma:'} ${formatCurrency(discountNum, locale, currency)}`}
+                    {discountNum > 0 && `${tx('chegirma2')} ${formatCurrency(discountNum, locale, currency)}`}
                   </td>
                   <td className="border border-gray-300 p-2 text-right font-black text-sm text-indigo-700">
                     {formatCurrency(totalAmountNum, locale, currency)}
@@ -229,34 +229,32 @@ export function OrderDeliveryNoteModal({
             <div className="grid grid-cols-2 gap-8 text-xs">
               <div>
                 <p className="font-bold text-gray-800 mb-1 uppercase text-[11px]">
-                  {isRu ? 'Отпустил (Грузоотправитель):' : 'Topshirdi (Yuboruvchi):'}
+                  {tx('topshirdiYuboruvchi')}
                 </p>
                 <p className="text-gray-500 mb-6 text-[10px]">
-                  {isRu ? 'Заведующий складом / Ответственное лицо' : 'Ombor mudiri / Mas‘ul xodim'}
+                  {tx('omborMudiriMasulXodim')}
                 </p>
                 <div className="border-b border-gray-400 pb-1 flex justify-between text-gray-600 mb-2">
-                  <span>{isRu ? 'Подпись:' : 'Imzo:'} ____________________</span>
-                  <span>{isRu ? 'М.П. (Печать)' : 'M.P. (Muhr)'}</span>
+                  <span>{tx('imzo')} ____________________</span>
+                  <span>{tx('mPMuhr')}</span>
                 </div>
               </div>
 
               <div>
                 <p className="font-bold text-gray-800 mb-1 uppercase text-[11px]">
-                  {isRu ? 'Принял (Грузополучатель):' : 'Qabul qildi (Xaridor):'}
+                  {tx('qabulQildiXaridor')}
                 </p>
                 <p className="text-gray-500 mb-6 text-[10px]">
-                  {isRu ? 'Водитель-экспедитор / Представитель по доверенности' : 'Haydovchi-kuryer / Ishonchnoma bo‘yicha vakil'}
+                  {tx('haydovchiKuryerIshonchnomaBoyichaVakil')}
                 </p>
                 <div className="border-b border-gray-400 pb-1 flex justify-between text-gray-600 mb-2">
-                  <span>{isRu ? 'Подпись:' : 'Imzo:'} ____________________</span>
-                  <span>{isRu ? 'М.П. (Печать)' : 'M.P. (Muhr)'}</span>
+                  <span>{tx('imzo')} ____________________</span>
+                  <span>{tx('mPMuhr')}</span>
                 </div>
               </div>
             </div>
             <p className="text-[10px] text-gray-400 mt-6 text-center">
-              {isRu
-                ? 'Товар передан в надлежащем количестве и качестве. Претензий по комплектации не имеется.'
-                : 'Tovarlar to‘liq miqdorda va soz holda qabul qilindi. Mahsulot butligi bo‘yicha e‘tirozlar mavjud emas.'}
+              {tx('tovarlarToliqMiqdordaVaSoz')}
             </p>
           </div>
         </div>

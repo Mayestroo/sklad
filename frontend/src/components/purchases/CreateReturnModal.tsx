@@ -4,7 +4,7 @@ import { quantityWithUnit } from '@/lib/units';
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { useState, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -30,9 +30,9 @@ export function CreateReturnModal({
   receipt,
   onSuccess,
 }: CreateReturnModalProps) {
+  const tx = useTranslations('screens.CreateReturnModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const [returnDate, setReturnDate] = useState(localIsoDate(new Date()));
   const [actNumber, setActNumber] = useState('');
@@ -61,9 +61,7 @@ export function CreateReturnModal({
     return name[locale] || name.ru || name.uz || Object.values(name)[0] || '—';
   };
 
-  const REASON_PRESETS = isRu
-    ? ['Брак / дефект товара', 'Отправлен не тот товар', 'Излишек товара', 'Поврежденный товар', 'Не соответствует заказу', 'Ошибка в документах', 'Другое']
-    : ['Brak / nuqsonli tovar', 'Noto\'g\'ri tovar yuborilgan', 'Ortiqcha tovar', 'Shikastlangan tovar', 'Buyurtmaga mos emas', 'Hujjatdagi xato', 'Boshqa'];
+  const REASON_PRESETS = (tx.raw('brakNuqsonliTovarList') as string[]);
 
   const returnItems = useMemo(
     () =>
@@ -118,7 +116,7 @@ export function CreateReturnModal({
       });
 
     if (itemsToReturn.length === 0) {
-      setError(isRu ? 'Укажите количество для возврата хотя бы для одного товара' : 'Kamida bitta tovar qaytarish miqdorini kiriting');
+      setError(tx('kamidaBittaTovarQaytarishMiqdorini'));
       return;
     }
 
@@ -146,15 +144,15 @@ export function CreateReturnModal({
 
       const label =
         targetStatus === 'POSTED'
-          ? isRu ? 'Возврат поставщику проведён' : 'Yetkazib beruvchiga qaytarish tasdiqlandi'
+          ? tx('yetkazibBeruvchigaQaytarishTasdiqlandi')
           : targetStatus === 'UNDER_REVIEW'
-            ? isRu ? 'Возврат отправлен на проверку' : 'Qaytarish tekshiruvga yuborildi'
-            : isRu ? 'Черновик возврата сохранён' : 'Qaytarish qoralamasi saqlandi';
+            ? tx('qaytarishTekshiruvgaYuborildi')
+            : tx('qaytarishQoralamasiSaqlandi');
       toast.success(label);
       onSuccess();
       onClose();
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка при оформлении возврата' : 'Qaytarishni rasmiylashtirishda xatolik'));
+      setError(errorMessage(err) || (tx('qaytarishniRasmiylashtirishdaXatolik')));
     } finally {
       setLoading(false);
     }
@@ -171,26 +169,26 @@ export function CreateReturnModal({
       isOpen={isOpen}
       onClose={onClose}
       size="lg"
-      title={isRu ? `Возврат поставщику по приходу ${receipt.docNumber}` : `${receipt.docNumber} kirim bo‘yicha yetkazib beruvchiga qaytarish`}
+      title={tx('kirimBoyichaYetkazibBeruvchigaQaytarish', { docNumber: String(receipt.docNumber) })}
       onSubmitShortcut={() => void handleSubmit('POSTED')}
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', flexWrap: 'wrap', width: '100%' }}>
           <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            {isRu ? 'К возврату: ' : 'Qaytariladi: '}
+            {tx('qaytariladi')}
             <strong className="tabular-nums" style={{ color: 'var(--color-text-primary)' }}>{formatCurrency(returnTotal, locale, receipt.currency)}</strong>
           </span>
           <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
             <Button data-dialog-cancel variant="outline" onClick={onClose} disabled={loading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tx('bekorQilish')}
             </Button>
             <Button variant="secondary" onClick={() => void handleSubmit('DRAFT')} disabled={loading}>
-              {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+              {tx('qoralamaSaqlash')}
             </Button>
             <Button variant="secondary" onClick={() => void handleSubmit('UNDER_REVIEW')} disabled={loading}>
-              {isRu ? 'На проверку' : 'Tekshiruvga yuborish'}
+              {tx('tekshiruvgaYuborish')}
             </Button>
-            <Button variant="primary" onClick={() => void handleSubmit('POSTED')} loading={loading} loadingText={isRu ? 'Оформление…' : 'Rasmiylashtirilmoqda…'}>
-              {isRu ? 'Провести возврат' : 'Qaytarishni tasdiqlash'}
+            <Button variant="primary" onClick={() => void handleSubmit('POSTED')} loading={loading} loadingText={tx('rasmiylashtirilmoqda')}>
+              {tx('qaytarishniTasdiqlash')}
             </Button>
           </div>
         </div>
@@ -202,46 +200,46 @@ export function CreateReturnModal({
         )}
 
         <dl style={{ padding: 'var(--space-3)', backgroundColor: 'var(--color-bg-tertiary)', borderRadius: 'var(--radius-md)', fontSize: 'var(--text-sm)', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px' }}>
-          <dt style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Поставщик' : 'Yetkazib beruvchi'}</dt>
+          <dt style={{ color: 'var(--color-text-secondary)' }}>{tx('yetkazibBeruvchi')}</dt>
           <dd style={{ fontWeight: 'var(--font-medium)' }}>{receipt.counterparty?.name || '—'}</dd>
-          <dt style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Со склада' : 'Ombordan'}</dt>
+          <dt style={{ color: 'var(--color-text-secondary)' }}>{tx('ombordan')}</dt>
           <dd>{getProductName(receipt.warehouse?.name)}</dd>
         </dl>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 'var(--space-3)' }}>
-          <DatePicker label={isRu ? 'Дата возврата *' : 'Qaytarish sanasi *'} value={returnDate} onChange={(val) => setReturnDate(val)} />
-          <Input label={isRu ? 'Номер акта возврата' : 'Qaytarish dalolatnomasi №'} value={actNumber} onChange={(e) => setActNumber(e.target.value)} placeholder={isRu ? 'напр. АКТ-001' : 'masalan, AKT-001'} />
+          <DatePicker label={tx('qaytarishSanasi')} value={returnDate} onChange={(val) => setReturnDate(val)} />
+          <Input label={tx('qaytarishDalolatnomasiNo')} value={actNumber} onChange={(e) => setActNumber(e.target.value)} placeholder={tx('masalanAkt001')} />
           <Select
-            label={isRu ? 'Причина' : 'Sabab'}
+            label={tx('sabab')}
             value={reason}
             onChange={setReason}
             style={{ width: '100%' }}
-            options={[{ value: '', label: isRu ? 'Не указана' : 'Ko‘rsatilmagan' }, ...REASON_PRESETS.map((preset) => ({ value: preset, label: preset }))]}
+            options={[{ value: '', label: tx('korsatilmagan') }, ...REASON_PRESETS.map((preset) => ({ value: preset, label: preset }))]}
           />
         </div>
 
-        <Input label={isRu ? 'Комментарий' : 'Izoh'} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={isRu ? 'что не так с товаром' : 'tovar bilan nima muammo'} />
+        <Input label={tx('izoh')} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={tx('tovarBilanNimaMuammo')} />
 
         <section aria-labelledby="preturn-lines">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 'var(--space-2)' }}>
-            <h3 id="preturn-lines" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Что возвращаем' : 'Nima qaytariladi'}</h3>
-            <Button variant="ghost" size="sm" onClick={returnAll}>{isRu ? 'Вернуть всё' : 'Hammasini qaytarish'}</Button>
+            <h3 id="preturn-lines" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-semibold)' }}>{tx('nimaQaytariladi')}</h3>
+            <Button variant="ghost" size="sm" onClick={returnAll}>{tx('hammasiniQaytarish')}</Button>
           </div>
           {!anyQty && (
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-2)' }}>
-              {isRu ? 'Укажите количество у товаров, которые возвращаете.' : 'Qaytariladigan tovarlarning miqdorini kiriting.'}
+              {tx('qaytariladiganTovarlarningMiqdoriniKirit')}
             </p>
           )}
           <div style={{ overflowX: 'auto' }}>
             <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <th scope="col" style={{ ...th, textAlign: 'left' }}>{isRu ? 'Товар' : 'Tovar'}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Можно вернуть' : 'Qaytarish mumkin'}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right', width: 130 }}>{isRu ? 'Возврат' : 'Qaytariladi'}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Цена' : 'Narx'}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right', width: 80 }}>{isRu ? 'НДС %' : 'QQS %'}</th>
-                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Сумма' : 'Summa'}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'left' }}>{tx('tovar')}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('qaytarishMumkin')}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right', width: 130 }}>{tx('qaytariladi2')}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('narx')}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right', width: 80 }}>{tx('qqs')}</th>
+                  <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('summa')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -256,30 +254,30 @@ export function CreateReturnModal({
                         <div>{name}</div>
                         {item.landedCost > item.unitPrice && (
                           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontWeight: 'var(--font-normal)' }}>
-                            {isRu ? `Себестоимость: ${formatUnitCost(item.landedCost, locale, receipt.currency)}` : `Tannarxi: ${formatUnitCost(item.landedCost, locale, receipt.currency)}`}
+                            {tx('tannarxi', { value: String(formatUnitCost(item.landedCost, locale, receipt.currency)) })}
                           </div>
                         )}
                       </td>
-                      <td data-label={isRu ? 'Можно вернуть' : 'Qaytarish mumkin'} style={{ padding: '8px', textAlign: 'right', color: 'var(--color-text-secondary)' }} className="tabular-nums">
-                        {item.maxQty > 0 ? quantityWithUnit(item.maxQty, item.unit, locale) : isRu ? 'уже возвращено' : 'qaytarilgan'}
+                      <td data-label={tx('qaytarishMumkin')} style={{ padding: '8px', textAlign: 'right', color: 'var(--color-text-secondary)' }} className="tabular-nums">
+                        {item.maxQty > 0 ? quantityWithUnit(item.maxQty, item.unit, locale) : tx('qaytarilgan')}
                       </td>
-                      <td data-label={isRu ? 'Возврат' : 'Qaytariladi'} style={{ padding: '6px' }}>
+                      <td data-label={tx('qaytariladi2')} style={{ padding: '6px' }}>
                         <QuantityInput
                           unit={item.unit}
                           value={item.returnQty || ''}
                           max={item.maxQty}
                           disabled={item.maxQty === 0}
                           onValueChange={(value) => handleQtyChange(idx, Number(value) || 0)}
-                          aria-label={isRu ? `Количество возврата: ${name}` : `Qaytarish miqdori: ${name}`}
+                          aria-label={tx('qaytarishMiqdori', { name: String(name) })}
                         />
                       </td>
-                      <td data-label={isRu ? 'Цена' : 'Narx'} style={{ padding: '8px', textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(item.unitPrice, locale, receipt.currency)}</td>
-                      <td data-label={isRu ? 'НДС %' : 'QQS %'} style={{ padding: '6px', width: 80 }}>
+                      <td data-label={tx('narx')} style={{ padding: '8px', textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(item.unitPrice, locale, receipt.currency)}</td>
+                      <td data-label={tx('qqs')} style={{ padding: '6px', width: 80 }}>
                         <Input
                           type="number"
                           min="0"
                           max="100"
-                          aria-label={isRu ? `НДС %: ${name}` : `QQS %: ${name}`}
+                          aria-label={tx('qqs2', { name: String(name) })}
                           value={item.vatRate}
                           onChange={(e) => {
                             const val = Math.max(0, Math.min(100, parseFloat(e.target.value) || 0));
@@ -288,7 +286,7 @@ export function CreateReturnModal({
                           style={{ textAlign: 'right' }}
                         />
                       </td>
-                      <td data-label={isRu ? 'Сумма' : 'Summa'} style={{ padding: '8px', textAlign: 'right', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">
+                      <td data-label={tx('summa')} style={{ padding: '8px', textAlign: 'right', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">
                         {formatCurrency(totalWithVat, locale, receipt.currency)}
                       </td>
                     </tr>

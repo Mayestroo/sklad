@@ -7,10 +7,11 @@ import { useDocumentShortcuts } from '@/lib/useDocumentShortcuts';
 import { DocChecklist } from '@/components/ui/DocChecklist';
 import { toast } from '@/context/ToastContext';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
-import { formatCurrency, formatUnitCost, formatPercent, formatDate, CURRENCY_OPTIONS, errorMessage, getLocalizedName, type LocalizedName } from '@/lib/utils';
+import { formatCurrency, formatUnitCost, formatPercent, formatDate, CURRENCY_OPTIONS, errorMessage, getLocalizedName, type LocalizedName, LEDGER_CURRENCY } from '@/lib/utils';
 import { CASH_ACCOUNT_TYPE_LABELS } from '@/lib/constants/statuses';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -63,27 +64,42 @@ interface CashAccount {
   isActive: boolean;
 }
 
+const EMPTY_RECEIPTS: PurchaseReceipt[] = [];
+const EMPTY_CASH_ACCOUNTS: CashAccount[] = [];
+
 export default function NewExpensePage() {
+  const tx = useTranslations('screens.purchasesExpensesNewPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const tf = useTranslations('rd.docForm');
   const te = useTranslations('rd.expenses');
   const router = useRouter();
   const { token, company } = useAuth();
+  const invalidateApi = useInvalidateApi();
 
   // Reference data
-  const [receipts, setReceipts] = useState<PurchaseReceipt[]>([]);
-  const [counterparties, setCounterparties] = useState<Counterparty[]>([]);
-  const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
-  const [, setLoadingRefs] = useState(true);
+  const receiptsQuery = useApiQuery<PurchaseReceipt[]>('/purchases/receipts?status=POSTED');
+  const counterpartiesQuery = useApiQuery<Counterparty[]>('/sales/counterparties');
+  const cashAccountsQuery = useApiQuery<CashAccount[]>('/finance/accounts');
+  const receipts = receiptsQuery.data ?? EMPTY_RECEIPTS;
+  const cashAccounts = cashAccountsQuery.data ?? EMPTY_CASH_ACCOUNTS;
+  // A supplier created from this form is shown before the list reloads.
+  const [addedSuppliers, setAddedSuppliers] = useState<Counterparty[]>([]);
+  const counterparties = useMemo(() => {
+    const loaded = counterpartiesQuery.data ?? [];
+    return [...addedSuppliers.filter((a) => !loaded.some((c) => c.id === a.id)), ...loaded];
+  }, [addedSuppliers, counterpartiesQuery.data]);
 
   // Form State
   const [docDate, setDocDate] = useState(localIsoDate(new Date()));
   const [expenseType, setExpenseType] = useState<ExpenseType>('TRANSPORT');
   const [counterpartyId, setCounterpartyId] = useState('');
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
-  const [receiptId, setReceiptId] = useState('');
+  // Opened from a posted receipt (?receiptId=...): it is preselected until the user picks another.
+  const preselectedReceiptId = useSearchParams().get('receiptId');
+  const [pickedReceiptId, setReceiptId] = useState<string | null>(null);
+  const receiptId = pickedReceiptId
+    ?? (preselectedReceiptId && receipts.some((r) => r.id === preselectedReceiptId) ? preselectedReceiptId : '');
   const [amount, setAmount] = useState<number | ''>('');
   const [currency, setCurrency] = useState('');
   const [exchangeRate, setExchangeRate] = useState('');
@@ -96,9 +112,10 @@ export default function NewExpensePage() {
   const [comment, setComment] = useState('');
 
   // Selected items from receipt
-  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
-  const [previewResult, setPreviewResult] = useState<AllocationPreviewResult | null>(null);
-  const [isCalculating, setIsCalculating] = useState(false);
+  // Items picked for the chosen receipt; a new receipt starts with all of its items.
+  const [itemSelection, setItemSelection] = useState<{ receiptId: string; ids: string[] } | null>(null);
+  // The last preview, tagged with the request it answers.
+  const [preview, setPreview] = useState<{ key: string; result: AllocationPreviewResult | null } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -106,75 +123,27 @@ export default function NewExpensePage() {
     if (errorMsg) errorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [errorMsg]);
 
-  // Fetch reference data
-  useEffect(() => {
-    if (!token || !company) return;
-    setLoadingRefs(true);
-
-    Promise.all([
-      apiFetch<PurchaseReceipt[]>('/purchases/receipts?status=POSTED', {
-        token: token || undefined,
-        tenantId: company?.id || undefined,
-        locale,
-      }),
-      apiFetch<Counterparty[]>('/sales/counterparties', {
-        token: token || undefined,
-        tenantId: company?.id || undefined,
-        locale,
-      }),
-      apiFetch<CashAccount[]>('/finance/accounts', {
-        token: token || undefined,
-        tenantId: company?.id || undefined,
-        locale,
-      }),
-    ])
-      .then(([receiptsData, counterpartiesData, cashAccountsData]) => {
-        setReceipts(receiptsData || []);
-        // Opened from a posted receipt (?receiptId=...): preselect it.
-        const preselected = new URLSearchParams(window.location.search).get('receiptId');
-        if (preselected && (receiptsData || []).some((r) => r.id === preselected)) {
-          setReceiptId(preselected);
-        }
-        setCounterparties(counterpartiesData || []);
-        setCashAccounts(cashAccountsData || []);
-
-        // The cash account is picked when the currency is chosen (accounts are per currency).
-      })
-      .catch((err) => console.error(err))
-      .finally(() => setLoadingRefs(false));
-  }, [token, company, locale]);
-
   // When a receipt is selected, auto-select all its items
   const selectedReceipt = useMemo(() => {
     return receipts.find((r) => r.id === receiptId) || null;
   }, [receipts, receiptId]);
 
-  useEffect(() => {
-    if (selectedReceipt?.items) {
-      setSelectedItemIds(selectedReceipt.items.map((i) => i.id));
-    } else {
-      setSelectedItemIds([]);
-      setPreviewResult(null);
-    }
-  }, [selectedReceipt]);
+  const selectedItemIds = useMemo(
+    () => (itemSelection && itemSelection.receiptId === receiptId
+      ? itemSelection.ids
+      : (selectedReceipt?.items ?? []).map((i) => i.id)),
+    [itemSelection, receiptId, selectedReceipt],
+  );
+  const setSelectedItemIds = (ids: string[]) => setItemSelection({ receiptId, ids });
 
   // The preview converts from the expense currency, so it waits for the
   // currency (and, for USD, its rate): nothing is assumed (ADR 0022).
-  const rateReady = currency === 'UZS' || (currency === 'USD' && Number(exchangeRate) > 0);
+  const rateReady = currency === LEDGER_CURRENCY || (currency === 'USD' && Number(exchangeRate) > 0);
 
   // Recalculate preview whenever amount, currency, rate, date, allocationMethod, receipt, or selectedItemIds change
-  useEffect(() => {
-    if (!token || !company || !receiptId || !amount || Number(amount) <= 0 || selectedItemIds.length === 0 || !rateReady) {
-      setPreviewResult(null);
-      return;
-    }
-
-    setIsCalculating(true);
-    apiFetch<AllocationPreviewResult>('/purchases/additional-expenses/preview-allocation', {
-      token: token || undefined,
-      tenantId: company?.id || undefined,
-      method: 'POST',
-      body: JSON.stringify({
+  const previewReady = Boolean(token && company && receiptId && amount && Number(amount) > 0 && selectedItemIds.length > 0 && rateReady);
+  const previewBody = previewReady
+    ? JSON.stringify({
         receiptId,
         amount: Number(amount),
         currency,
@@ -182,16 +151,28 @@ export default function NewExpensePage() {
         docDate,
         allocationMethod,
         selectedItemIds,
-      }),
+      })
+    : null;
+  const previewResult = previewBody && preview?.key === previewBody ? preview.result : null;
+  const isCalculating = previewBody !== null && preview?.key !== previewBody;
+
+  useEffect(() => {
+    if (!previewBody || !token || !company) return;
+    let current = true;
+    apiFetch<AllocationPreviewResult>('/purchases/additional-expenses/preview-allocation', {
+      token,
+      tenantId: company.id,
+      method: 'POST',
+      body: previewBody,
       locale,
     })
-      .then((res) => setPreviewResult(res))
+      .then((res) => { if (current) setPreview({ key: previewBody, result: res }); })
       .catch((err) => {
         console.error('Allocation calculation error:', err);
-        setPreviewResult(null);
-      })
-      .finally(() => setIsCalculating(false));
-  }, [token, company, receiptId, amount, currency, exchangeRate, rateReady, docDate, allocationMethod, selectedItemIds, locale]);
+        if (current) setPreview({ key: previewBody, result: null });
+      });
+    return () => { current = false; };
+  }, [previewBody, token, company, locale]);
 
   const handleToggleItem = (itemId: string) => {
     if (selectedItemIds.includes(itemId)) {
@@ -210,7 +191,8 @@ export default function NewExpensePage() {
   };
 
   const handleSupplierAdded = (supplier: Counterparty) => {
-    setCounterparties((current) => [supplier, ...current.filter((item) => item.id !== supplier.id)]);
+    setAddedSuppliers((current) => [supplier, ...current.filter((item) => item.id !== supplier.id)]);
+    void invalidateApi('/sales/counterparties');
     setCounterpartyId(supplier.id);
     setQuickSupplierOpen(false);
   };
@@ -221,31 +203,31 @@ export default function NewExpensePage() {
   const handleSubmit = async (postImmediately: boolean) => {
     setErrorMsg(null);
     if (!counterpartyId) {
-      setErrorMsg(isRu ? 'Пожалуйста, выберите поставщика / перевозчика' : 'Iltimos, xizmat ko‘rsatuvchi kontragentni tanlang');
+      setErrorMsg(tx('iltimosXizmatKorsatuvchiKontragentniTanl'));
       return;
     }
     if (!receiptId) {
-      setErrorMsg(isRu ? 'Пожалуйста, выберите партию закупки' : 'Iltimos, tegishli xarid hujjatini tanlang');
+      setErrorMsg(tx('iltimosTegishliXaridHujjatiniTanlang'));
       return;
     }
     if (!amount || Number(amount) <= 0) {
-      setErrorMsg(isRu ? 'Сумма расхода должна быть больше 0' : 'Xarajat summasi 0 dan katta bo‘lishi kerak');
+      setErrorMsg(tx('xarajatSummasi0DanKatta'));
       return;
     }
     if (!currency) {
-      setErrorMsg(isRu ? 'Пожалуйста, выберите валюту' : 'Iltimos, valyutani tanlang');
+      setErrorMsg(tx('iltimosValyutaniTanlang'));
       return;
     }
     if (currency === 'USD' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
-      setErrorMsg(isRu ? 'Укажите курс UZS за 1 USD' : '1 USD uchun UZS kursini kiriting');
+      setErrorMsg(tx('n1UsdUchunUzsKursini'));
       return;
     }
     if (selectedItemIds.length === 0) {
-      setErrorMsg(isRu ? 'Выберите хотя бы один товар для распределения' : 'Taqsimlash uchun kamida bitta tovar tanlang');
+      setErrorMsg(tx('taqsimlashUchunKamidaBittaTovar'));
       return;
     }
     if (isPaid && !cashAccountId) {
-      setErrorMsg(isRu ? 'Выберите кассу для списания средств' : 'To‘lov uchun kassa hisobini tanlang');
+      setErrorMsg(tx('tolovUchunKassaHisobiniTanlang'));
       return;
     }
 
@@ -263,7 +245,7 @@ export default function NewExpensePage() {
           receiptId,
           amount: Number(amount),
           currency,
-          exchangeRate: currency === 'UZS' ? 1 : Number(exchangeRate),
+          exchangeRate: currency === LEDGER_CURRENCY ? 1 : Number(exchangeRate),
           allocationMethod,
           isPaid,
           cashAccountId: isPaid ? cashAccountId : undefined,
@@ -284,11 +266,11 @@ export default function NewExpensePage() {
       }
 
       toast.success(postImmediately
-        ? (isRu ? 'Расход проведён и распределён по товарам' : 'Xarajat tasdiqlandi va tovarlarga taqsimlandi')
-        : (isRu ? 'Черновик расхода сохранён' : 'Xarajat qoralamasi saqlandi'));
+        ? (tx('xarajatTasdiqlandiVaTovarlargaTaqsimland'))
+        : (tx('xarajatQoralamasiSaqlandi')));
       router.push(`/${locale}/purchases/expenses/${draft.id}`);
     } catch (err) {
-      setErrorMsg(errorMessage(err) || (isRu ? 'Произошла ошибка при сохранении' : 'Saqlashda xatolik yuz berdi'));
+      setErrorMsg(errorMessage(err) || (tx('saqlashdaXatolikYuzBerdi')));
     } finally {
       setSubmitting(false);
     }
@@ -322,15 +304,15 @@ export default function NewExpensePage() {
             onClick={() => router.push(`/${locale}/purchases/expenses`)}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <ArrowLeft size={18} /> {isRu ? 'К списку расходов' : 'Xarajatlar ro‘yxatiga'}
+            <ArrowLeft size={18} /> {tx('xarajatlarRoyxatiga')}
           </Button>
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
               <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-                {isRu ? 'Новый дополнительный расход' : 'Yangi qo‘shimcha xarajat'}
+                {tx('yangiQoshimchaXarajat')}
               </h1>
-              <Badge variant="warning">{isRu ? 'Черновик' : 'Qoralama'}</Badge>
+              <Badge variant="warning">{tx('qoralama')}</Badge>
             </div>
           </div>
         </div>
@@ -345,12 +327,12 @@ export default function NewExpensePage() {
             aria-keyshortcuts="Control+S"
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            {!submitting && <Save size={16} aria-hidden />} {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+            {!submitting && <Save size={16} aria-hidden />} {tx('qoralamaSaqlash')}
           </Button>
           {/* Not disabled while fields are missing: pressing it says what is missing. */}
           <Button
             loading={submitting}
-            loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}
+            loadingText={tx('saqlanmoqda')}
             onClick={() => handleSubmit(true)}
             title="Ctrl+Enter"
             aria-keyshortcuts="Control+Enter"
@@ -361,7 +343,7 @@ export default function NewExpensePage() {
             }}
           >
             {!submitting && <CheckCircle2 size={16} aria-hidden />}
-            {isRu ? 'Провести и распределить' : 'Tasdiqlash va taqsimlash'}
+            {tx('tasdiqlashVaTaqsimlash')}
           </Button>
         </div>
       </div>
@@ -414,22 +396,22 @@ export default function NewExpensePage() {
                   {tIn('1_xarid_va_taqsimot_usulini_tanl')}
                 </h2>
                 <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-                  {isRu ? 'Целевая партия и формула распределения' : 'Qaysi xaridga va qanday formula bilan taqsimlash'}
+                  {tx('qaysiXaridgaVaQandayFormula')}
                 </p>
               </div>
             </div>
-            {isStep2Done && <Badge variant="success">{isRu ? 'Tanlandi' : 'Tanlandi'}</Badge>}
+            {isStep2Done && <Badge variant="success">{tx('selected')}</Badge>}
           </div>
 
           <div>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '6px' }}>
-              {isRu ? 'Партия закупки (Xarid hujjati) *' : 'Tegishli xarid hujjati *'}
+              {tx('tegishliXaridHujjati')}
             </label>
             <Select
               searchable
               value={receiptId}
               onChange={(val) => setReceiptId(val)}
-              placeholder={isRu ? 'Выберите или найдите партию закупки...' : 'Xarid hujjatini qidiring yoki tanlang...'}
+              placeholder={tx('xaridHujjatiniQidiringYokiTanlang')}
               options={receipts.map((r) => ({
                 value: r.id,
                 label: `${r.docNumber} — ${r.counterparty?.name || 'Yetkazib beruvchi'} (${formatDate(r.docDate, locale)}) [${formatCurrency(Number(r.totalAmount) || 0, locale, r.currency)}]`,
@@ -453,13 +435,13 @@ export default function NewExpensePage() {
             >
               <div>
                 <span style={{ color: 'var(--color-text-tertiary)', display: 'block', fontSize: '10px' }}>
-                  {isRu ? 'Поставщик' : 'Yetkazib beruvchi'}
+                  {tx('yetkazibBeruvchi')}
                 </span>
                 <strong style={{ color: 'var(--color-text-primary)' }}>{selectedReceipt.counterparty?.name || '—'}</strong>
               </div>
               <div>
                 <span style={{ color: 'var(--color-text-tertiary)', display: 'block', fontSize: '10px' }}>
-                  {isRu ? 'Склад назначения' : 'Ombor'}
+                  {tx('ombor')}
                 </span>
                 <strong style={{ color: 'var(--color-text-primary)' }}>
                   {(selectedReceipt.warehouse?.name ? getLocalizedName(selectedReceipt.warehouse?.name, locale) : 'Asosiy ombor')}
@@ -467,7 +449,7 @@ export default function NewExpensePage() {
               </div>
               <div>
                 <span style={{ color: 'var(--color-text-tertiary)', display: 'block', fontSize: '10px' }}>
-                  {isRu ? 'Сумма закупки' : 'Xarid summasi'}
+                  {tx('xaridSummasi')}
                 </span>
                 <strong style={{ color: 'var(--color-primary-600)' }}>
                   {formatCurrency(Number(selectedReceipt.totalAmount) || 0, locale, selectedReceipt.currency)}
@@ -475,7 +457,7 @@ export default function NewExpensePage() {
               </div>
               <div>
                 <span style={{ color: 'var(--color-text-tertiary)', display: 'block', fontSize: '10px' }}>
-                  {isRu ? 'Товаров в партии' : 'Tovarlar soni'}
+                  {tx('tovarlarSoni')}
                 </span>
                 <strong style={{ color: 'var(--color-text-primary)' }}>{selectedReceipt.items?.length || 0} xil tovar</strong>
               </div>
@@ -493,14 +475,14 @@ export default function NewExpensePage() {
               }}
             >
               <Info size={14} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
-              {isRu ? 'Выберите закупку для просмотра товаров' : 'Tovarlarni ko‘rish uchun yuqoridan xarid hujjatini tanlang'}
+              {tx('tovarlarniKorishUchunYuqoridanXarid')}
             </div>
           )}
 
           {/* Segmented Interactive Allocation Method Selection */}
           <div>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '8px' }}>
-              {isRu ? 'Метод распределения расхода' : 'Xarajatni taqsimlash usuli (Formula)'}
+              {tx('xarajatniTaqsimlashUsuliFormula')}
             </label>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -541,7 +523,7 @@ export default function NewExpensePage() {
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-                        {isRu ? 'По стоимости (Xarid qiymatiga mutanosib)' : 'Xarid qiymatiga mutanosib'}
+                        {tx('xaridQiymatigaMutanosib')}
                       </span>
                       <span
                         style={{
@@ -553,11 +535,11 @@ export default function NewExpensePage() {
                           fontWeight: 'var(--font-bold)',
                         }}
                       >
-                        {isRu ? 'Рекомендуется' : 'Tavsiya'}
+                        {tx('tavsiya')}
                       </span>
                     </div>
                     <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: '1px' }}>
-                      {isRu ? 'Дорогие товары получают большую долю расхода' : 'Qimmatroq tovarlarga qiymatiga qarab ko‘proq ulush'}
+                      {tx('qimmatroqTovarlargaQiymatigaQarabKoproq')}
                     </p>
                   </div>
                 </div>
@@ -604,10 +586,10 @@ export default function NewExpensePage() {
                   </div>
                   <div>
                     <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-                      {isRu ? 'По количеству (Miqdoriga mutanosib)' : 'Miqdoriga mutanosib'}
+                      {tx('miqdorigaMutanosib')}
                     </span>
                     <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: '1px' }}>
-                      {isRu ? 'Равная доля расхода на каждую единицу/штуку' : 'Har bir donaga / dona hajmiga teng taqsimlash'}
+                      {tx('harBirDonagaDonaHajmiga')}
                     </p>
                   </div>
                 </div>
@@ -654,10 +636,10 @@ export default function NewExpensePage() {
                   </div>
                   <div>
                     <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-                      {isRu ? 'По весу (Vazniga mutanosib, кг)' : 'Vazniga mutanosib (kg)'}
+                      {tx('vaznigaMutanosibKg')}
                     </span>
                     <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: '1px' }}>
-                      {isRu ? 'Тяжелые товары получают большую долю' : 'Og‘irroq tovarlarga ko‘proq ulush'}
+                      {tx('ogirroqTovarlargaKoproqUlush')}
                     </p>
                   </div>
                 </div>
@@ -706,17 +688,17 @@ export default function NewExpensePage() {
                   {tIn('2_xarajat_parametrlari')}
                 </h2>
                 <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-                  {isRu ? 'Дата, тип, сумма и поставщик услуги' : 'Sana, xarajat turi, summa va kontragent'}
+                  {tx('sanaXarajatTuriSummaVa')}
                 </p>
               </div>
             </div>
-            {isStep1Done && <Badge variant="success">{isRu ? 'Готово' : 'Tayyor'}</Badge>}
+            {isStep1Done && <Badge variant="success">{tx('tayyor')}</Badge>}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-3)' }}>
             <div>
               <DatePicker
-                label={isRu ? 'Дата расхода' : 'Xarajat sanasi'}
+                label={tx('xarajatSanasi')}
                 value={docDate}
                 onChange={(val) => setDocDate(val)}
               />
@@ -724,17 +706,17 @@ export default function NewExpensePage() {
 
             <div>
               <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '6px' }}>
-                {isRu ? 'Тип расхода' : 'Xarajat turi'}
+                {tx('xarajatTuri')}
               </label>
               <Select
                 value={expenseType}
                 onChange={(val) => setExpenseType(val as ExpenseType)}
                 options={[
-                  { value: 'TRANSPORT', label: isRu ? 'Транспорт / Доставка' : 'Transport / Yetkazish' },
-                  { value: 'CUSTOMS', label: isRu ? 'Таможня / Пошлина' : 'Bojxona / Boj' },
-                  { value: 'BROKER', label: isRu ? 'Брокерские услуги' : 'Brokerlik xizmati' },
-                  { value: 'INSURANCE', label: isRu ? 'Страхование груза' : 'Yuk sug‘urtasi' },
-                  { value: 'OTHER', label: isRu ? 'Прочие расходы' : 'Boshqa xarajatlar' },
+                  { value: 'TRANSPORT', label: tx('transportYetkazish') },
+                  { value: 'CUSTOMS', label: tx('bojxonaBoj') },
+                  { value: 'BROKER', label: tx('brokerlikXizmati') },
+                  { value: 'INSURANCE', label: tx('yukSugurtasi') },
+                  { value: 'OTHER', label: tx('boshqaXarajatlar') },
                 ]}
               />
             </div>
@@ -742,19 +724,19 @@ export default function NewExpensePage() {
 
           <div>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '6px' }}>
-              {isRu ? 'Поставщик услуг / Перевозчик *' : 'Xizmat ko‘rsatuvchi kontragent *'}
+              {tx('xizmatKorsatuvchiKontragent')}
             </label>
             <Select
               searchable
               value={counterpartyId}
               onChange={(val) => setCounterpartyId(val)}
-              placeholder={isRu ? 'Выберите или найдите поставщика...' : 'Kontragentni qidiring yoki tanlang...'}
+              placeholder={tx('kontragentniQidiringYokiTanlang')}
               options={counterparties.map((c) => ({
                 value: c.id,
                 label: `${getCounterpartyName(c.name) || '—'}${c.phone ? ` (${c.phone})` : ''}`,
               }))}
               onCreateNew={() => setQuickSupplierOpen(true)}
-              createNewLabel={isRu ? 'Добавить поставщика' : 'Kontragent qo‘shish'}
+              createNewLabel={tx('kontragentQoshish')}
             />
           </div>
 
@@ -762,11 +744,11 @@ export default function NewExpensePage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(96px, 1fr)', gap: 'var(--space-3)' }}>
             <div>
               <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '6px' }}>
-                {isRu ? 'Сумма расхода *' : 'Xarajat summasi *'}
+                {tx('xarajatSummasi')}
               </label>
               <div style={{ position: 'relative' }}>
                 <MoneyInput
-                  aria-label={isRu ? 'Сумма расхода' : 'Xarajat summasi'}
+                  aria-label={tx('xarajatSummasi2')}
                   value={amount}
                   onValueChange={(value) => setAmount(Number(value))}
                   style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)' }}
@@ -776,11 +758,11 @@ export default function NewExpensePage() {
 
             <div>
               <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '6px' }}>
-                {isRu ? 'Валюта *' : 'Valyuta *'}
+                {tx('valyuta')}
               </label>
               <Select
                 value={currency}
-                placeholder={isRu ? 'Валюта' : 'Valyuta'}
+                placeholder={tx('valyuta2')}
                   onChange={(val) => {
                     setCurrency(val);
                     setExchangeRate('');
@@ -797,7 +779,7 @@ export default function NewExpensePage() {
           {currency === 'USD' && (
             <div style={{ marginTop: 'var(--space-3)' }}>
               <MoneyInput
-                label={isRu ? 'Курс (1 USD = UZS) *' : 'Kurs (1 USD = UZS) *'}
+                label={tx('kurs1UsdUzs')}
                 value={exchangeRate}
                 onValueChange={setExchangeRate}
                 decimals={4}
@@ -811,13 +793,13 @@ export default function NewExpensePage() {
             <Checkbox
               checked={isPaid}
               onChange={(e) => setIsPaid(e.target.checked)}
-              label={isRu ? 'Оплатить сразу из кассы / банка' : 'Kassadan darhol to‘lov qilindi'}
+              label={tx('kassadanDarholTolovQilindi')}
             />
 
             {isPaid && (
               <div style={{ marginTop: '4px' }}>
                 <label style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
-                  {isRu ? 'Касса для списания средств *' : 'Chiqim qilinadigan kassa hisobi *'}
+                  {tx('chiqimQilinadiganKassaHisobi')}
                 </label>
                 <Select
                   value={cashAccountId}
@@ -839,10 +821,10 @@ export default function NewExpensePage() {
 
           <div>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-medium)', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '6px' }}>
-              {isRu ? 'Комментарий / Номер накладной' : 'Izoh / Yuk xati raqami'}
+              {tx('izohYukXatiRaqami')}
             </label>
             <Input
-              placeholder={isRu ? 'Например: ТТН №48291, рейс Ташкент-Самарканд...' : 'Masalan: TTN №48291, Toshkent-Samarqand reysi...'}
+              placeholder={tx('masalanTtnNo48291ToshkentSamarqand')}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
@@ -883,12 +865,10 @@ export default function NewExpensePage() {
             </div>
             <div>
               <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-                {isRu ? '3. Выбор товаров и расчет себестоимости' : '3. Tovarlarni tanlash va yangi tannarx hisob-kitobi'}
+                {tx('n3TovarlarniTanlashVaYangi')}
               </h2>
               <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-                {isRu
-                  ? 'Выберите позиции, на которые будет распределен расход'
-                  : 'Xarajat qaysi tovarlarga taqsimlanishini belgilang va yangi tannarxni ko‘ring'}
+                {tx('xarajatQaysiTovarlargaTaqsimlanishiniBel')}
               </p>
             </div>
           </div>
@@ -909,7 +889,7 @@ export default function NewExpensePage() {
                 }}
               >
                 <RefreshCw size={12} className="animate-spin" />
-                {isRu ? 'Пересчет...' : 'Hisoblanmoqda...'}
+                {tx('hisoblanmoqda')}
               </span>
             )}
 
@@ -928,7 +908,7 @@ export default function NewExpensePage() {
                 <Checkbox
                   checked={selectedItemIds.length === selectedReceipt.items.length}
                   onChange={(e) => handleSelectAll(e.target.checked)}
-                  label={isRu ? 'Все позиции' : 'Barcha tovarlar'}
+                  label={tx('barchaTovarlar')}
                   size="sm"
                 />
                 <span
@@ -977,12 +957,10 @@ export default function NewExpensePage() {
               <FileSpreadsheet size={28} />
             </div>
             <div style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-              {isRu ? 'Сначала выберите партию закупки выше' : 'Avval yuqoridan tegishli xarid hujjatini tanlang'}
+              {tx('avvalYuqoridanTegishliXaridHujjatini')}
             </div>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', maxWidth: '480px', lineHeight: 1.5 }}>
-              {isRu
-                ? 'После выбора закупки здесь появится подробная таблица товаров с автоматическим расчетом прироста себестоимости.'
-                : 'Xarid hujjati tanlangach, uning tovarlari va har birining yangi tannarxi ushbu jadvalda real-vaqtda hisoblab ko‘rsatiladi.'}
+              {tx('xaridHujjatiTanlangachUningTovarlari')}
             </p>
           </div>
         ) : (
@@ -998,22 +976,22 @@ export default function NewExpensePage() {
                   }}
                 >
                   <th style={{ padding: '10px 12px', width: '40px', textAlign: 'center' }}>#</th>
-                  <th style={{ padding: '10px 12px' }}>{isRu ? 'Товар / Номенклатура' : 'Tovar nomi'}</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'Кол-во' : 'Miqdor'}</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'Цена закупки' : 'Xarid narxi'}</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'Сумма' : 'Jami xarid'}</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{isRu ? 'Тек. себестоимость' : 'Amaldagi tannarx'}</th>
+                  <th style={{ padding: '10px 12px' }}>{tx('tovarNomi')}</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tx('miqdor')}</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tx('xaridNarxi')}</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tx('jamiXarid')}</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>{tx('amaldagiTannarx')}</th>
                   <th style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--color-warning-700)' }}>
-                    {isRu ? '+Расход на поз.' : '+Taqsimlangan xarajat'}
+                    {tx('taqsimlanganXarajat')}
                   </th>
                   <th style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--color-warning-700)' }}>
-                    {isRu ? '+Расход / ед.' : '+Xarajat / dona'}
+                    {tx('xarajatDona')}
                   </th>
                   <th style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--color-primary-600)', fontWeight: 'var(--font-bold)' }}>
-                    {isRu ? 'Новая себестоимость' : 'Yangi tannarx'}
+                    {tx('yangiTannarx')}
                   </th>
-                  <th style={{ padding: '10px 12px', textAlign: 'center' }}>{isRu ? 'Прирост %' : 'O‘sish %'}</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'center' }}>{isRu ? 'Остаток / Продано' : 'Ombor / Sotilgan'}</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'center' }}>{tx('osish')}</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'center' }}>{tx('omborSotilgan')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1110,7 +1088,7 @@ export default function NewExpensePage() {
                                 color: 'var(--color-success-700)',
                               }}
                             >
-                              {quantityWithUnit(preview.remainingQuantity, preview.unitOfMeasure, locale)} {isRu ? 'на складе' : 'omborda'}
+                              {quantityWithUnit(preview.remainingQuantity, preview.unitOfMeasure, locale)} {tx('omborda')}
                             </span>
                             {preview.soldQuantity > 0 && (
                               <span
@@ -1123,7 +1101,7 @@ export default function NewExpensePage() {
                                   color: 'var(--color-warning-700)',
                                 }}
                               >
-                                {quantityWithUnit(preview.soldQuantity, preview.unitOfMeasure, locale)} {isRu ? 'продано' : 'sotilgan'}
+                                {quantityWithUnit(preview.soldQuantity, preview.unitOfMeasure, locale)} {tx('sotilgan')}
                               </span>
                             )}
                           </div>
@@ -1171,12 +1149,10 @@ export default function NewExpensePage() {
               </div>
               <div>
                 <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', color: 'var(--color-primary-900)' }}>
-                  {isRu ? 'Контроль точности распределения (100%)' : 'Taqsimot aniqligi 100% nazorat ostida'}
+                  {tx('taqsimotAniqligi100NazoratOstida')}
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--color-primary-700)' }}>
-                  {isRu
-                    ? 'Сумма расхода копейка в копейку распределена на выбранные позиции'
-                    : 'Kiritilgan xarajat tovarlarga to‘liq va mutanosib taqsimlandi'}
+                  {tx('kiritilganXarajatTovarlargaToliqVa')}
                 </div>
               </div>
             </div>
@@ -1184,7 +1160,7 @@ export default function NewExpensePage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
               <div>
                 <span style={{ fontSize: '11px', color: 'var(--color-primary-700)', display: 'block' }}>
-                  {isRu ? 'Позиций выбрано' : 'Tanlangan tovarlar'}
+                  {tx('tanlanganTovarlar')}
                 </span>
                 <strong style={{ fontSize: 'var(--text-sm)', color: 'var(--color-primary-900)' }}>
                   {selectedItemIds.length} ta
@@ -1192,7 +1168,7 @@ export default function NewExpensePage() {
               </div>
               <div style={{ textAlign: 'right' }}>
                 <span style={{ fontSize: '11px', color: 'var(--color-primary-700)', display: 'block' }}>
-                  {isRu ? 'Итого распределено' : 'Jami taqsimlandi'}
+                  {tx('jamiTaqsimlandi')}
                 </span>
                 <strong style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-bold)', color: 'var(--color-primary-900)' }} className="tabular-nums">
                   {formatCurrency(previewResult.expenseAmount, locale, previewResult.currency)}
@@ -1201,7 +1177,7 @@ export default function NewExpensePage() {
                   <span style={{ fontSize: '11px', color: 'var(--color-primary-700)', display: 'block' }} className="tabular-nums">
                     = {formatCurrency(previewResult.receiptTotal, locale, previewResult.receiptCurrency)}
                     {' '}
-                    (1 USD = {formatCurrency(previewResult.currency === 'USD' ? previewResult.expenseRate : previewResult.receiptRate, locale, 'UZS')})
+                    (1 USD = {formatCurrency(previewResult.currency === 'USD' ? previewResult.expenseRate : previewResult.receiptRate, locale, LEDGER_CURRENCY)})
                   </span>
                 )}
               </div>
@@ -1216,7 +1192,7 @@ export default function NewExpensePage() {
         <Card style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {amount !== '' && Number(amount) > 0 && currency && (
             <div aria-live="polite">
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Сумма расхода' : 'Xarajat summasi'}</div>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('xarajatSummasi2')}</div>
               <div className="rd-preview-amount">{formatCurrency(Number(amount), locale, currency)}</div>
             </div>
           )}
@@ -1229,11 +1205,11 @@ export default function NewExpensePage() {
               { label: te('ckItems'), done: selectedItemIds.length > 0 },
             ]}
           />
-          <Button loading={submitting} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'} onClick={() => handleSubmit(true)} style={{ width: '100%' }}>
-            {!submitting && <CheckCircle2 size={16} aria-hidden />} {isRu ? 'Провести и распределить' : 'Tasdiqlash va taqsimlash'}
+          <Button loading={submitting} loadingText={tx('saqlanmoqda')} onClick={() => handleSubmit(true)} style={{ width: '100%' }}>
+            {!submitting && <CheckCircle2 size={16} aria-hidden />} {tx('tasdiqlashVaTaqsimlash')}
           </Button>
           <Button variant="secondary" loading={submitting} onClick={() => handleSubmit(false)} style={{ width: '100%' }}>
-            {!submitting && <Save size={16} aria-hidden />} {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+            {!submitting && <Save size={16} aria-hidden />} {tx('qoralamaSaqlash')}
           </Button>
           <p className="doc-aside-hint">{te('asideHint')}</p>
         </Card>

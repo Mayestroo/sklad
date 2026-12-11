@@ -8,6 +8,7 @@ import {
   isSupportedCurrency,
 } from '../../common/validators/currency.validator';
 import { isCashAccountCurrencyValid } from '../../../../shared/types/cash-account-policy';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 export interface ImportErrorItem {
   sheetName: string;
   rowNumber: number;
@@ -96,7 +97,7 @@ export class OpeningBalancesImportService {
   ): number | null {
     // A missing or unknown currency is reported by the row's currency check.
     if (!isSupportedCurrency(currency)) return null;
-    if (currency === 'UZS') return 1;
+    if (currency === LEDGER_CURRENCY) return 1;
     const rate = Number(rawRate);
     if (Number.isFinite(rate) && rate > 0) return rate;
     errors.push({
@@ -528,7 +529,7 @@ export class OpeningBalancesImportService {
           quantity: qty,
           unitCost: cost,
           amount: Math.round(qty * cost * 100) / 100,
-          currency: 'UZS',
+          currency: LEDGER_CURRENCY,
           exchangeRate: 1,
           batchNumber: batchNumber || null,
           notes,
@@ -820,7 +821,7 @@ export class OpeningBalancesImportService {
         previewLines.push({
           category: OpeningBalanceCategory.FIXED_ASSET,
           amount: cost,
-          currency: 'UZS',
+          currency: LEDGER_CURRENCY,
           exchangeRate: 1,
           accumulatedDepreciation: dep,
           netAmount: Math.max(0, cost - dep),

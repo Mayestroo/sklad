@@ -9,7 +9,9 @@ vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args
 const auth = { token: 'tok', company: { id: 'tenant-1' }, hasPermission: () => true };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 let locale: 'uz' | 'ru' = 'uz';
-vi.mock('next-intl', () => ({ useLocale: () => locale, useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', async () =>
+  (await import('@/test/next-intl')).mockNextIntl(() => locale as 'uz' | 'ru'),
+);
 
 import { CreateReturnModal } from './CreateReturnModal';
 import type { PurchaseReceipt } from '@shared/types';

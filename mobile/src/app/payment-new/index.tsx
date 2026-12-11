@@ -16,6 +16,7 @@ import { icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { radius, type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 type Direction = 'INCOME' | 'EXPENSE';
 
@@ -64,7 +65,7 @@ export default function NewPayment() {
   const account = accounts.data?.find((a) => a.id === accountId);
   const amount = parseDecimal(amountText);
   const rate = parseDecimal(rateText);
-  const needsRate = !!account && account.currency !== 'UZS';
+  const needsRate = !!account && account.currency !== LEDGER_CURRENCY;
 
   const save = useMutation({
     mutationFn: () =>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { localeText } from '@/lib/constants/statuses';
 import { useAuth } from '@/context/AuthContext';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -90,9 +91,9 @@ const FILTER_DEFAULTS = {
 };
 
 export default function SalesOrdersPage() {
+  const tr = useTranslations('screens.salesOrdersPage');
   const { token, company, hasRole, hasPermission } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const confirm = useConfirm();
   const router = useRouter();
@@ -134,7 +135,7 @@ export default function SalesOrdersPage() {
       setDeleteConfirmOrder(null);
       refresh();
     } catch (err) {
-      setDeleteError(errorMessage(err) || (isRu ? 'Ошибка удаления заказа' : "Buyurtmani o'chirishda xatolik"));
+      setDeleteError(errorMessage(err) || (tr('buyurtmaniOchirishdaXatolik')));
     } finally {
       setDeleteLoading(false);
     }
@@ -156,49 +157,49 @@ export default function SalesOrdersPage() {
         body: JSON.stringify({ status: newStatus }),
       });
       invalidateApiCache('/sales/orders*');
-      toast.success(isRu ? 'Статус заказа обновлен' : 'Buyurtma statusi yangilandi');
+      toast.success(tr('buyurtmaStatusiYangilandi'));
       // Refreshes the order list and the stats (both under /sales/orders).
       void invalidateApi('/sales/orders');
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка смены статуса' : 'Statusni o‘zgartirishda xatolik yuz berdi'));
+      toast.error(errorMessage(err) || (tr('statusniOzgartirishdaXatolikYuzBerdi')));
     } finally {
       setUpdatingOrderId(null);
     }
   };
 
-  const getNextStatuses = (currentStatus: string): Array<{ status: string; labelUz: string; labelRu: string }> => {
+  const getNextStatuses = (currentStatus: string): Array<{ status: string }> => {
     // Sellers can only cancel their own unaccepted orders
     if (!isWarehouseOperator) {
       if (currentStatus === 'NEW' || currentStatus === 'PENDING_APPROVAL') {
-        return [{ status: 'CANCELLED', labelUz: 'Bekor qilish', labelRu: 'Отменить' }];
+        return [{ status: 'CANCELLED' }];
       }
       return [];
     }
     switch (currentStatus) {
       case 'NEW':
         return [
-          { status: 'ACCEPTED', labelUz: 'Qabul qilish', labelRu: 'Принять' },
-          { status: 'PROCESSING', labelUz: 'Yig‘ishga olish', labelRu: 'В сборку' },
-          { status: 'CANCELLED', labelUz: 'Bekor qilish', labelRu: 'Отменить' },
+          { status: 'ACCEPTED' },
+          { status: 'PROCESSING' },
+          { status: 'CANCELLED' },
         ];
       case 'ACCEPTED':
         return [
-          { status: 'PROCESSING', labelUz: 'Yig‘ishga olish', labelRu: 'В сборку' },
-          { status: 'READY_FOR_SHIPMENT', labelUz: 'Jo‘natishga tayyorlash', labelRu: 'Готов к отгрузке' },
-          { status: 'SHIPPED', labelUz: 'Otgruzka qilish (Sotish)', labelRu: 'Отгрузить заказ' },
-          { status: 'CANCELLED', labelUz: 'Bekor qilish', labelRu: 'Отменить' },
+          { status: 'PROCESSING' },
+          { status: 'READY_FOR_SHIPMENT' },
+          { status: 'SHIPPED' },
+          { status: 'CANCELLED' },
         ];
       case 'PROCESSING':
         return [
-          { status: 'READY_FOR_SHIPMENT', labelUz: 'Jo‘natishga tayyorlash', labelRu: 'Готов к отгрузке' },
-          { status: 'SHIPPED', labelUz: 'Otgruzka qilish (Sotish)', labelRu: 'Отгрузить заказ' },
-          { status: 'CANCELLED', labelUz: 'Bekor qilish', labelRu: 'Отменить' },
+          { status: 'READY_FOR_SHIPMENT' },
+          { status: 'SHIPPED' },
+          { status: 'CANCELLED' },
         ];
       case 'READY_FOR_SHIPMENT':
       case 'READY_TO_SHIP':
         return [
-          { status: 'SHIPPED', labelUz: 'Otgruzka qilish (Sotish)', labelRu: 'Отгрузить заказ' },
-          { status: 'CANCELLED', labelUz: 'Bekor qilish', labelRu: 'Отменить' },
+          { status: 'SHIPPED' },
+          { status: 'CANCELLED' },
         ];
       default:
         return [];
@@ -209,20 +210,20 @@ export default function SalesOrdersPage() {
   const runStatus = async (ord: OrderItemSummary, next: string) => {
     if (next === 'CANCELLED') {
       const ok = await confirm({
-        title: isRu ? 'Отмена заказа' : 'Buyurtmani bekor qilish',
-        description: isRu ? 'Вы уверены, что хотите отменить этот заказ?' : 'Haqiqatan ham bu buyurtmani bekor qilmoqchimisiz?',
+        title: tr('buyurtmaniBekorQilish'),
+        description: tr('haqiqatanHamBuBuyurtmaniBekor'),
         variant: 'warning',
-        confirmText: isRu ? 'Отменить заказ' : 'Bekor qilish',
-        cancelText: isRu ? 'Назад' : 'Orqaga',
+        confirmText: tr('bekorQilish'),
+        cancelText: tr('orqaga'),
       });
       if (ok) void handleQuickStatusChange(ord.id, next);
     } else if (next === 'SHIPPED') {
       const ok = await confirm({
-        title: isRu ? 'Отгрузка заказа' : 'Buyurtmani otgruzka qilish',
-        description: isRu ? 'Выполнить отгрузку (создать счет-фактуру и списать склад)?' : 'Otgruzka qilish (sotuv fakturasi yaratish va qoldiqdan ayirish)ni tasdiqlaysizmi?',
+        title: tr('buyurtmaniOtgruzkaQilish'),
+        description: tr('otgruzkaQilishSotuvFakturasiYaratish'),
         variant: 'info',
-        confirmText: isRu ? 'Отгрузить' : 'Otgruzka qilish',
-        cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+        confirmText: tr('otgruzkaQilish'),
+        cancelText: tr('bekorQilish2'),
       });
       if (ok) void handleQuickStatusChange(ord.id, next);
     } else {
@@ -273,7 +274,7 @@ export default function SalesOrdersPage() {
   const statusMeta = (st: string) => ORDER_STATUS_LABELS[st] || { uz: st, ru: st, variant: 'neutral' };
   const statusBadge = (st: string) => {
     const m = statusMeta(st);
-    return <Badge variant={(m.variant as 'success' | 'warning' | 'error' | 'info' | 'neutral') || 'neutral'}>{isRu ? m.ru : m.uz}</Badge>;
+    return <Badge variant={(m.variant as 'success' | 'warning' | 'error' | 'info' | 'neutral') || 'neutral'}>{localeText(m, locale)}</Badge>;
   };
   const paymentBadge = (pst: string) =>
     pst === 'PAID' ? <Badge variant="success">{td('paid')}</Badge> : pst === 'PARTIALLY_PAID' || pst === 'PARTIAL' ? <Badge variant="warning">{td('partial')}</Badge> : <Badge variant="error">{td('unpaid')}</Badge>;
@@ -298,7 +299,7 @@ export default function SalesOrdersPage() {
         { label: to('deliveryNote'), onSelect: () => setDeliveryNoteOrder(o as unknown as SalesOrderDetail), hidden: o.status !== 'SHIPPED' },
         ...getNextStatuses(o.status)
           .filter((s) => s.status !== nextStep(o)?.status)
-          .map((s) => ({ label: isRu ? s.labelRu : s.labelUz, onSelect: () => void runStatus(o, s.status), danger: s.status === 'CANCELLED' })),
+          .map((s) => ({ label: tr(`action.${s.status}`), onSelect: () => void runStatus(o, s.status), danger: s.status === 'CANCELLED' })),
         { label: tl('delete'), onSelect: () => { setDeleteConfirmOrder(o); setDeleteError(null); }, danger: true, hidden: !canDelete || o.status === 'SHIPPED' || o.status === 'COMPLETED' },
       ]}
     />
@@ -382,7 +383,7 @@ export default function SalesOrdersPage() {
           <div className="rd-row-actions">
             {step && (
               <button type="button" className="rd-next-btn" disabled={updatingOrderId === r.id} onClick={() => void runStatus(r, step.status)}>
-                {isRu ? step.labelRu : step.labelUz}
+                {tr(`action.${step.status}`)}
               </button>
             )}
             {rowMenu(r)}
@@ -393,7 +394,7 @@ export default function SalesOrdersPage() {
   ];
 
   const filterDefs: FilterDef[] = [
-    { key: 'status', kind: 'select', label: to('stage'), options: STAGES.map((st) => ({ value: st as string, label: isRu ? statusMeta(st).ru : statusMeta(st).uz, count: stats[STAGE_STAT[st]] })) },
+    { key: 'status', kind: 'select', label: to('stage'), options: STAGES.map((st) => ({ value: st as string, label: localeText(statusMeta(st), locale), count: stats[STAGE_STAT[st]] })) },
     { key: 'paymentStatus', kind: 'select', label: to('payment'), options: [{ value: 'UNPAID', label: td('unpaid') }, { value: 'PARTIALLY_PAID', label: td('partial') }, { value: 'PAID', label: td('paid') }] },
     { key: 'counterpartyId', kind: 'select', label: to('customer'), searchable: true, options: counterparties.map((c) => ({ value: c.id, label: c.name })) },
     { key: 'assignedSellerId', kind: 'select', label: to('seller'), searchable: true, options: sellers.map((sl) => ({ value: sl.id, label: `${sl.firstName} ${sl.lastName}` })) },
@@ -406,7 +407,7 @@ export default function SalesOrdersPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Заказы покупателей' : 'Buyurtmalar'}
+        title={tr('buyurtmalar')}
         subtitle={to('subtitle')}
         actions={
           <Link href="/sales/orders/new" style={buttonStyle('primary')}>
@@ -533,7 +534,7 @@ export default function SalesOrdersPage() {
           />
           {nextStep(preview) && (
             <Button variant="secondary" style={{ width: '100%' }} disabled={updatingOrderId === preview.id} onClick={() => void runStatus(preview, nextStep(preview)!.status)}>
-              {isRu ? nextStep(preview)!.labelRu : nextStep(preview)!.labelUz}
+              {tr(`action.${nextStep(preview)!.status}`)}
             </Button>
           )}
         </Drawer>
@@ -551,15 +552,15 @@ export default function SalesOrdersPage() {
         onClose={() => {
           if (!deleteLoading) setDeleteConfirmOrder(null);
         }}
-        title={isRu ? 'Удалить заказ?' : 'Buyurtmani o‘chirish?'}
+        title={tr('buyurtmaniOchirish')}
         size="sm"
         footer={
           <>
             <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setDeleteConfirmOrder(null)} disabled={deleteLoading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tr('bekorQilish2')}
             </Button>
-            <Button type="button" variant="danger" onClick={handleDeleteOrder} loading={deleteLoading} loadingText={isRu ? 'Удаление…' : 'O‘chirilmoqda…'}>
-              {isRu ? 'Да, удалить' : 'Ha, o‘chirish'}
+            <Button type="button" variant="danger" onClick={handleDeleteOrder} loading={deleteLoading} loadingText={tr('ochirilmoqda')}>
+              {tr('haOchirish')}
             </Button>
           </>
         }
@@ -571,9 +572,7 @@ export default function SalesOrdersPage() {
         )}
         <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
           {deleteConfirmOrder &&
-            (isRu
-              ? `Заказ № ${deleteConfirmOrder.orderNumber} будет удалён, позиции и бронь товаров аннулированы.`
-              : `№ ${deleteConfirmOrder.orderNumber} buyurtma o‘chiriladi, tovarlar va bron bekor qilinadi.`)}
+            (tr('noBuyurtmaOchiriladiTovarlarVa', { orderNumber: String(deleteConfirmOrder.orderNumber) }))}
         </p>
       </Modal>
     </div>

@@ -6,12 +6,15 @@ import { localized } from '@/lib/api-url';
 import { useSession } from '@/lib/session';
 import { useCashAccounts, useDashboard, useLowStock } from '@/features/queries';
 import { TransactionRow } from '@/features/rows';
+import { BarRow, uzs } from '@/features/report-rows';
+import { barShares } from '@/lib/report-math';
 import { EmptyState, ErrorState, Loading, Metric, money, PillButton } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { useColors } from '@/ui/theme';
 import { formatQuantity } from '@shared/format/money';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 const PERIODS: Period[] = ['today', 'week', 'month'];
 
@@ -38,6 +41,9 @@ export default function Home() {
   const cashAccounts = d?.finance.accounts ?? accounts.data ?? [];
   const receivable = d?.debts.receivable.byCurrency ?? [];
   const payable = d?.debts.payable.byCurrency ?? [];
+  // Best sellers of the period, in UZS at each invoice's own rate (ADR 0023).
+  const topProducts = d?.topProducts ?? [];
+  const topShares = barShares(topProducts.map((p) => p.totalRevenue));
 
   return (
     <GroupedScreen refreshing={refreshing} onRefresh={refresh}>
@@ -54,6 +60,12 @@ export default function Home() {
         ) : null}
         {can('finance:create') ? (
           <PillButton icon={icons.banknote} label={t('home.newPayment')} onPress={() => router.push('/payment-new')} />
+        ) : null}
+        {can('sales:create') ? (
+          <PillButton icon={icons.person} label={t('cpForm.newCustomer')} onPress={() => router.push({ pathname: '/counterparty-form', params: { type: 'CUSTOMER' } })} />
+        ) : null}
+        {can('inventory:create') ? (
+          <PillButton icon={icons.box} label={t('productNew.title')} onPress={() => router.push('/product-new')} />
         ) : null}
         {can('inventory:view') ? (
           <PillButton icon={icons.scan} label={t('home.scan')} onPress={() => router.push('/scan')} />
@@ -89,7 +101,7 @@ export default function Home() {
                   label={t('home.grossProfit')}
                   icon={icons.banknote}
                   color={c.green}
-                  values={[money(d.finance.profit.grossProfit, 'UZS')]}
+                  values={[money(d.finance.profit.grossProfit, LEDGER_CURRENCY)]}
                 />
               </View>
               <View style={styles.grid}>
@@ -126,6 +138,21 @@ export default function Home() {
               value={money(a.balance, a.currency)}
               valueColor={c.label}
               onPress={can('finance:view') ? () => router.navigate({ pathname: '/finance', params: { accountId: a.id } }) : undefined}
+            />
+          ))}
+        </Section>
+      ) : null}
+
+      {topProducts.length > 0 ? (
+        <Section title={t('an.topProducts')} footer={t('an.uzsNote')}>
+          {topProducts.map((p, i) => (
+            <BarRow
+              key={p.productId}
+              label={localized(p.productName, locale) || p.sku}
+              value={uzs(p.totalRevenue)}
+              caption={`${p.sku} · ${formatQuantity(p.totalQuantity)} ${p.unitOfMeasure}`}
+              bars={[{ share: topShares[i], color: c.blue }]}
+              onPress={can('inventory:view') ? () => router.push(`/products/${p.productId}`) : undefined}
             />
           ))}
         </Section>

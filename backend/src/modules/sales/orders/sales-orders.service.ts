@@ -43,6 +43,7 @@ import {
 import { JournalService } from '../../accounting/journal/journal.service';
 import { consumeFifoBatches } from '../../inventory/fifo/fifo-batches';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
+import { LEDGER_CURRENCY } from '../../../../../shared/constants/currency';
 
 type FullSalesOrder = Prisma.SalesOrderGetPayload<{
   include: {
@@ -428,7 +429,7 @@ export class SalesOrdersService {
     }
 
     let exchangeRate = 1;
-    if (dto.currency !== 'UZS') {
+    if (dto.currency !== LEDGER_CURRENCY) {
       if (
         dto.exchangeRate == null ||
         isNaN(Number(dto.exchangeRate)) ||
@@ -703,7 +704,7 @@ export class SalesOrdersService {
         );
       }
       if (
-        currency !== 'UZS' &&
+        currency !== LEDGER_CURRENCY &&
         (!Number.isFinite(exchangeRate) || exchangeRate <= 0)
       ) {
         throw new BadRequestException(
@@ -1924,7 +1925,7 @@ export class SalesOrdersService {
       // 5. Deduct FIFO stock batches & consume reservations
       let totalCogs = 0;
       const ledgerRate =
-        order.currency === 'UZS' ? 1 : Number(order.exchangeRate);
+        order.currency === LEDGER_CURRENCY ? 1 : Number(order.exchangeRate);
       if (!Number.isFinite(ledgerRate) || ledgerRate <= 0) {
         throw new BadRequestException(
           `Buyurtma uchun valyuta kursi noto'g'ri: ${order.currency}`,

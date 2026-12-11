@@ -49,6 +49,7 @@ import {
   startOfBusinessDay,
   startOfBusinessMonth,
 } from '../../common/utils/business-day';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 interface FinanceSettlementContext {
   side: CounterpartySettlementSide | null;
@@ -616,7 +617,7 @@ export class FinanceService {
       monthByCurrency.length === 1
         ? monthByCurrency[0].currency
         : readCompanySettings(company?.settings).sales?.defaultCurrency ||
-          'UZS';
+          LEDGER_CURRENCY;
 
     let totalCustomerDebt = 0; // Receivables (Kutilayotgan tushumlar)
     let totalSupplierDebt = 0; // Payables (To'lanishi kerak bo'lgan qarzlar)
@@ -674,8 +675,9 @@ export class FinanceService {
         accountCurrencies,
         totalLiquidByCurrency,
         totalLiquidUZSEquivalent:
-          totalLiquidByCurrency.find((item) => item.currency === 'UZS')
-            ?.amount ?? 0,
+          totalLiquidByCurrency.find(
+            (item) => item.currency === LEDGER_CURRENCY,
+          )?.amount ?? 0,
       },
       today: {
         ...todayOnly,
@@ -1356,7 +1358,9 @@ export class FinanceService {
             item.amount,
             currency,
             // A UZS document's rate is always 1 and plays no part.
-            currency === 'UZS' ? undefined : (item.documentRate ?? rate),
+            currency === LEDGER_CURRENCY
+              ? undefined
+              : (item.documentRate ?? rate),
           ),
         0,
       );
@@ -1369,7 +1373,8 @@ export class FinanceService {
     }
     const difference = Math.round((cashUzs - counterUzs) * 100) / 100;
     const label = isIncome ? 'Kassa kirimi' : 'Kassa chiqimi';
-    const rateNote = currency === 'UZS' ? '' : ` (1 USD = ${rate} UZS)`;
+    const rateNote =
+      currency === LEDGER_CURRENCY ? '' : ` (1 USD = ${rate} UZS)`;
 
     const lines: Array<{
       debitAccountId: string;
@@ -1470,9 +1475,9 @@ export class FinanceService {
     const toCode = this.cashLedgerCode(toAccount);
     if (fromCode === toCode) return;
     const valueUzs =
-      fromAccount.currency === 'UZS'
+      fromAccount.currency === LEDGER_CURRENCY
         ? fromAmount
-        : toAccount.currency === 'UZS'
+        : toAccount.currency === LEDGER_CURRENCY
           ? toAmount
           : convertAmountToUzs(
               fromAmount,

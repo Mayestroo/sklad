@@ -27,13 +27,6 @@ import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
 
 type Range = 'today' | 'week' | 'month' | 'quarter' | 'year';
 const RANGES: Range[] = ['today', 'week', 'month', 'quarter', 'year'];
-const RANGE_LABEL: Record<Range, { uz: string; ru: string }> = {
-  today: { uz: 'Bugun', ru: 'Сегодня' },
-  week: { uz: 'Shu hafta', ru: 'Эта неделя' },
-  month: { uz: 'Shu oy', ru: 'Этот месяц' },
-  quarter: { uz: 'Shu chorak', ru: 'Квартал' },
-  year: { uz: 'Yillik', ru: 'Год' },
-};
 const MONTHS = {
   uz: ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'],
   ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
@@ -64,7 +57,7 @@ function SectionTitle({ title, hint, action }: { title: string; hint?: string; a
 
 /** Monthly revenue bars: true-zero baseline, value on hover/focus, the peak labelled, a table for screen readers. */
 function TrendChart({ trend, locale }: { trend: SalesTrendDataPoint[]; locale: 'uz' | 'ru' }) {
-  const isRu = locale === 'ru';
+  const tx = useTranslations('screens.analyticsPage');
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(...trend.map((t) => t.revenue), 1);
   const peak = trend.reduce((best, t, i) => (t.revenue > trend[best].revenue ? i : best), 0);
@@ -73,9 +66,9 @@ function TrendChart({ trend, locale }: { trend: SalesTrendDataPoint[]; locale: '
   return (
     <div>
       <div aria-live="polite" style={{ minHeight: 40, display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', alignItems: 'baseline', fontSize: 'var(--text-sm)' }}>
-        <strong>{periodLabel(p.period, locale)}{active === null ? (isRu ? ' · пик' : ' · eng yuqori') : ''}</strong>
-        <span>{isRu ? 'Выручка' : 'Tushum'} <strong className="tabular-nums">{formatCurrency(p.revenue, locale, p.currency)}</strong></span>
-        <span style={{ color: 'var(--color-text-secondary)' }}>{isRu ? 'Прибыль' : 'Foyda'} <span className="tabular-nums">{formatCurrency(p.profit, locale, p.currency)}</span></span>
+        <strong>{periodLabel(p.period, locale)}{active === null ? (tx('engYuqori')) : ''}</strong>
+        <span>{tx('tushum')} <strong className="tabular-nums">{formatCurrency(p.revenue, locale, p.currency)}</strong></span>
+        <span style={{ color: 'var(--color-text-secondary)' }}>{tx('foyda')} <span className="tabular-nums">{formatCurrency(p.profit, locale, p.currency)}</span></span>
       </div>
       <div aria-hidden style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 200, borderBottom: '1px solid var(--color-border)' }} onMouseLeave={() => setActive(null)}>
         {trend.map((point, idx) => {
@@ -104,8 +97,8 @@ function TrendChart({ trend, locale }: { trend: SalesTrendDataPoint[]; locale: '
         ))}
       </div>
       <table className="sr-only">
-        <caption>{isRu ? 'Выручка и прибыль по месяцам, UZS' : 'Oylar bo‘yicha tushum va foyda, UZS'}</caption>
-        <thead><tr><th>{isRu ? 'Месяц' : 'Oy'}</th><th>{isRu ? 'Выручка' : 'Tushum'}</th><th>{isRu ? 'Прибыль' : 'Foyda'}</th></tr></thead>
+        <caption>{tx('oylarBoyichaTushumVaFoyda')}</caption>
+        <thead><tr><th>{tx('oy')}</th><th>{tx('tushum')}</th><th>{tx('foyda')}</th></tr></thead>
         <tbody>
           {trend.map((t) => (
             <tr key={t.period}><td>{periodLabel(t.period, locale)}</td><td>{formatCurrency(t.revenue, locale, t.currency)}</td><td>{formatCurrency(t.profit, locale, t.currency)}</td></tr>
@@ -117,8 +110,8 @@ function TrendChart({ trend, locale }: { trend: SalesTrendDataPoint[]; locale: '
 }
 
 export default function AnalyticsPage() {
+  const tx = useTranslations('screens.analyticsPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const tan = useTranslations('rd.analytics');
   const [timeRange, setTimeRange] = usePersistentState<Range>('analytics.range', 'month');
@@ -141,11 +134,11 @@ export default function AnalyticsPage() {
   const failedQuery = requiredQueries.find((q) => q.isError);
   const loading = requiredQueries.some((q) => q.isPending);
   const retryFailed = () => requiredQueries.filter((q) => q.isError).forEach((q) => void q.refetch());
-  const rangeName = isRu ? RANGE_LABEL[timeRange].ru.toLowerCase() : RANGE_LABEL[timeRange].uz.toLowerCase();
+  const rangeName = tx(`range.${timeRange}`).toLowerCase();
 
   // A ratio the backend cannot compute honestly (e.g. debts in USD) is null.
   const notComputable = (
-    <span title={isRu ? 'Нельзя посчитать: долги в разных валютах или нет данных за год' : 'Hisoblab bo‘lmaydi: qarzlar turli valyutada yoki yil bo‘yicha ma’lumot yo‘q'}>—</span>
+    <span title={tx('hisoblabBolmaydiQarzlarTurliValyutada')}>—</span>
   );
   const th = { padding: '8px 12px', fontWeight: 'var(--font-medium)' } as const;
 
@@ -153,11 +146,11 @@ export default function AnalyticsPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
-          title={isRu ? 'Отчёты' : 'Hisobotlar'}
-          subtitle={isRu ? 'Выручка, прибыль, долги и самые продаваемые товары за выбранный период.' : 'Tanlangan davr uchun tushum, foyda, qarzlar va eng ko‘p sotilgan tovarlar.'}
+          title={tx('hisobotlar')}
+          subtitle={tx('tanlanganDavrUchunTushumFoyda')}
           actions={
             <Button variant="outline" onClick={() => window.print()} className="no-print">
-              <Printer size={16} aria-hidden /> {isRu ? 'Печать' : 'Chop etish'}
+              <Printer size={16} aria-hidden /> {tx('chopEtish')}
             </Button>
           }
         />
@@ -166,8 +159,8 @@ export default function AnalyticsPage() {
       <div className="no-print" style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
         <SegmentedFilter
           name="range"
-          label={isRu ? 'Период' : 'Davr'}
-          options={RANGES.map((range) => ({ value: range, label: isRu ? RANGE_LABEL[range].ru : RANGE_LABEL[range].uz }))}
+          label={tx('davr')}
+          options={RANGES.map((range) => ({ value: range, label: tx(`range.${range}`) }))}
           value={timeRange}
           onChange={(v) => v && setTimeRange(v as Range)}
         />
@@ -176,7 +169,7 @@ export default function AnalyticsPage() {
       {failedQuery ? (
         <Card><LoadError error={failedQuery.error} onRetry={retryFailed} retrying={requiredQueries.some((q) => q.isFetching)} /></Card>
       ) : loading ? (
-        <StatCardGrid label={isRu ? 'Показатели' : 'Ko‘rsatkichlar'} count={4}>
+        <StatCardGrid label={tx('korsatkichlar')} count={4}>
           {[0, 1, 2, 3].map((i) => (
             <StatCard key={i} label="" value={null} loading />
           ))}
@@ -211,36 +204,36 @@ export default function AnalyticsPage() {
             </section>
           )}
 
-          <StatCardGrid label={isRu ? 'Показатели' : 'Ko‘rsatkichlar'} count={4}>
-            <StatCard label={isRu ? 'Выручка' : 'Sotuv tushumi'} value={<MultiCurrencyValue inherit items={kpi?.totalRevenueByCurrency} locale={locale} />} secondary={isRu ? `Проведённые продажи, ${rangeName}` : `Tasdiqlangan sotuvlar, ${rangeName}`} />
+          <StatCardGrid label={tx('korsatkichlar')} count={4}>
+            <StatCard label={tx('sotuvTushumi')} value={<MultiCurrencyValue inherit items={kpi?.totalRevenueByCurrency} locale={locale} />} secondary={tx('tasdiqlanganSotuvlar', { rangeName: String(rangeName) })} />
             <StatCard
-              label={isRu ? 'Валовая прибыль' : 'Yalpi foyda'}
+              label={tx('yalpiFoyda')}
               value={<MultiCurrencyValue inherit items={kpi?.grossProfitByCurrency} locale={locale} />}
               secondary={
                 kpi && kpi.netProfitMargin
-                  ? isRu ? `Маржа ${kpi.netProfitMargin}% · выручка без НДС минус себестоимость` : `Marja ${kpi.netProfitMargin}% · QQSsiz tushum minus tannarx`
-                  : isRu ? 'Выручка без НДС минус себестоимость' : 'QQSsiz tushum minus tannarx'
+                  ? tx('marjaQqssizTushumMinusTannarx', { netProfitMargin: String(kpi.netProfitMargin) })
+                  : tx('qqssizTushumMinusTannarx')
               }
             />
-            <StatCard label={isRu ? 'Нам должны клиенты' : 'Mijozlar qarzi'} value={<MultiCurrencyValue inherit items={kpi?.receivablesByCurrency} locale={locale} />} secondary={isRu ? 'Дебиторская задолженность сейчас' : 'Hozirgi debitorlik qarzi'} />
-            <StatCard label={isRu ? 'Мы должны поставщикам' : 'Yetkazib beruvchilarga qarzimiz'} value={<MultiCurrencyValue inherit items={kpi?.payablesByCurrency} locale={locale} />} secondary={isRu ? 'Кредиторская задолженность сейчас' : 'Hozirgi kreditorlik qarzi'} />
+            <StatCard label={tx('mijozlarQarzi')} value={<MultiCurrencyValue inherit items={kpi?.receivablesByCurrency} locale={locale} />} secondary={tx('hozirgiDebitorlikQarzi')} />
+            <StatCard label={tx('yetkazibBeruvchilargaQarzimiz')} value={<MultiCurrencyValue inherit items={kpi?.payablesByCurrency} locale={locale} />} secondary={tx('hozirgiKreditorlikQarzi')} />
           </StatCardGrid>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'var(--ux-split-2-1)', gap: 'var(--space-6)', alignItems: 'start' }}>
             <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               <SectionTitle title={tan('qTrend')} hint={
                   trend.length > 1
-                    ? isRu ? 'В UZS по курсу каждого документа. Наведите на столбец, чтобы увидеть сумму.' : 'Har bir hujjat kursi bo‘yicha UZS da. Summani ko‘rish uchun ustun ustiga olib boring.'
-                    : isRu ? 'В UZS по курсу каждого документа' : 'Har bir hujjat kursi bo‘yicha UZS da'
+                    ? tx('harBirHujjatKursiBoyicha')
+                    : tx('harBirHujjatKursiBoyicha2')
                 } />
               {trend.length === 0 ? (
-                <EmptyState compact icon={BarChart3} title={isRu ? `Продаж нет — ${rangeName}` : `Sotuvlar yo‘q — ${rangeName}`} description={isRu ? 'Выберите более длинный период или проведите продажу.' : 'Uzunroq davrni tanlang yoki sotuvni tasdiqlang.'} />
+                <EmptyState compact icon={BarChart3} title={tx('sotuvlarYoq', { rangeName: String(rangeName) })} description={tx('uzunroqDavrniTanlangYokiSotuvni')} />
               ) : trend.length === 1 ? (
                 <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 'var(--space-4)' }}>
                   {[
-                    [isRu ? 'Выручка' : 'Tushum', trend[0].revenue],
-                    [isRu ? 'Себестоимость' : 'Tannarx', trend[0].cogs],
-                    [isRu ? 'Прибыль' : 'Foyda', trend[0].profit],
+                    [tx('tushum'), trend[0].revenue],
+                    [tx('tannarx'), trend[0].cogs],
+                    [tx('foyda'), trend[0].profit],
                   ].map(([label, v]) => (
                     <div key={String(label)}>
                       <dt style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{label} · {periodLabel(trend[0].period, locale)}</dt>
@@ -254,9 +247,9 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              <SectionTitle title={tan('qCategories')} action={{ href: '/products', label: tan('toProducts') }} hint={isRu ? 'Доля выручки, в UZS' : 'Tushumdagi ulush, UZS da'} />
+              <SectionTitle title={tan('qCategories')} action={{ href: '/products', label: tan('toProducts') }} hint={tx('tushumdagiUlushUzsDa')} />
               {categories.length === 0 ? (
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Нет продаж за период.' : 'Davr uchun sotuvlar yo‘q.'}</p>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{tx('davrUchunSotuvlarYoq')}</p>
               ) : (
                 <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                   {categories.map((cat) => (
@@ -279,18 +272,18 @@ export default function AnalyticsPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'var(--ux-split-2-1)', gap: 'var(--space-6)', alignItems: 'start' }}>
             <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              <SectionTitle action={{ href: '/products', label: tan('toProducts') }} title={tan('qTopProducts')} hint={isRu ? 'Топ-10 по выручке за период' : 'Davr uchun tushum bo‘yicha top-10'} />
+              <SectionTitle action={{ href: '/products', label: tan('toProducts') }} title={tan('qTopProducts')} hint={tx('davrUchunTushumBoyichaTop')} />
               {topProducts.length === 0 ? (
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Нет продаж за период.' : 'Davr uchun sotuvlar yo‘q.'}</p>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{tx('davrUchunSotuvlarYoq')}</p>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
                   <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 'var(--text-sm)' }}>
                     <thead>
                       <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                        <th scope="col" style={th}>{isRu ? 'Товар' : 'Tovar'}</th>
-                        <th scope="col" style={th}>{isRu ? 'Артикул' : 'Artikul'}</th>
-                        <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Продано' : 'Sotildi'}</th>
-                        <th scope="col" style={{ ...th, textAlign: 'right' }}>{isRu ? 'Выручка' : 'Tushum'}</th>
+                        <th scope="col" style={th}>{tx('tovar')}</th>
+                        <th scope="col" style={th}>{tx('artikul')}</th>
+                        <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('sotildi')}</th>
+                        <th scope="col" style={{ ...th, textAlign: 'right' }}>{tx('tushum')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -300,9 +293,9 @@ export default function AnalyticsPage() {
                             <span style={{ color: 'var(--color-text-secondary)', marginRight: 6 }} className="tabular-nums">{idx + 1}.</span>
                             {p.productName[locale] || p.productName.ru || p.productName.uz}
                           </td>
-                          <td data-label={isRu ? 'Артикул' : 'Artikul'} style={{ padding: '8px 12px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{p.sku || '—'}</td>
-                          <td data-label={isRu ? 'Продано' : 'Sotildi'} style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{p.totalQuantity} {unitLabel(p.unitOfMeasure, locale)}</td>
-                          <td data-label={isRu ? 'Выручка' : 'Tushum'} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(p.totalRevenue, locale, p.currency)}</td>
+                          <td data-label={tx('artikul')} style={{ padding: '8px 12px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{p.sku || '—'}</td>
+                          <td data-label={tx('sotildi')} style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{p.totalQuantity} {unitLabel(p.unitOfMeasure, locale)}</td>
+                          <td data-label={tx('tushum')} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(p.totalRevenue, locale, p.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -313,9 +306,9 @@ export default function AnalyticsPage() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
               <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                <SectionTitle action={{ href: '/sales/customers', label: tan('toCustomers') }} title={tan('qTopClients')} hint={isRu ? 'Больше всего купили за период' : 'Davr ichida eng ko‘p xarid qilganlar'} />
+                <SectionTitle action={{ href: '/sales/customers', label: tan('toCustomers') }} title={tan('qTopClients')} hint={tx('davrIchidaEngKopXarid')} />
                 {topClients.length === 0 ? (
-                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Нет продаж за период.' : 'Davr uchun sotuvlar yo‘q.'}</p>
+                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{tx('davrUchunSotuvlarYoq')}</p>
                 ) : (
                   <ol style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                     {topClients.map((client, idx) => (
@@ -323,8 +316,8 @@ export default function AnalyticsPage() {
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 'var(--font-medium)', overflowWrap: 'anywhere' }}>{idx + 1}. {client.name}</div>
                           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                            {isRu ? `Продаж: ${client.invoiceCount}` : `Sotuvlar: ${client.invoiceCount}`}
-                            {client.inn ? ` · ${isRu ? 'ИНН' : 'STIR'} ${client.inn}` : ''}
+                            {tx('sotuvlar', { invoiceCount: String(client.invoiceCount) })}
+                            {client.inn ? ` · ${tx('stir')} ${client.inn}` : ''}
                           </div>
                         </div>
                         <div style={{ fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(client.totalSpent, locale, client.currency)}</div>
@@ -335,23 +328,23 @@ export default function AnalyticsPage() {
               </Card>
 
               <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                <SectionTitle title={tan('qRatios')} hint={isRu ? 'На сегодня, не зависят от периода' : 'Bugungi holat, davrga bog‘liq emas'} />
+                <SectionTitle title={tan('qRatios')} hint={tx('bugungiHolatDavrgaBogliqEmas')} />
                 <dl style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                   {[
                     {
-                      label: isRu ? 'Чистый оборотный капитал' : 'Sof aylanma mablag‘',
-                      hint: isRu ? 'Деньги, товар и долги клиентов минус наши долги' : 'Pul, tovar va mijozlar qarzi minus bizning qarzlar',
+                      label: tx('sofAylanmaMablag'),
+                      hint: tx('pulTovarVaMijozlarQarzi'),
                       value: ratios && ratios.workingCapital !== null ? formatCurrency(ratios.workingCapital, locale, ratios.currency) : notComputable,
                     },
                     {
-                      label: isRu ? 'Оборачиваемость запасов' : 'Tovar aylanish davri',
-                      hint: isRu ? 'За сколько дней продаётся текущий остаток' : 'Hozirgi qoldiq necha kunda sotiladi',
-                      value: ratios && ratios.inventoryTurnoverDays !== null ? `${ratios.inventoryTurnoverDays} ${isRu ? 'дн.' : 'kun'}` : notComputable,
+                      label: tx('tovarAylanishDavri'),
+                      hint: tx('hozirgiQoldiqNechaKundaSotiladi'),
+                      value: ratios && ratios.inventoryTurnoverDays !== null ? `${ratios.inventoryTurnoverDays} ${tx('kun')}` : notComputable,
                     },
                     {
-                      label: isRu ? 'Срок оплаты клиентами' : 'Mijozlar to‘lash muddati',
-                      hint: isRu ? 'Через сколько дней в среднем платят клиенты' : 'Mijozlar o‘rtacha necha kunda to‘laydi',
-                      value: ratios && ratios.arCollectionDays !== null ? `${ratios.arCollectionDays} ${isRu ? 'дн.' : 'kun'}` : notComputable,
+                      label: tx('mijozlarTolashMuddati'),
+                      hint: tx('mijozlarOrtachaNechaKundaTolaydi'),
+                      value: ratios && ratios.arCollectionDays !== null ? `${ratios.arCollectionDays} ${tx('kun')}` : notComputable,
                     },
                   ].map((r) => (
                     <div key={r.label} style={{ padding: 'var(--space-2) var(--space-3)', backgroundColor: 'var(--color-bg-tertiary)', borderRadius: 'var(--radius-md)' }}>

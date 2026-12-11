@@ -14,28 +14,8 @@ jest.mock('../../../common/sequences/document-sequence');
 
 describe('PaymentsService settlement ledger integration', () => {
   let service: PaymentsService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-  let allocationService: { recordAllocation: jest.Mock };
-  let auditService: { logAction: jest.Mock };
-  let journalService: { autoPostPayment: jest.Mock };
-  let salesOrdersService: { onPaymentRegistered: jest.Mock };
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    allocationService = {
-      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
-    };
-    auditService = { logAction: jest.fn().mockResolvedValue(undefined) };
-    journalService = {
-      autoPostPayment: jest.fn().mockResolvedValue(undefined),
-    };
-    salesOrdersService = {
-      onPaymentRegistered: jest.fn().mockResolvedValue(undefined),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
       counterparty: {
         findFirst: jest
           .fn()
@@ -96,8 +76,34 @@ describe('PaymentsService settlement ledger integration', () => {
           settlementSide: CounterpartySettlementSide.CUSTOMER,
         }),
       },
-      $transaction: jest.fn(async (callback) => callback(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+  let allocationService: { recordAllocation: jest.Mock };
+  let auditService: { logAction: jest.Mock };
+  let journalService: { autoPostPayment: jest.Mock };
+  let salesOrdersService: { onPaymentRegistered: jest.Mock };
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    allocationService = {
+      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+    };
+    auditService = { logAction: jest.fn().mockResolvedValue(undefined) };
+    journalService = {
+      autoPostPayment: jest.fn().mockResolvedValue(undefined),
+    };
+    salesOrdersService = {
+      onPaymentRegistered: jest.fn().mockResolvedValue(undefined),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

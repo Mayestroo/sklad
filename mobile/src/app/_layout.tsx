@@ -72,6 +72,7 @@ function RootNavigator() {
         <Stack.Screen name="price-edit" options={sheetScreen} />
         <Stack.Screen name="stock-new" options={sheetScreen} />
         <Stack.Screen name="product-new" options={sheetScreen} />
+        <Stack.Screen name="counterparty-form" options={sheetScreen} />
         <Stack.Screen name="deal-form" options={sheetScreen} />
         <Stack.Screen name="act-form" options={sheetScreen} />
         <Stack.Screen name="act-pay" options={sheetScreen} />

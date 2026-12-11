@@ -16,6 +16,7 @@ import { matchesSearch } from '@/components/ui/SearchField';
 import { Database, History } from 'lucide-react';
 import { BACKUPS_MANAGED_BY_NEON_MESSAGE } from '@shared/types';
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS } from '@/lib/platform-labels';
+import { localeText } from '@/lib/constants/statuses';
 
 /** GET /audit-logs */
 interface AuditLogRow {
@@ -37,8 +38,8 @@ const PAGE = 50;
 const FILTER_DEFAULTS = { action: '', signIns: '' };
 
 export default function SecurityPage() {
+  const tx = useTranslations('screens.settingsSecurityPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const [limit, setLimit] = useState(PAGE);
   const auditQuery = useApiQuery<AuditLogRow[]>(`/audit-logs?limit=${limit}`, { keepPrevious: true });
   const auditLogs = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
@@ -52,9 +53,9 @@ export default function SecurityPage() {
   // Group by the local calendar day the time is shown in (not the UTC date).
   const dayKey = (iso: string) => new Date(iso).toDateString();
 
-  const actionLabel = (a: string) => (ACTIONS[a] ? (isRu ? ACTIONS[a].ru : ACTIONS[a].uz) : a);
-  const entityLabel = (e: string) => (ENTITIES[e] ? (isRu ? ENTITIES[e].ru : ENTITIES[e].uz) : e);
-  const userName = (log: AuditLogRow) => (log.user ? `${log.user.firstName} ${log.user.lastName}`.trim() : isRu ? 'Система' : 'Tizim');
+  const actionLabel = (a: string) => (ACTIONS[a] ? localeText(ACTIONS[a], locale) : a);
+  const entityLabel = (e: string) => (ENTITIES[e] ? localeText(ENTITIES[e], locale) : e);
+  const userName = (log: AuditLogRow) => (log.user ? `${log.user.firstName} ${log.user.lastName}`.trim() : tx('tizim'));
 
   const rows = useMemo(
     () =>
@@ -68,7 +69,7 @@ export default function SecurityPage() {
   const th = { padding: '12px', fontWeight: 'var(--font-medium)' } as const;
 
   const filterDefs: FilterDef[] = [
-    { key: 'action', kind: 'select', label: isRu ? 'Действие' : 'Harakat', options: Object.keys(ACTIONS).map((a) => ({ value: a, label: actionLabel(a), count: auditLogs.filter((l) => l.action === a).length })) },
+    { key: 'action', kind: 'select', label: tx('harakat'), options: Object.keys(ACTIONS).map((a) => ({ value: a, label: actionLabel(a), count: auditLogs.filter((l) => l.action === a).length })) },
     // Sign-ins are most of the log; by default the list shows what was changed.
     ...(action ? [] : [{ key: 'signIns', kind: 'toggle', label: tsec('withSignIns') } satisfies FilterDef]),
   ];
@@ -77,15 +78,15 @@ export default function SecurityPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <div style={{ marginBottom: 'calc(-1 * var(--space-5))' }}>
         <PageHeader
-          title={isRu ? 'Безопасность' : 'Xavfsizlik'}
-          subtitle={isRu ? 'Кто, когда и что изменил в системе; где хранятся резервные копии.' : 'Tizimda kim, qachon va nimani o‘zgartirgani; zaxira nusxalar qayerda saqlanadi.'}
+          title={tx('xavfsizlik')}
+          subtitle={tx('tizimdaKimQachonVaNimani')}
         />
       </div>
 
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
           <Database size={18} aria-hidden style={{ color: 'var(--color-text-secondary)' }} />
-          <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Резервные копии' : 'Zaxira nusxalar'}</h2>
+          <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)' }}>{tx('zaxiraNusxalar')}</h2>
         </div>
         <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>{BACKUPS_MANAGED_BY_NEON_MESSAGE[locale]}</p>
       </Card>
@@ -93,12 +94,12 @@ export default function SecurityPage() {
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
           <History size={18} aria-hidden style={{ color: 'var(--color-text-secondary)' }} />
-          <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Журнал действий' : 'Harakatlar jurnali'}</h2>
+          <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)' }}>{tx('harakatlarJurnali')}</h2>
         </div>
 
         {auditLogs.length > 0 && (
           <div style={{ marginBottom: 'var(--space-4)' }}>
-            <FilterBar state={lf} defs={filterDefs} searchPlaceholder={isRu ? 'Пользователь, объект или IP' : 'Foydalanuvchi, obyekt yoki IP'} resultCount={rows.length} />
+            <FilterBar state={lf} defs={filterDefs} searchPlaceholder={tx('foydalanuvchiObyektYokiIp')} resultCount={rows.length} />
           </div>
         )}
 
@@ -107,19 +108,19 @@ export default function SecurityPage() {
         ) : auditQuery.isPending ? (
           <SkeletonRows rows={6} columns={5} />
         ) : auditLogs.length === 0 ? (
-          <EmptyState compact icon={History} title={isRu ? 'Действий пока нет' : 'Hozircha harakatlar yo‘q'} description={isRu ? 'Здесь появятся входы в систему и изменения документов и настроек.' : 'Bu yerda tizimga kirishlar, hujjat va sozlamalar o‘zgarishlari paydo bo‘ladi.'} />
+          <EmptyState compact icon={History} title={tx('hozirchaHarakatlarYoq')} description={tx('buYerdaTizimgaKirishlarHujjat')} />
         ) : rows.length === 0 ? (
-          <EmptyState compact title={isRu ? 'Ничего не найдено' : 'Hech narsa topilmadi'} description={isRu ? 'Измените поиск или действие.' : 'Qidiruv yoki harakatni o‘zgartiring.'} />
+          <EmptyState compact title={tx('hechNarsaTopilmadi')} description={tx('qidiruvYokiHarakatniOzgartiring')} />
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
-                  <th scope="col" style={th}>{isRu ? 'Когда' : 'Qachon'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Пользователь' : 'Foydalanuvchi'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Действие' : 'Harakat'}</th>
-                  <th scope="col" style={th}>{isRu ? 'Объект' : 'Obyekt'}</th>
-                  <th scope="col" style={th}>{isRu ? 'IP-адрес' : 'IP manzil'}</th>
+                  <th scope="col" style={th}>{tx('qachon')}</th>
+                  <th scope="col" style={th}>{tx('foydalanuvchi')}</th>
+                  <th scope="col" style={th}>{tx('harakat')}</th>
+                  <th scope="col" style={th}>{tx('obyekt')}</th>
+                  <th scope="col" style={th}>{tx('ipManzil')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,12 +139,12 @@ export default function SecurityPage() {
                     : []),
                   <tr key={log.id} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
                     <td data-primary style={{ padding: '12px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }} className="tabular-nums">{formatDateTime(log.createdAt, locale)}</td>
-                    <td data-label={isRu ? 'Пользователь' : 'Foydalanuvchi'} style={{ padding: '12px', fontWeight: 'var(--font-medium)' }}>{userName(log)}</td>
-                    <td data-label={isRu ? 'Действие' : 'Harakat'} style={{ padding: '12px' }}>
+                    <td data-label={tx('foydalanuvchi')} style={{ padding: '12px', fontWeight: 'var(--font-medium)' }}>{userName(log)}</td>
+                    <td data-label={tx('harakat')} style={{ padding: '12px' }}>
                       <Badge variant={ACTIONS[log.action]?.variant ?? 'neutral'}>{actionLabel(log.action)}</Badge>
                     </td>
-                    <td data-label={isRu ? 'Объект' : 'Obyekt'} style={{ padding: '12px' }} title={`${log.entityType} ${log.entityId}`}>{entityLabel(log.entityType)}</td>
-                    <td data-label={isRu ? 'IP-адрес' : 'IP manzil'} style={{ padding: '12px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{log.ipAddress || '—'}</td>
+                    <td data-label={tx('obyekt')} style={{ padding: '12px' }} title={`${log.entityType} ${log.entityId}`}>{entityLabel(log.entityType)}</td>
+                    <td data-label={tx('ipManzil')} style={{ padding: '12px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{log.ipAddress || '—'}</td>
                   </tr>,
                 ])}
               </tbody>
@@ -153,8 +154,8 @@ export default function SecurityPage() {
 
         {auditLogs.length >= limit && (
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-4)' }}>
-            <Button variant="outline" size="sm" loading={auditQuery.isFetching} loadingText={isRu ? 'Загрузка…' : 'Yuklanmoqda…'} onClick={() => setLimit((l) => l + PAGE)}>
-              {isRu ? 'Показать ещё' : 'Yana ko‘rsatish'}
+            <Button variant="outline" size="sm" loading={auditQuery.isFetching} loadingText={tx('yuklanmoqda')} onClick={() => setLimit((l) => l + PAGE)}>
+              {tx('yanaKorsatish')}
             </Button>
           </div>
         )}

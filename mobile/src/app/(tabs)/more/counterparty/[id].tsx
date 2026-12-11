@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSession } from '@/lib/session';
 import { useCounterparty, useInvoices } from '@/features/queries';
@@ -26,7 +26,23 @@ export default function CounterpartyDetail() {
 
   return (
     <GroupedScreen refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
-      <Stack.Screen options={{ title: cp.name }} />
+      <Stack.Screen
+        options={{
+          title: cp.name,
+          headerRight: can('sales:edit')
+            ? () => (
+                <Pressable
+                  onPress={() => router.push({ pathname: '/counterparty-form', params: { id: cp.id } })}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.edit')}
+                >
+                  <Text style={[type.body, { color: c.tint }]}>{t('common.edit')}</Text>
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
       <View style={styles.hero}>
         <IconTile name={icons.person} color={c.indigo} size={64} />
         <Text style={[type.title2, { color: c.label, textAlign: 'center' }]}>{cp.name}</Text>

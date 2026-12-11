@@ -16,16 +16,19 @@ jest.mock('../../../common/sequences/document-sequence');
 jest.mock('../../../common/prisma/assert-tenant-owned');
 jest.mock('../../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
   let service: SalesInvoicesService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
+      counterpartyBalance: { findMany: jest.fn() },
       salesInvoice: {
         count: jest.fn(),
         create: jest.fn(),
@@ -41,9 +44,10 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         updateMany: jest.fn(),
         // A return reads the sale lines again inside its posting transaction:
         // mirror the invoice the test set up, without recording a call.
-        findMany: jest.fn(async () => {
+        findMany: jest.fn(async (): Promise<unknown[]> => {
           const impl = prisma.salesInvoice.findFirst.getMockImplementation();
-          const invoice = impl ? await impl({}) : undefined;
+          const invoice = (impl ? await impl({}) : undefined) as
+            { items?: unknown[] } | undefined;
           return invoice?.items ?? [];
         }),
       },
@@ -60,6 +64,8 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         aggregate: jest.fn(),
       },
       productBatch: {
+        delete: jest.fn(),
+        findFirst: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findMany: jest.fn(),
         update: jest.fn(),
@@ -82,6 +88,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         aggregate: jest.fn(),
       },
       product: {
+        count: jest.fn(),
         findFirst: jest.fn(),
         findUnique: jest.fn(),
       },
@@ -119,8 +126,20 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         findUnique: jest.fn(),
       },
       $queryRaw: jest.fn().mockResolvedValue([]),
-      $transaction: jest.fn(async (cb) => cb(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -138,7 +157,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
   describe('1. Draft Creation & Discount Calculation', () => {
     it('should create a draft invoice with accurate subtotal, discount, vat, and total amounts', async () => {
       prisma.salesInvoice.count.mockResolvedValue(0);
-      prisma.salesInvoice.create.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.create.mockImplementation(({ data }) => ({
         id: 'inv-1',
         ...data,
       }));
@@ -185,7 +204,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         totalAmount: 0,
         items: [],
       });
-      prisma.salesInvoice.update.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.update.mockImplementation(({ data }) => ({
         id: 'inv-draft',
         status: SalesDocStatus.DRAFT,
         ...data,
@@ -248,7 +267,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
 
       beforeEach(() => {
         prisma.$queryRaw = jest.fn().mockResolvedValue([{ status: 'DRAFT' }]);
-        prisma.salesInvoice.update.mockImplementation(({ data }: any) => ({
+        prisma.salesInvoice.update.mockImplementation(({ data }) => ({
           id: 'inv-x',
           status: SalesDocStatus.DRAFT,
           ...data,
@@ -330,7 +349,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         service.createInvoice('tenant-1', 'user-1', {
           counterpartyId: 'cust-1',
           warehouseId: 'wh-1',
-          currency: '' as any,
+          currency: '',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
         }),
       ).rejects.toThrow(BadRequestException);
@@ -339,7 +358,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         service.createInvoice('tenant-1', 'user-1', {
           counterpartyId: 'cust-1',
           warehouseId: 'wh-1',
-          currency: 'EUR' as any,
+          currency: 'EUR',
           items: [{ productId: 'p1', quantity: 1, unitPrice: 100 }],
         }),
       ).rejects.toThrow(BadRequestException);
@@ -378,7 +397,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
 
     it('should accept currency USD with valid positive exchangeRate', async () => {
       prisma.salesInvoice.count.mockResolvedValue(0);
-      prisma.salesInvoice.create.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.create.mockImplementation(({ data }) => ({
         id: 'inv-usd',
         ...data,
       }));
@@ -438,7 +457,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
           warehouseId: 'wh-1',
           currency: 'UZS',
           items: [
-            { productId: 'p1', quantity: 1, unitPrice: 'invalid' as any },
+            { productId: 'p1', quantity: 1, unitPrice: 'invalid' as never },
           ],
         }),
       ).rejects.toThrow(BadRequestException);
@@ -555,13 +574,13 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         },
       ]);
 
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `acc-${where.code}`,
         code: where.code,
       }));
       prisma.journalEntry.count.mockResolvedValue(0);
 
-      prisma.salesInvoice.update.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.update.mockImplementation(({ data }) => ({
         ...mockInvoice,
         ...data,
       }));
@@ -678,12 +697,12 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
           purchasePrice: 1_000_000,
         },
       ]);
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `acc-${where.code}`,
         code: where.code,
       }));
       prisma.journalEntry.count.mockResolvedValue(0);
-      prisma.salesInvoice.update.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.update.mockImplementation(({ data }) => ({
         ...invoice,
         ...data,
       }));
@@ -781,7 +800,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         { batchId: 'batch-2', quantity: 4 },
       ]);
 
-      prisma.salesInvoice.update.mockImplementation(({ data }: any) => ({
+      prisma.salesInvoice.update.mockImplementation(({ data }) => ({
         id: 'inv-1',
         ...data,
       }));
@@ -857,7 +876,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
       prisma.salesInvoice.findFirst.mockResolvedValue(originalInvoice);
       prisma.salesInvoice.findUnique.mockResolvedValue(originalInvoice);
 
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `acc-${where.code}`,
         code: where.code,
       }));
@@ -868,7 +887,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         quantity: 5,
       });
 
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => ({
+      prisma.salesReturn.create.mockImplementation(({ data }) => ({
         id: 'sret-1',
         ...data,
       }));
@@ -931,7 +950,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
       });
     });
 
-    const postedInvoiceFor = (items: any[]) => ({
+    const postedInvoiceFor = (items: Record<string, unknown>[]) => ({
       id: 'inv-1',
       tenantId: 'tenant-1',
       counterpartyId: 'cust-1',
@@ -969,7 +988,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
       prisma.salesInvoice.findFirst.mockResolvedValue(invoice);
       prisma.account.findFirst.mockResolvedValue(null);
       prisma.stockLevel.findUnique.mockResolvedValue({ id: 's', quantity: 0 });
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => ({
+      prisma.salesReturn.create.mockImplementation(({ data }) => ({
         id: 'sret-1',
         ...data,
       }));
@@ -1023,7 +1042,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
       );
       prisma.account.findFirst.mockResolvedValue(null);
       prisma.stockLevel.findUnique.mockResolvedValue({ id: 's', quantity: 0 });
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => ({
+      prisma.salesReturn.create.mockImplementation(({ data }) => ({
         id: 'sret-1',
         ...data,
       }));
@@ -1157,7 +1176,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         returns: [],
       });
       prisma.salesReturn.count.mockResolvedValue(0);
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => ({
+      prisma.salesReturn.create.mockImplementation(({ data }) => ({
         id: 'sret-draft',
         ...data,
       }));
@@ -1233,7 +1252,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         returns: [],
       });
       prisma.salesReturn.count.mockResolvedValue(0);
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => ({
+      prisma.salesReturn.create.mockImplementation(({ data }) => ({
         id: 'sret-draft',
         ...data,
       }));
@@ -1288,7 +1307,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         ],
       });
       prisma.salesReturn.count.mockResolvedValue(0);
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => ({
+      prisma.salesReturn.create.mockImplementation(({ data }) => ({
         id: 'sret-draft',
         ...data,
       }));
@@ -1311,7 +1330,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
     });
 
     it('should route defective items to defect warehouse on confirm', async () => {
-      prisma.salesReturn.update.mockImplementation(({ where, data }: any) => ({
+      prisma.salesReturn.update.mockImplementation(({ where, data }) => ({
         id: where.id,
         ...data,
       }));
@@ -1449,8 +1468,9 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
 
     it('cancelling a posted USD return with VAT reverses the posting in UZS, line by line', async () => {
       // In-memory journal so post + cancel can be checked as a ledger.
-      const journal: any[] = [];
-      prisma.journalEntry.create.mockImplementation(({ data }: any) => {
+      const journal: Array<Record<string, unknown> & { lines: PostedLine[] }> =
+        [];
+      prisma.journalEntry.create.mockImplementation(({ data }) => {
         const entry = {
           id: `je-${journal.length + 1}`,
           ...data,
@@ -1459,17 +1479,26 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         journal.push(entry);
         return entry;
       });
-      prisma.journalEntry.findMany = jest.fn(({ where }: any) =>
-        journal.filter(
-          (e) =>
-            e.tenantId === where.tenantId &&
-            e.sourceDocType === where.sourceDocType &&
-            e.sourceDocId === where.sourceDocId,
-        ),
+      prisma.journalEntry.findMany = jest.fn(
+        ({
+          where,
+        }: {
+          where: {
+            tenantId: string;
+            sourceDocType: string;
+            sourceDocId: string;
+          };
+        }) =>
+          journal.filter(
+            (e) =>
+              e.tenantId === where.tenantId &&
+              e.sourceDocType === where.sourceDocType &&
+              e.sourceDocId === where.sourceDocId,
+          ),
       );
       prisma.productBatch.findFirst = jest.fn().mockResolvedValue(null);
       prisma.productBatch.delete = jest.fn();
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `acc-${where.code}`,
         code: where.code,
       }));
@@ -1491,8 +1520,8 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         totalAmount: 1120,
       });
       prisma.stockLevel.findUnique.mockResolvedValue({ id: 's', quantity: 0 });
-      let posted: any;
-      prisma.salesReturn.create.mockImplementation(({ data }: any) => {
+      let posted: Record<string, unknown> | undefined;
+      prisma.salesReturn.create.mockImplementation(({ data }) => {
         posted = { id: 'sret-usd', ...data, items: data.items.create };
         return posted;
       });
@@ -1539,7 +1568,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
       expect(reversal.entryDate).toEqual(new Date('2026-03-15'));
       expect(reversal.sourceDocId).toBe('sret-usd');
       expect(reversal.lines).toHaveLength(postingLines.length);
-      postingLines.forEach((line: any, i: number) => {
+      postingLines.forEach((line: PostedLine, i: number) => {
         expect(reversal.lines[i]).toEqual(
           expect.objectContaining({
             debitAccountId: line.creditAccountId,
@@ -1549,7 +1578,7 @@ describe('SalesInvoicesService Unit & Invariant Test Suite', () => {
         );
       });
 
-      const balance = new Map<string, number>();
+      const balance = new Map<string | null | undefined, number>();
       for (const entry of journal) {
         for (const l of entry.lines) {
           balance.set(

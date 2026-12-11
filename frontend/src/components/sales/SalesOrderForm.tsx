@@ -16,9 +16,10 @@ import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { SelectOption } from '@/components/ui/Select';
-import { formatCurrency, getLocalizedName, errorMessage } from '@/lib/utils';
+import { formatCurrency, getLocalizedName, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
 import {
   ORDER_STATUS_LABELS,
+  localeText,
 } from '@/lib/constants/statuses';
 import {
   ArrowLeft,
@@ -51,6 +52,7 @@ import { toast } from '@/context/ToastContext';
 import { useSalesDefaultCurrency } from '@/hooks/useSalesDefaultCurrency';
 import { initialDocumentCurrency } from '@/lib/sales-currency';
 import { convertSalePriceToDocumentCurrency } from '@/lib/sales-pricing';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 // Re-export ORDER_STATUS_LABELS for backward compatibility
 export { ORDER_STATUS_LABELS };
@@ -61,8 +63,8 @@ export interface SalesOrderFormProps {
 }
 
 export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
+  const tr = useTranslations('screens.SalesOrderForm');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const tf = useTranslations('rd.docForm');
   const { token, company, hasPermission } = useAuth();
@@ -82,27 +84,19 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     products,
     sellers,
     warehouses: initialWarehouses,
-  } = useDocumentDropdowns({
-    token: token || undefined,
-    tenantId: company?.id,
-    locale,
-  });
+  } = useDocumentDropdowns();
 
   // Local state for dynamically added counterparties/warehouses from drawers
-  const [counterparties, setCounterparties] = useState<CounterpartyDropdownItem[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseDropdownItem[]>([]);
-
-  useEffect(() => {
-    if (initialCounterparties.length > 0 && counterparties.length === 0) {
-      setCounterparties(initialCounterparties);
-    }
-  }, [initialCounterparties, counterparties.length]);
-
-  useEffect(() => {
-    if (initialWarehouses.length > 0 && warehouses.length === 0) {
-      setWarehouses(initialWarehouses);
-    }
-  }, [initialWarehouses, warehouses.length]);
+  const [addedCounterparties, setAddedCounterparties] = useState<CounterpartyDropdownItem[]>([]);
+  const [addedWarehouses, setAddedWarehouses] = useState<WarehouseDropdownItem[]>([]);
+  const counterparties = useMemo(
+    () => [...addedCounterparties.filter((a) => !initialCounterparties.some((c) => c.id === a.id)), ...initialCounterparties],
+    [addedCounterparties, initialCounterparties],
+  );
+  const warehouses = useMemo(
+    () => [...addedWarehouses.filter((a) => !initialWarehouses.some((w) => w.id === a.id)), ...initialWarehouses],
+    [addedWarehouses, initialWarehouses],
+  );
 
   // Order state
   const [orderId] = useState<string | null>(initialData?.id || null);
@@ -115,7 +109,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   const [exchangeRate, setExchangeRate] = useState<number | string>(
     initialData?.exchangeRate !== undefined
       ? Number(initialData.exchangeRate)
-      : initialDocumentCurrency(initialData?.currency, salesDefault) === 'UZS' ? 1 : '',
+      : initialDocumentCurrency(initialData?.currency, salesDefault) === LEDGER_CURRENCY ? 1 : '',
   );
   const [paymentCondition, setPaymentCondition] = useState<'PREPAID_100' | 'PARTIAL' | 'CREDIT'>(
     initialData?.paymentCondition || 'PREPAID_100'
@@ -152,12 +146,12 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
 
-  useEffect(() => {
+  useSyncOnChange([defaultCurrency, mode, isDirty], () => {
     if (mode === 'create' && !isDirty) {
       setCurrency(defaultCurrency);
-      setExchangeRate(defaultCurrency === 'UZS' ? 1 : '');
+      setExchangeRate(defaultCurrency === LEDGER_CURRENCY ? 1 : '');
     }
-  }, [defaultCurrency, mode, isDirty]);
+  });
 
   // Quick Add Drawers
   const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
@@ -188,13 +182,13 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   // Drawer handlers
   const handleCustomerAdded = (newCustomer: { id: string; name: string; type: string; balancesByCurrency?: CounterpartyDropdownItem['balancesByCurrency'] }) => {
     markDirty();
-    setCounterparties((prev) => [newCustomer, ...prev]);
+    setAddedCounterparties((prev) => [newCustomer, ...prev]);
     setCounterpartyId(newCustomer.id);
   };
 
   const handleWarehouseAdded = (newWarehouse: { id: string; name: string | Record<string, string> }) => {
     markDirty();
-    setWarehouses((prev) => [newWarehouse, ...prev]);
+    setAddedWarehouses((prev) => [newWarehouse, ...prev]);
     setWarehouseId(newWarehouse.id);
   };
 
@@ -263,7 +257,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   const handleCurrencyChange = (newCurr: string) => {
     markDirty();
     setCurrency(newCurr);
-    const newRate = newCurr === 'UZS' ? 1 : currency === 'UZS' ? '' : exchangeRate;
+    const newRate = newCurr === LEDGER_CURRENCY ? 1 : currency === LEDGER_CURRENCY ? '' : exchangeRate;
     setExchangeRate(newRate);
     setItems((prev) =>
       prev.map((row) => {
@@ -313,7 +307,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     if (field === 'productId') {
       const selected = products.find((product) => product.id === val);
       setError(selected && Number(selected.salePrice) > 0 && !selected.salePriceCurrency
-        ? (isRu ? 'У выбранного товара не указана валюта цены продажи. Укажите цену вручную или исправьте карточку товара.' : 'Tanlangan tovar sotuv narxi valyutasi belgilanmagan. Narxni qo‘lda kiriting yoki tovar kartasini tuzating.')
+        ? (tr('tanlanganTovarSotuvNarxiValyutasi'))
         : null);
     } else if (field === 'unitPrice') {
       setError(null);
@@ -367,45 +361,43 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   const handleSave = async () => {
     setError(null);
     if (!counterpartyId) {
-      setError(isRu ? 'Выберите клиента' : 'Mijozni tanlang');
+      setError(tr('mijozniTanlang'));
       return;
     }
     if (!effectiveWarehouseId) {
-      setError(isRu ? 'Выберите склад' : 'Omborni tanlang');
+      setError(tr('omborniTanlang'));
       return;
     }
     if (!currency) {
-      setError(isRu ? 'Выберите валюту' : 'Valyutani tanlang');
+      setError(tr('valyutaniTanlang'));
       return;
     }
-    if (currency !== 'UZS') {
+    if (currency !== LEDGER_CURRENCY) {
       const rateNum = Number(exchangeRate);
       if (exchangeRate === '' || !Number.isFinite(rateNum) || rateNum <= 0) {
-        setError(isRu ? 'Курс валюты должен быть больше 0' : 'Valyuta kursi 0 dan katta bo‘lishi shart');
+        setError(tr('valyutaKursi0DanKatta'));
         return;
       }
     }
 
     const validItems = items.filter((i) => i.productId && Number(i.quantity) > 0);
     if (validItems.length === 0) {
-      setError(isRu ? 'Добавьте хотя бы один товар' : 'Kamida bitta tovar kiriting');
+      setError(tr('kamidaBittaTovarKiriting'));
       return;
     }
 
     for (const i of validItems) {
       if (isNaN(Number(i.quantity)) || Number(i.quantity) <= 0) {
-        setError(isRu ? 'Количество товара должно быть больше 0' : 'Tovar miqdori 0 dan katta bo‘lishi shart');
+        setError(tr('tovarMiqdori0DanKatta'));
         return;
       }
       if (isNaN(Number(i.unitPrice)) || Number(i.unitPrice) < 0) {
-        setError(isRu ? 'Цена товара не может быть отрицательной' : 'Tovar narxi manfiy bo‘lishi mumkin emas');
+        setError(tr('tovarNarxiManfiyBolishiMumkin'));
         return;
       }
       const product = products.find((item) => item.id === i.productId);
       if (product && Number(product.salePrice) > 0 && !product.salePriceCurrency && Number(i.unitPrice) === 0) {
-        setError(isRu
-          ? 'У выбранного товара не указана валюта цены продажи. Введите цену вручную или исправьте карточку товара.'
-          : 'Tanlangan tovar sotuv narxi valyutasi belgilanmagan. Narxni qo‘lda kiriting yoki tovar kartasini tuzating.');
+        setError(tr('tanlanganTovarSotuvNarxiValyutasi2'));
         return;
       }
     }
@@ -417,7 +409,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         counterpartyId,
         warehouseId: effectiveWarehouseId,
         currency,
-        exchangeRate: currency === 'UZS' ? 1 : Number(exchangeRate),
+        exchangeRate: currency === LEDGER_CURRENCY ? 1 : Number(exchangeRate),
         paymentCondition,
         requiredPaymentPercent: paymentCondition === 'PARTIAL' ? Number(requiredPaymentPercent) : undefined,
         deliveryDate: deliveryDate ? new Date(deliveryDate).toISOString() : undefined,
@@ -466,7 +458,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     } catch (err: unknown) {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : '';
-      setError(errMsg || (isRu ? 'Ошибка сохранения заказа' : 'Buyurtmani saqlashda xatolik'));
+      setError(errMsg || (tr('buyurtmaniSaqlashdaXatolik')));
     } finally {
       setLoading(false);
     }
@@ -495,7 +487,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     } catch (err: unknown) {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : '';
-      setError(errMsg || (isRu ? 'Ошибка перехода статуса' : 'Holatni o‘zgartirishda xatolik yuz berdi'));
+      setError(errMsg || (tr('holatniOzgartirishdaXatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
@@ -523,7 +515,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     } catch (err: unknown) {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : '';
-      setError(errMsg || (isRu ? 'Ошибка завершения заказа' : 'Buyurtmani yakunlashda xatolik'));
+      setError(errMsg || (tr('buyurtmaniYakunlashdaXatolik')));
     } finally {
       setLoading(false);
     }
@@ -551,7 +543,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     } catch (err: unknown) {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : '';
-      setError(errMsg || (isRu ? 'Ошибка обновления статуса' : 'Statusni yangilashda xatolik yuz berdi'));
+      setError(errMsg || (tr('statusniYangilashdaXatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
@@ -560,13 +552,11 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   const handleBackNavigation = async () => {
     if (isDirty) {
       const confirmed = await confirm({
-        title: isRu ? 'Несохраненные изменения' : 'Saqlanmagan o‘zgarishlar',
-        description: isRu
-          ? 'У вас есть несохраненные изменения. Вы уверены, что хотите выйти?'
-          : 'Sizda saqlanmagan o‘zgarishlar bor. Haqiqatan ham chiqib ketmoqchimisiz?',
+        title: tr('saqlanmaganOzgarishlar'),
+        description: tr('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
         variant: 'warning',
-        confirmText: isRu ? 'Выйти' : 'Chiqish',
-        cancelText: isRu ? 'Остаться' : 'Qolish',
+        confirmText: tr('chiqish'),
+        cancelText: tr('qolish'),
       });
       if (!confirmed) return;
     }
@@ -587,13 +577,11 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
             e.preventDefault();
             e.stopPropagation();
             confirm({
-              title: isRu ? 'Несохраненные изменения' : 'Saqlanmagan o‘zgarishlar',
-              description: isRu
-                ? 'У вас есть несохраненные изменения. Вы уверены, что хотите выйти?'
-                : 'Sizda saqlanmagan o‘zgarishlar bor. Haqiqatan ham chiqib ketmoqchimisiz?',
+              title: tr('saqlanmaganOzgarishlar'),
+              description: tr('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
               variant: 'warning',
-              confirmText: isRu ? 'Выйти' : 'Chiqish',
-              cancelText: isRu ? 'Остаться' : 'Qolish',
+              confirmText: tr('chiqish'),
+              cancelText: tr('qolish'),
             }).then((confirmed) => {
               if (confirmed) {
                 setIsDirty(false);
@@ -609,18 +597,16 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
 
     document.addEventListener('click', handleAnchorClick, true);
     return () => document.removeEventListener('click', handleAnchorClick, true);
-  }, [isDirty, isRu, confirm, router]);
+  }, [isDirty, tr, confirm, router]);
 
   const handleDeleteOrder = async () => {
     if (!initialData?.id || !token || !company) return;
     const confirmed = await confirm({
-      title: isRu ? 'Удаление заказа' : 'Buyurtmani o‘chirish',
-      description: isRu
-        ? 'Вы уверены, что хотите безвозвратно удалить этот заказ?'
-        : "Haqiqatan ham bu buyurtmani butunlay o'chirib tashlamoqchimisiz?",
+      title: tr('buyurtmaniOchirish'),
+      description: tr('haqiqatanHamBuBuyurtmaniButunlay'),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tr('ochirish'),
+      cancelText: tr('bekorQilish'),
     });
     if (!confirmed) return;
 
@@ -634,10 +620,10 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         locale,
       });
       setIsDirty(false);
-      toast.success(isRu ? 'Заказ успешно удален' : 'Buyurtma muvaffaqiyatli o‘chirildi');
+      toast.success(tr('buyurtmaMuvaffaqiyatliOchirildi'));
       router.push('/sales/orders');
     } catch (err) {
-      const msg = errorMessage(err) || (isRu ? 'Ошибка удаления заказа' : "Buyurtmani o'chirishda xatolik");
+      const msg = errorMessage(err) || (tr('buyurtmaniOchirishdaXatolik'));
       setError(msg);
       toast.error(msg);
       setLoading(false);
@@ -657,9 +643,9 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     description: (() => {
       const balance = c.balancesByCurrency?.find((item) => item.currency === currency)?.customerDebt ?? 0;
       const position = balance > 0
-        ? `${isRu ? 'Долг' : 'Qarz'}: ${formatCurrency(balance, locale, currency)}`
+        ? `${tr('qarz')}: ${formatCurrency(balance, locale, currency)}`
         : balance < 0
-          ? `${isRu ? 'Аванс' : 'Avans'}: ${formatCurrency(Math.abs(balance), locale, currency)}`
+          ? `${tr('avans')}: ${formatCurrency(Math.abs(balance), locale, currency)}`
           : '';
       return [c.phone, position].filter(Boolean).join(' · ') || undefined;
     })(),
@@ -700,20 +686,18 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
             onClick={handleBackNavigation}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <ArrowLeft size={18} /> {isRu ? 'К списку заказов' : 'Buyurtmalar ro‘yxatiga'}
+            <ArrowLeft size={18} /> {tr('buyurtmalarRoyxatiga')}
           </Button>
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2) var(--space-3)', flexWrap: 'wrap' }}>
               <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
                 {mode === 'create' && !orderNumber
-                  ? isRu
-                    ? 'Новый заказ покупателя'
-                    : 'Yangi xaridor buyurtmasi'
-                  : `${isRu ? 'Заказ покупателя' : 'Xaridor buyurtmasi'} ${orderNumber}`}
+                  ? tr('yangiXaridorBuyurtmasi')
+                  : `${tr('xaridorBuyurtmasi')} ${orderNumber}`}
               </h1>
               <Badge variant={statusMeta.variant as ComponentProps<typeof Badge>['variant']}>
-                {isRu ? statusMeta.ru : statusMeta.uz}
+                {localeText(statusMeta, locale)}
               </Badge>
             </div>
           </div>
@@ -727,7 +711,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               onClick={() => setIsPayOpen(true)}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <CreditCard size={16} /> {isRu ? 'Принять оплату' : 'To‘lov qabul qilish'}
+              <CreditCard size={16} /> {tr('tolovQabulQilish')}
             </Button>
           )}
 
@@ -737,7 +721,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Send size={16} /> {isRu ? 'Отправить на согласование' : 'Tasdiqlashga yuborish'}
+              <Send size={16} /> {tr('tasdiqlashgaYuborish')}
             </Button>
           )}
 
@@ -748,7 +732,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
                 disabled={loading}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <CheckCircle2 size={16} /> {isRu ? 'Согласовать' : 'Tasdiqlash'}
+                <CheckCircle2 size={16} /> {tr('tasdiqlash')}
               </Button>
               <Button
                 variant="danger-outline"
@@ -756,7 +740,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
                 disabled={loading}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <XCircle size={16} /> {isRu ? 'Отклонить' : 'Rad etish'}
+                <XCircle size={16} /> {tr('radEtish')}
               </Button>
             </>
           )}
@@ -767,7 +751,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Factory size={16} /> {isRu ? 'В производство' : 'Ishlab chiqarishga'}
+              <Factory size={16} /> {tr('ishlabChiqarishga')}
             </Button>
           )}
 
@@ -778,7 +762,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <CheckCircle2 size={16} /> {isRu ? 'Принять на складе' : 'Omborga qabul qilish'}
+              <CheckCircle2 size={16} /> {tr('omborgaQabulQilish')}
             </Button>
           )}
 
@@ -788,7 +772,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <PackageCheck size={16} /> {isRu ? 'В сборку' : 'Yig‘uvga olish'}
+              <PackageCheck size={16} /> {tr('yiguvgaOlish')}
             </Button>
           )}
 
@@ -798,7 +782,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <CheckCircle2 size={16} /> {isRu ? 'Готов к отгрузке' : 'Jo‘natishga tayyor'}
+              <CheckCircle2 size={16} /> {tr('jonatishgaTayyor')}
             </Button>
           )}
 
@@ -808,7 +792,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Truck size={16} /> {isRu ? (orderStatus === 'PARTIALLY_SHIPPED' ? 'Отгрузить еще' : 'Отгрузить') : (orderStatus === 'PARTIALLY_SHIPPED' ? 'Keyingi chiqim (jo‘natish)' : 'Ombordan chiqim (jo‘natish)')}
+              <Truck size={16} /> {orderStatus === 'PARTIALLY_SHIPPED' ? tr('shipMore') : tr('ship')}
             </Button>
           )}
 
@@ -820,7 +804,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <PackageCheck size={16} /> {isRu ? 'Лист сборки' : 'Yig‘uv varaqasi'}
+              <PackageCheck size={16} /> {tr('yiguvVaraqasi')}
             </Button>
           )}
 
@@ -832,7 +816,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Printer size={16} /> {isRu ? 'Накладная' : 'Yuk xati'}
+              <Printer size={16} /> {tr('yukXati')}
             </Button>
           )}
 
@@ -842,7 +826,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <CheckCheck size={16} /> {isRu ? 'Завершить' : 'Yakunlash'}
+              <CheckCheck size={16} /> {tr('yakunlash')}
             </Button>
           )}
 
@@ -853,7 +837,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <XCircle size={16} /> {isRu ? 'Отменить' : 'Bekor qilish'}
+              <XCircle size={16} /> {tr('bekorQilish2')}
             </Button>
           )}
 
@@ -864,7 +848,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Save size={16} /> {isRu ? 'Сохранить' : 'Saqlash'}
+              <Save size={16} /> {tr('saqlash')}
             </Button>
           )}
 
@@ -874,9 +858,9 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
               onClick={handleDeleteOrder}
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-              title={isRu ? 'Удалить заказ' : "Buyurtmani o'chirish"}
+              title={tr('buyurtmaniOchirish2')}
             >
-              <Trash2 size={16} /> {isRu ? 'Удалить' : "O'chirish"}
+              <Trash2 size={16} /> {tr('ochirish2')}
             </Button>
           )}
 
@@ -885,7 +869,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
             onClick={() => window.print()}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <Printer size={16} /> {isRu ? 'Печать' : 'Chop etish'}
+            <Printer size={16} /> {tr('chopEtish')}
           </Button>
         </div>
       </div>
@@ -902,7 +886,6 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
       <div className="doc-main">
       {/* Primary General Info */}
       <OrderGeneralInfo
-        locale={locale}
         isLocked={isLocked}
         counterpartyId={counterpartyId}
         onCounterpartyChange={handleCounterpartySelect}
@@ -953,12 +936,12 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         <summary>{tIn('mijozga_qoshimcha_summa')}</summary>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-4)', alignItems: 'end', paddingTop: 'var(--space-3)' }}>
           <MoneyInput
-            label={isRu ? `Дополнительная сумма покупателю (${currency})` : `Qo‘shimcha summa (${currency})`}
+            label={tr('qoshimchaSumma', { currency: String(currency) })}
             value={additionalChargeAmount}
             onValueChange={(value) => { markDirty(); setAdditionalChargeAmount(value); }}
           />
           <Input
-            label={isRu ? 'НДС на доплату, %' : 'Qo‘shimcha QQS, %'}
+            label={tr('qoshimchaQqs')}
             type="text"
             inputMode="decimal"
             value={additionalChargeVatRate}
@@ -989,14 +972,14 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
             items={[
               { label: tf('ckCustomer'), done: Boolean(counterpartyId) },
               { label: tf('ckWarehouse'), done: Boolean(effectiveWarehouseId) },
-              { label: currency && currency !== 'UZS' ? tf('ckCurrencyRate') : tf('ckCurrency'), done: Boolean(currency) && (currency === 'UZS' || Number(exchangeRate) > 0) },
+              { label: currency && currency !== LEDGER_CURRENCY ? tf('ckCurrencyRate') : tf('ckCurrency'), done: Boolean(currency) && (currency === LEDGER_CURRENCY || Number(exchangeRate) > 0) },
               { label: tf('ckLines'), done: items.some((i) => i.productId) },
               { label: tf('ckQty'), done: items.some((i) => i.productId) && items.filter((i) => i.productId).every((i) => Number(i.quantity) > 0) },
               { label: tf('ckPrice'), done: items.some((i) => i.productId) && items.filter((i) => i.productId).every((i) => Number(i.unitPrice) > 0) },
             ]}
           />
           <Button onClick={handleSave} loading={loading} style={{ width: '100%' }}>
-            {!loading && <Save size={16} aria-hidden />} {isRu ? 'Сохранить' : 'Saqlash'}
+            {!loading && <Save size={16} aria-hidden />} {tr('saqlash')}
           </Button>
           <p className="doc-aside-hint">{tf('orderHint')}</p>
         </Card>

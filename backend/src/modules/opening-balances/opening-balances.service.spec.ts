@@ -17,16 +17,18 @@ jest.mock('../../common/sequences/document-sequence');
 jest.mock('../../common/prisma/assert-tenant-owned');
 jest.mock('../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
   let service: OpeningBalancesService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
       openingBalanceDocument: {
         findFirst: jest.fn(),
         findMany: jest.fn(),
@@ -36,6 +38,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       openingBalanceLine: {
+        findFirst: jest.fn(),
         createMany: jest.fn(),
         deleteMany: jest.fn(),
       },
@@ -64,6 +67,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         updateMany: jest.fn(),
       },
       fixedAsset: {
+        findMany: jest.fn(),
         update: jest.fn(),
       },
       account: {
@@ -81,8 +85,20 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         create: jest.fn(),
         deleteMany: jest.fn(),
       },
-      $transaction: jest.fn(async (cb) => cb(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -103,7 +119,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
   describe('Document Creation & Balance Calculation', () => {
     it('should create draft document and calculate metrics accurately', async () => {
       prisma.openingBalanceDocument.findFirst.mockResolvedValue(null);
-      prisma.openingBalanceDocument.create.mockImplementation((args: any) => ({
+      prisma.openingBalanceDocument.create.mockImplementation((args) => ({
         id: 'doc-1',
         ...args.data,
       }));
@@ -203,7 +219,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
       ).rejects.toThrow(BadRequestException);
       expect(prisma.openingBalanceDocument.create).not.toHaveBeenCalled();
 
-      prisma.openingBalanceDocument.create.mockImplementation((args: any) => ({
+      prisma.openingBalanceDocument.create.mockImplementation((args) => ({
         id: 'doc-2',
         ...args.data,
       }));
@@ -216,7 +232,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
 
     it('stores an inventory amount as quantity × unit cost, whatever total was typed', async () => {
       prisma.openingBalanceDocument.findFirst.mockResolvedValue(null);
-      prisma.openingBalanceDocument.create.mockImplementation((args: any) => ({
+      prisma.openingBalanceDocument.create.mockImplementation((args) => ({
         id: 'doc-3',
         ...args.data,
       }));
@@ -291,7 +307,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         accountType: 'USD_CASH',
         currency: 'USD',
       });
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `account-${where.code}`,
         code: where.code,
       }));
@@ -434,7 +450,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
           { id: 'fa-1', initialCost: 1000, accumulatedDepreciation: 400 },
         ]);
       prisma.openingBalanceLine.findFirst = jest.fn().mockResolvedValue(null);
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `account-${where.code}`,
         code: where.code,
       }));
@@ -445,7 +461,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
 
       const lines =
         prisma.journalEntry.create.mock.calls[0][0].data.lines.create;
-      const pairs = lines.map((l: any) => [
+      const pairs = lines.map((l: PostedLine) => [
         l.debitAccountId,
         l.creditAccountId,
         l.amount,
@@ -464,7 +480,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         ]),
       );
       const net00 = lines.reduce(
-        (sum: number, l: any) =>
+        (sum: number, l: PostedLine) =>
           sum +
           (l.debitAccountId === 'account-00' ? l.amount : 0) -
           (l.creditAccountId === 'account-00' ? l.amount : 0),
@@ -493,7 +509,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         ],
       };
       prisma.openingBalanceDocument.findFirst.mockResolvedValue(doc);
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `account-${where.code}`,
         code: where.code,
       }));
@@ -546,7 +562,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         ],
       };
       prisma.openingBalanceDocument.findFirst.mockResolvedValue(doc);
-      prisma.account.findFirst.mockImplementation(({ where }: any) =>
+      prisma.account.findFirst.mockImplementation(({ where }) =>
         where.code === '8330' ? null : { id: `account-${where.code}` },
       );
 
@@ -615,7 +631,7 @@ describe('OpeningBalancesService Unit & Invariant Test Suite', () => {
         accountType: 'UZS_CASH',
         currency: 'UZS',
       });
-      prisma.account.findFirst.mockImplementation(({ where }: any) => ({
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
         id: `account-${where.code}`,
         code: where.code,
       }));

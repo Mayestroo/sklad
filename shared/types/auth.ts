@@ -1,4 +1,4 @@
-import { SupportedLocale } from './i18n';
+import { SupportedLocale, type TranslatableField } from './i18n';
 import { Company, User } from './tenant';
 
 export interface JwtPayload {
@@ -42,7 +42,7 @@ export interface AuthResponse {
   };
   company?: {
     id: string;
-    name: any;
+    name: TranslatableField;
     slug: string;
     status: string;
     defaultLanguage: string;

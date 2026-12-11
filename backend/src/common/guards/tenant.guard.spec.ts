@@ -13,10 +13,10 @@ describe('TenantGuard', () => {
   });
 
   const createMockContext = (
-    user?: any,
+    user?: unknown,
     headers: Record<string, string> = {},
   ): ExecutionContext => {
-    const request: any = {
+    const request = {
       user,
       headers: { ...headers },
     };

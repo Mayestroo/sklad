@@ -1,4 +1,5 @@
 import {
+  Logger,
   ExceptionFilter,
   Catch,
   ArgumentsHost,
@@ -8,6 +9,7 @@ import {
 import { Request, Response } from 'express';
 import { translateValidationMessages } from './validation-message';
 import { knownPrismaError } from './prisma-error';
+import { pathForLog } from '../logging/app-logger';
 
 const ERROR_MESSAGES: Record<string, Record<string, string>> = {
   UNAUTHORIZED: {
@@ -38,6 +40,8 @@ const ERROR_MESSAGES: Record<string, Record<string, string>> = {
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger('HttpExceptionFilter');
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -49,7 +53,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const prismaError = knownPrismaError(exception, locale);
     if (prismaError) {
       if (prismaError.status >= 500) {
-        console.error('[PRISMA]', request.method, request.url, exception);
+        this.logServerError(request, prismaError.status, exception);
       }
       response.status(prismaError.status).json({
         statusCode: prismaError.status,
@@ -66,13 +70,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    if (status === 500) {
-      console.error(
-        '🔥 [500 ERROR IN HANDLER]',
-        request.method,
-        request.url,
-        exception,
-      );
+    if (status >= 500) {
+      this.logServerError(request, status, exception);
     }
 
     const exceptionResponse =
@@ -104,6 +103,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.url,
     });
+  }
+
+  /**
+   * One error line per failed request: method, path without the query
+   * string, status, and the stack. Never the request body or headers.
+   */
+  private logServerError(
+    request: Request,
+    status: number,
+    exception: unknown,
+  ): void {
+    const reason =
+      exception instanceof Error ? exception.message : String(exception);
+    this.logger.error(
+      `${request.method} ${pathForLog(request.url)} → ${status}: ${reason}`,
+      exception instanceof Error ? exception.stack : undefined,
+    );
   }
 
   private getLocalizedMessage(status: number, locale: string): string {

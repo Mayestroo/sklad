@@ -3,7 +3,7 @@
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -40,9 +40,9 @@ export function PaySalesInvoiceModal({
   invoice,
   onSuccess,
 }: PaySalesInvoiceModalProps) {
+  const tr = useTranslations('screens.PaySalesInvoiceModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const [cashAccountId, setCashAccountId] = useState<string>('');
   const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
@@ -109,9 +109,9 @@ export function PaySalesInvoiceModal({
     : cashAccountOptions[0]?.value || '';
 
   const methodOptions: SelectOption[] = [
-    { value: 'CASH', label: isRu ? 'Наличные (Касса)' : 'Naqd pul (Kassa)' },
-    { value: 'BANK_TRANSFER', label: isRu ? 'Банковский перевод (Р/С)' : 'Bank o‘tkazmasi (H/R)' },
-    { value: 'CARD', label: isRu ? 'Банковская карта (Терминал)' : 'Bank kartasi (Terminal)' },
+    { value: 'CASH', label: tr('naqdPulKassa') },
+    { value: 'BANK_TRANSFER', label: tr('bankOtkazmasiHR') },
+    { value: 'CARD', label: tr('bankKartasiTerminal') },
     { value: 'CLICK', label: 'Click' },
     { value: 'PAYME', label: 'Payme' },
   ];
@@ -119,15 +119,15 @@ export function PaySalesInvoiceModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || amount <= 0) {
-      setError(isRu ? 'Укажите сумму оплаты' : 'To‘lov summasini kiriting');
+      setError(tr('tolovSummasiniKiriting'));
       return;
     }
     if (!selectedCashAccountId) {
-      setError(isRu ? 'Выберите счет в валюте накладной' : 'Faktura valyutasidagi hisobni tanlang');
+      setError(tr('fakturaValyutasidagiHisobniTanlang'));
       return;
     }
     if (invoice.currency === 'USD' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
-      setError(isRu ? 'Укажите курс оплаты: UZS за 1 USD' : 'To‘lov kursini kiriting: 1 USD uchun UZS');
+      setError(tr('tolovKursiniKiriting1Usd'));
       return;
     }
 
@@ -158,7 +158,7 @@ export function PaySalesInvoiceModal({
       console.error(err);
       setError(err instanceof Error && err.message
         ? err.message
-        : isRu ? 'Ошибка при проведении оплаты' : 'To‘lovni amalga oshirishda xatolik yuz berdi');
+        : tr('tolovniAmalgaOshirishdaXatolikYuz'));
     } finally {
       setLoading(false);
     }
@@ -168,15 +168,15 @@ export function PaySalesInvoiceModal({
     <Modal icon={<Wallet size={20} />}
       isOpen={isOpen}
       onClose={handleClose}
-      title={isRu ? `Принять оплату — ${invoice.invoiceNumber}` : `To‘lov qabul qilish — ${invoice.invoiceNumber}`}
+      title={tr('tolovQabulQilish', { invoiceNumber: String(invoice.invoiceNumber) })}
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={handleClose} disabled={loading}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button type="submit" form="pay-sales-invoice-modal-form" disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <CreditCard size={16} />
-            {loading ? (isRu ? 'Проведение...' : 'Bajarilmoqda...') : (isRu ? 'Принять оплату' : 'To‘lovni qabul qilish')}
+            {loading ? (tr('bajarilmoqda')) : (tr('tolovniQabulQilish'))}
           </Button>
         </>
       }
@@ -216,43 +216,41 @@ export function PaySalesInvoiceModal({
           }}
         >
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Общая сумма' : 'Jami summa'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{tr('jamiSumma')}</div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: 2 }} className="tabular-nums">
               {formatCurrency(Number(invoice.totalAmount || 0), locale, invoice.currency)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Оплачено' : 'To‘langan'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{tr('tolangan')}</div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-success-700)', marginTop: 2 }} className="tabular-nums">
               {formatCurrency(Number(invoice.paidAmount || 0), locale, invoice.currency)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Остаток долга' : 'Qoldiq qarz'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{tr('qoldiqQarz')}</div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--color-error-700)', marginTop: 2 }} className="tabular-nums">
               {formatCurrency(remaining, locale, invoice.currency)}
             </div>
           </div>
         </div>
 
-        {/* Cash Desk Selector (1C Kassa) */}
+        {/* Cash account selector */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
             {method === 'CASH'
-              ? isRu ? 'Касса зачисления' : 'Kirim kassasi'
-              : isRu ? 'Банковский счёт зачисления' : 'Kirim bank hisobi'}
+              ? tr('kirimKassasi')
+              : tr('kirimBankHisobi')}
           </label>
           <Select
             options={cashAccountOptions}
             value={selectedCashAccountId}
             onChange={(val) => setCashAccountId(val)}
-            placeholder={isRu ? 'Выберите кассу' : 'Kassani tanlang'}
+            placeholder={tr('kassaniTanlang')}
           />
           {cashAccountOptions.length === 0 && (
             <div style={{ marginTop: 4, color: 'var(--color-error-700)', fontSize: 'var(--text-xs)' }}>
-              {isRu
-                ? 'Нет подходящей кассы или банковского счёта в валюте накладной'
-                : 'Faktura valyutasida mos kassa yoki bank hisobi topilmadi'}
+              {tr('fakturaValyutasidaMosKassaYoki')}
             </div>
           )}
         </div>
@@ -260,10 +258,10 @@ export function PaySalesInvoiceModal({
         {invoice.currency === 'USD' && (
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-              {isRu ? 'Курс оплаты (1 USD = UZS) *' : 'To‘lov kursi (1 USD = UZS) *'}
+              {tr('tolovKursi1UsdUzs')}
             </label>
             <MoneyInput
-              aria-label={isRu ? 'Курс оплаты' : 'To‘lov kursi'}
+              aria-label={tr('tolovKursi')}
               value={exchangeRate}
               onValueChange={setExchangeRate}
               decimals={4}
@@ -275,7 +273,7 @@ export function PaySalesInvoiceModal({
         {/* Payment Method */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-            {isRu ? 'Способ оплаты' : 'To‘lov usuli'}
+            {tr('tolovUsuli')}
           </label>
           <Select
             options={methodOptions}
@@ -288,7 +286,7 @@ export function PaySalesInvoiceModal({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Сумма к оплате *' : 'To‘lov summasi *'}
+              {tr('tolovSummasi')}
             </label>
             {remaining > 0 && (
               <button
@@ -303,12 +301,12 @@ export function PaySalesInvoiceModal({
                   fontWeight: 600,
                 }}
               >
-                {isRu ? 'Вся сумма' : 'Barcha qoldiq'} ({formatCurrency(remaining, locale, invoice.currency)})
+                {tr('barchaQoldiq')} ({formatCurrency(remaining, locale, invoice.currency)})
               </button>
             )}
           </div>
           <MoneyInput
-            aria-label={isRu ? 'Сумма оплаты' : 'To‘lov summasi'}
+            aria-label={tr('tolovSummasi2')}
             value={amount || ''}
             onValueChange={(value) => setPaymentAmount(Number(value) || 0)}
           />
@@ -317,10 +315,10 @@ export function PaySalesInvoiceModal({
         {/* Note */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-            {isRu ? 'Примечание / Комментарий' : 'Izoh / Qayd'}
+            {tr('izohQayd')}
           </label>
           <Input
-            placeholder={isRu ? 'Например: Оплата через кассу или чек №' : 'Masalan: Kassa orqali to‘landi yoki chek raqami'}
+            placeholder={tr('masalanKassaOrqaliTolandiYoki')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -328,7 +326,7 @@ export function PaySalesInvoiceModal({
 
         {/* Required fields indicator */}
         <div style={{ display: 'flex', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', paddingTop: '4px' }}>
-          <span>* {isRu ? 'поля, обязательные для заполнения' : 'bilan belgilangan maydonlar to‘ldirilishi majburiy'}</span>
+          <span>* {tr('bilanBelgilanganMaydonlarToldirilishiMaj')}</span>
         </div>
       </form>
     </Modal>

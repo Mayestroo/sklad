@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma';
 import { analyticsRangeStart, toUzsRate } from './analytics-range';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -104,7 +106,12 @@ export class AnalyticsService {
         : 0;
     const grossProfitByCurrency =
       invoices.length > 0 || returns.length > 0
-        ? [{ currency: 'UZS', amount: Math.round(grossProfit * 100) / 100 }]
+        ? [
+            {
+              currency: LEDGER_CURRENCY,
+              amount: Math.round(grossProfit * 100) / 100,
+            },
+          ]
         : [];
     const netProfitMargin =
       totalNetRevenueUzs > 0 ? (grossProfit / totalNetRevenueUzs) * 100 : 0;
@@ -166,7 +173,7 @@ export class AnalyticsService {
     const reportCurrency =
       totalRevenueByCurrency.length === 1
         ? totalRevenueByCurrency[0].currency
-        : 'UZS';
+        : LEDGER_CURRENCY;
 
     return {
       currency: reportCurrency,
@@ -179,7 +186,7 @@ export class AnalyticsService {
       totalAccountsReceivable,
       totalAccountsPayable,
       inventoryValuation,
-      inventoryCurrency: 'UZS' as const,
+      inventoryCurrency: LEDGER_CURRENCY,
       receivablesByCurrency,
       payablesByCurrency,
       customerAdvancesByCurrency,
@@ -241,7 +248,7 @@ export class AnalyticsService {
 
     return Object.keys(monthMap).map((period) => ({
       period,
-      currency: 'UZS' as const,
+      currency: LEDGER_CURRENCY,
       revenue: round2(monthMap[period].revenue),
       cogs: round2(monthMap[period].cogs),
       profit: round2(monthMap[period].profit),
@@ -281,7 +288,7 @@ export class AnalyticsService {
 
     const catMap: Record<
       string,
-      { categoryId: string; categoryName: any; revenue: number }
+      { categoryId: string; categoryName: Prisma.JsonValue; revenue: number }
     > = {};
     let totalRevenue = 0;
 
@@ -303,7 +310,7 @@ export class AnalyticsService {
       .sort((a, b) => b.revenue - a.revenue)
       .map((c) => ({
         ...c,
-        currency: 'UZS' as const,
+        currency: LEDGER_CURRENCY,
         revenue: round2(c.revenue),
         percentage:
           totalRevenue > 0 ? Math.round((c.revenue / totalRevenue) * 100) : 0,
@@ -317,7 +324,7 @@ export class AnalyticsService {
       string,
       {
         productId: string;
-        productName: any;
+        productName: Prisma.JsonValue;
         sku: string;
         unitOfMeasure: string;
         totalQuantity: number;
@@ -345,7 +352,7 @@ export class AnalyticsService {
       .slice(0, limit)
       .map((p) => ({
         ...p,
-        currency: 'UZS' as const,
+        currency: LEDGER_CURRENCY,
         totalRevenue: round2(p.totalRevenue),
       }));
   }
@@ -383,7 +390,7 @@ export class AnalyticsService {
       .slice(0, limit)
       .map((c) => ({
         ...c,
-        currency: 'UZS' as const,
+        currency: LEDGER_CURRENCY,
         totalSpent: round2(c.totalSpent),
       }));
   }
@@ -406,7 +413,7 @@ export class AnalyticsService {
     const debtsInUzsOnly = [
       ...kpi.receivablesByCurrency,
       ...kpi.payablesByCurrency,
-    ].every((debt) => debt.currency === 'UZS');
+    ].every((debt) => debt.currency === LEDGER_CURRENCY);
     const workingCapital = debtsInUzsOnly
       ? round2(
           kpi.inventoryValuation +
@@ -433,7 +440,7 @@ export class AnalyticsService {
           : null;
 
     return {
-      currency: 'UZS' as const,
+      currency: LEDGER_CURRENCY,
       workingCapital,
       inventoryTurnoverDays,
       arCollectionDays,

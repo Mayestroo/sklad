@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Link } from '@/i18n/navigation';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
-import { formatDate, formatCurrency, formatMoney, formatCompactNumber } from '@/lib/utils';
+import { formatDate, formatCurrency, formatMoney, formatCompactNumber, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
 import { MultiCurrencyValue } from '@/components/ui/MultiCurrencyValue';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -32,11 +32,13 @@ import {
   Truck,
   Clock,
   CheckCircle2,
+  Package,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Select } from '@/components/ui/Select';
 import { SegmentedFilter } from '@/components/ui/filters';
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
+import { unitLabel } from '@/lib/units';
 
 // ─── Helpers ─────────────────────────────────────────────────────
 
@@ -94,35 +96,34 @@ function CashFlowTooltip({ active, payload, label, currency, locale, incomeLabel
 
 function CashFlowChart({
   seriesByCurrency,
-  isRu,
   locale,
   granularity,
   range,
 }: {
   seriesByCurrency: { currency: string; series: CashFlowPoint[] }[];
-  isRu: boolean;
   locale: string;
   granularity: 'day' | 'week' | 'month';
   range: { from: string; to: string };
 }) {
+  const tMsg = useTranslations('screens.page');
   // The user's tab; until one is picked (or when it has no series), the UZS
   // series if there is one, else the first. Which tab is open, not a data value.
   const [chosenCurrency, setActiveCurrency] = useState<string | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
   if (seriesByCurrency.length === 0) {
-    return <div className="dash-chart-empty">{isRu ? 'Нет данных за выбранный период' : 'Tanlangan davr uchun ma’lumot yo‘q'}</div>;
+    return <div className="dash-chart-empty">{tMsg('tanlanganDavrUchunMalumotYoq')}</div>;
   }
 
   const currencies = seriesByCurrency.map((e) => e.currency);
   const currentEntry =
     seriesByCurrency.find((e) => e.currency === chosenCurrency) ??
-    seriesByCurrency.find((e) => e.currency === 'UZS') ??
+    seriesByCurrency.find((e) => e.currency === LEDGER_CURRENCY) ??
     seriesByCurrency[0];
   const activeCurrency = currentEntry.currency;
   const series = fillCashFlowSeries(currentEntry.series, granularity, range.from, range.to);
-  const incomeLabel = isRu ? 'Приход' : 'Kirim';
-  const expenseLabel = isRu ? 'Расход' : 'Chiqim';
+  const incomeLabel = tMsg('kirim');
+  const expenseLabel = tMsg('chiqim');
   const totalIncome = series.reduce((a, s) => a + s.income, 0);
   const totalExpense = series.reduce((a, s) => a + s.expense, 0);
   const net = totalIncome - totalExpense;
@@ -142,7 +143,7 @@ function CashFlowChart({
             <dd className="tabular-nums">{formatCurrency(totalExpense, locale, activeCurrency)}</dd>
           </div>
           <div>
-            <dt>{isRu ? 'Чистый поток' : 'Sof oqim'}</dt>
+            <dt>{tMsg('sofOqim')}</dt>
             <dd className="tabular-nums" style={{ color: net < 0 ? 'var(--color-error-700)' : undefined }}>
               {net > 0 ? '+' : ''}
               {formatCurrency(net, locale, activeCurrency)}
@@ -152,7 +153,7 @@ function CashFlowChart({
         {currencies.length > 1 && (
           <SegmentedFilter
             name="cashflow-currency"
-            label={isRu ? 'Валюта' : 'Valyuta'}
+            label={tMsg('valyuta')}
             value={activeCurrency}
             onChange={(v) => v && setActiveCurrency(v)}
             options={currencies.map((c) => ({ value: c, label: c }))}
@@ -162,7 +163,7 @@ function CashFlowChart({
 
       {series.length === 0 ? (
         <div className="dash-chart-empty">
-          {isRu ? `Нет операций в ${activeCurrency} за выбранный период` : `Tanlangan davr uchun ${activeCurrency} operatsiyalari yo‘q`}
+          {tMsg('tanlanganDavrUchunOperatsiyalariYoq', { activeCurrency: String(activeCurrency) })}
         </div>
       ) : (
         <div role="img" aria-label={`${incomeLabel}: ${formatCurrency(totalIncome, locale, activeCurrency)}; ${expenseLabel}: ${formatCurrency(totalExpense, locale, activeCurrency)}`}>
@@ -216,8 +217,8 @@ function AttentionRow({ icon: Icon, tone, title, hint, amount, href, action }: {
 const PERIODS: DashboardPeriod[] = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'this_quarter', 'this_year'];
 
 export default function DashboardPage() {
+  const tMsg = useTranslations('screens.page');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const t = useTranslations('dashboard');
   const td = useTranslations('rd.dash');
   // The chosen period and chart step are remembered per browser.
@@ -248,14 +249,14 @@ export default function DashboardPage() {
   };
 
   const periodLabels: Record<DashboardPeriod, string> = {
-    today: isRu ? 'Сегодня' : 'Bugun',
-    yesterday: isRu ? 'Вчера' : 'Kecha',
-    this_week: isRu ? 'Эта неделя' : 'Bu hafta',
-    last_week: isRu ? 'Прошлая неделя' : 'O\'tgan hafta',
-    this_month: isRu ? 'Этот месяц' : 'Bu oy',
-    last_month: isRu ? 'Прошлый месяц' : 'O\'tgan oy',
-    this_quarter: isRu ? 'Этот квартал' : 'Bu kvartal',
-    this_year: isRu ? 'Этот год' : 'Bu yil',
+    today: tMsg('bugun'),
+    yesterday: tMsg('kecha'),
+    this_week: tMsg('buHafta'),
+    last_week: tMsg('otganHafta'),
+    this_month: tMsg('buOy'),
+    last_month: tMsg('otganOy'),
+    this_quarter: tMsg('buKvartal'),
+    this_year: tMsg('buYil'),
     custom: '',
   };
 
@@ -277,13 +278,16 @@ export default function DashboardPage() {
   if (ordersAwaitingPayment > 0) todo.push(<AttentionRow key="op" icon={CreditCard} tone="warning" title={td('ordersAwaitingPayment', { count: ordersAwaitingPayment })} href="/sales/orders" action={td('actView')} />);
   if (lowStock > 0) todo.push(<AttentionRow key="ls" icon={PackageX} tone="error" title={td('lowStock', { count: lowStock })} hint={td('lowStockHint')} href="/products?stock=low" action={td('actRestock')} />);
 
+  const topProducts = data?.topProducts ?? [];
+  const topRevenue = topProducts[0]?.totalRevenue ?? 0;
+
   const accountMovement = new Map((data?.finance.summaryByAccount ?? []).map((a) => [a.accountId, a]));
   const attentionLoading = dashboardQuery.isPending || draftSalesQuery.isPending || lowStockQuery.isPending;
 
   return (
     <div className="rd-page animate-fade-in">
       <PageHeader
-        title={isRu ? 'Главная' : 'Bosh sahifa'}
+        title={tMsg('boshSahifa')}
         subtitle={t('subtitle')}
         actions={
           <>
@@ -296,9 +300,9 @@ export default function DashboardPage() {
                 onChange={(v) => setPeriod(v as DashboardPeriod)}
               />
             </div>
-            <Button variant="ghost" size="sm" onClick={fetchDashboard} disabled={loading} aria-label={isRu ? 'Обновить' : 'Yangilash'}>
+            <Button variant="ghost" size="sm" onClick={fetchDashboard} disabled={loading} aria-label={tMsg('yangilash')}>
               <RefreshCw size={16} aria-hidden className={loading ? 'app-spinner' : undefined} />
-              <span className="app-header-hide-sm">{isRu ? 'Обновить' : 'Yangilash'}</span>
+              <span className="app-header-hide-sm">{tMsg('yangilash')}</span>
             </Button>
           </>
         }
@@ -350,7 +354,7 @@ export default function DashboardPage() {
         <section className="rd-table-card dash-panel" aria-labelledby="dash-money">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)', alignItems: 'baseline' }}>
             <h2 id="dash-money" className="dash-panel-title">{td('moneyTitle')}</h2>
-            <Link href="/finance" className="dash-card-link">{isRu ? 'Все' : 'Barchasi'} <ArrowRight size={14} aria-hidden /></Link>
+            <Link href="/finance" className="dash-card-link">{tMsg('barchasi')} <ArrowRight size={14} aria-hidden /></Link>
           </div>
           <p className="dash-panel-hint">{td('moneyHint')}</p>
           {(data?.finance?.accounts ?? []).length === 0 ? (
@@ -390,13 +394,13 @@ export default function DashboardPage() {
           <StatCard
             label={td('sales')}
             loading={!data && loading}
-            value={data?.sales.byCurrency?.length ? <MultiCurrencyValue inherit items={data.sales.byCurrency} locale={locale} /> : formatCurrency(data?.sales?.totalSales ?? 0, locale, 'UZS')}
+            value={data?.sales.byCurrency?.length ? <MultiCurrencyValue inherit items={data.sales.byCurrency} locale={locale} /> : formatCurrency(data?.sales?.totalSales ?? 0, locale, LEDGER_CURRENCY)}
             secondary={td('salesDocs', { count: data?.sales?.invoiceCount ?? 0 })}
           />
           <StatCard
             label={`${td('grossProfit')} (UZS)`}
             loading={!data && loading}
-            value={formatCurrency(data?.finance?.profit?.grossProfit ?? 0, locale, 'UZS')}
+            value={formatCurrency(data?.finance?.profit?.grossProfit ?? 0, locale, LEDGER_CURRENCY)}
             negative={(data?.finance?.profit?.grossProfit ?? 0) < 0}
             secondary={td('grossProfitHint')}
           />
@@ -407,12 +411,48 @@ export default function DashboardPage() {
               (data?.finance?.summaryByCurrency ?? []).some((s) => s.totalExpense !== 0) ? (
                 <MultiCurrencyValue inherit items={(data?.finance?.summaryByCurrency ?? []).filter((s) => s.totalExpense !== 0).map((s) => ({ currency: s.currency, amount: s.totalExpense }))} locale={locale} />
               ) : (
-                formatCurrency(0, locale, 'UZS')
+                formatCurrency(0, locale, LEDGER_CURRENCY)
               )
             }
             secondary={td('expensesHint')}
           />
         </StatCardGrid>
+      </section>
+
+      {/* Best-selling products of the chosen period */}
+      <section className="rd-table-card dash-panel" aria-labelledby="dash-top-products">
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
+          <h2 id="dash-top-products" className="dash-panel-title">
+            {td('topProductsTitle')} <span className="dash-section-period">· {periodLabels[period]}</span>
+          </h2>
+          <Link href="/analytics" className="dash-card-link">{td('allAnalytics')} <ArrowRight size={14} aria-hidden /></Link>
+        </div>
+        <p className="dash-panel-hint">{td('topProductsHint')}</p>
+        {!data && dashboardQuery.isPending ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', paddingTop: 'var(--space-3)' }}>
+            {[0, 1, 2].map((i) => <Skeleton key={i} height={40} />)}
+          </div>
+        ) : topProducts.length === 0 ? (
+          <EmptyState compact icon={Package} title={td('noTopProducts')} />
+        ) : (
+          <ol className="dash-top-list">
+            {topProducts.map((p, idx) => (
+              <li key={p.productId}>
+                <span className="dash-top-rank tabular-nums" aria-hidden>{idx + 1}</span>
+                <div className="dash-top-main">
+                  <div className="dash-top-name">{p.productName[locale] || p.productName.uz}</div>
+                  <div className="rd-sub tabular-nums">
+                    {p.sku ? `${p.sku} · ` : ''}{formatQuantity(p.totalQuantity)} {unitLabel(p.unitOfMeasure, locale)}
+                  </div>
+                  <div className="dash-top-bar" aria-hidden>
+                    <span style={{ width: `${topRevenue > 0 ? Math.max(2, (p.totalRevenue / topRevenue) * 100) : 0}%` }} />
+                  </div>
+                </div>
+                <div className="tabular-nums dash-top-amount">{formatCurrency(p.totalRevenue, locale, p.currency)}</div>
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
 
       {/* Who owes whom */}
@@ -458,13 +498,13 @@ export default function DashboardPage() {
             value={cashFlowGranularity}
             onChange={(v) => v && setCashFlowGranularity(v as typeof cashFlowGranularity)}
             options={[
-              { value: 'day', label: isRu ? 'День' : 'Kun' },
-              { value: 'week', label: isRu ? 'Неделя' : 'Hafta' },
-              { value: 'month', label: isRu ? 'Месяц' : 'Oy' },
+              { value: 'day', label: tMsg('kun') },
+              { value: 'week', label: tMsg('hafta') },
+              { value: 'month', label: tMsg('oy') },
             ]}
           />
         </div>
-        <CashFlowChart seriesByCurrency={data?.cashFlow?.seriesByCurrency ?? []} isRu={isRu} locale={locale} granularity={cashFlowGranularity} range={periodRange} />
+        <CashFlowChart seriesByCurrency={data?.cashFlow?.seriesByCurrency ?? []} locale={locale} granularity={cashFlowGranularity} range={periodRange} />
       </Card>
 
       {/* Recent money operations */}
@@ -472,12 +512,12 @@ export default function DashboardPage() {
         title={td('recentTitle')}
         action={
           <Link href="/finance" className="dash-card-link">
-            {isRu ? 'Все' : 'Barchasi'} <ArrowRight size={14} aria-hidden />
+            {tMsg('barchasi')} <ArrowRight size={14} aria-hidden />
           </Link>
         }
       >
         {!data?.recentTransactions || data.recentTransactions.length === 0 ? (
-          <EmptyState compact icon={Wallet} title={isRu ? 'Операций за период нет' : 'Bu davrda operatsiyalar yo‘q'} description={t('noTransactionsHint')} />
+          <EmptyState compact icon={Wallet} title={tMsg('buDavrdaOperatsiyalarYoq')} description={t('noTransactionsHint')} />
         ) : (
           <table className="rd-mini-table" style={{ marginTop: 'var(--space-2)' }}>
             <tbody>
@@ -489,7 +529,7 @@ export default function DashboardPage() {
                     {tx.direction === 'TRANSFER' && <ArrowRight size={16} aria-hidden style={{ color: 'var(--color-info-700)' }} />}
                   </td>
                   <td>
-                    <div style={{ fontWeight: 'var(--font-medium)' }}>{tx.counterparty?.name ?? tx.account?.name?.[locale] ?? (isRu ? 'Операция' : 'Operatsiya')}</div>
+                    <div style={{ fontWeight: 'var(--font-medium)' }}>{tx.counterparty?.name ?? tx.account?.name?.[locale] ?? (tMsg('operatsiya'))}</div>
                     <div className="rd-sub">{formatDate(tx.transactionDate, locale)}{tx.counterparty?.name && tx.account?.name?.[locale] ? ` · ${tx.account.name[locale]}` : ''}</div>
                   </td>
                   <td

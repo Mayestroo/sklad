@@ -3,6 +3,7 @@ import { parseDecimal } from '@/lib/sale-draft-math';
 import type { ActLine } from '@/lib/service-act-math';
 import type { ServiceAct, ServiceActType } from './queries';
 import type { Currency } from './sale-draft';
+import { isSupportedCurrency, requiresExchangeRate } from '@shared/constants/currency';
 
 export interface ActDraftLine {
   key: string;
@@ -19,7 +20,8 @@ export interface ActDraft {
   actId: string | null;
   type: ServiceActType;
   counterparty: { id: string; name: string } | null;
-  currency: Currency;
+  /** Null until the operator picks one: never a default currency (ADR 0022). */
+  currency: Currency | null;
   rateText: string;
   externalNumber: string;
   notes: string;
@@ -30,7 +32,7 @@ const empty = (type: ServiceActType = 'PROVIDED'): ActDraft => ({
   actId: null,
   type,
   counterparty: null,
-  currency: 'UZS',
+  currency: null,
   rateText: '',
   externalNumber: '',
   notes: '',
@@ -67,8 +69,9 @@ export const actDraft = {
       actId: act.id,
       type: act.type,
       counterparty: act.counterparty ? { id: act.counterparty.id, name: act.counterparty.name } : null,
-      currency: act.currency === 'USD' ? 'USD' : 'UZS',
-      rateText: act.currency !== 'UZS' ? String(act.exchangeRate) : '',
+      // An unsupported stored currency stays unpicked instead of becoming UZS (ADR 0022).
+      currency: isSupportedCurrency(act.currency) ? act.currency : null,
+      rateText: requiresExchangeRate(act.currency) ? String(act.exchangeRate) : '',
       externalNumber: act.externalNumber ?? '',
       notes: act.notes ?? '',
       lines: (act.items ?? []).map((it) =>

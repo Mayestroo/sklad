@@ -6,6 +6,7 @@ import {
   computeRecipeCost,
   MAX_RECIPE_DEPTH,
 } from '../../../../shared/production/costing';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 /**
  * Catalog (estimated) costs — TZ "Ishlab chiqarish" 3.4, 4.3, 7, 8.3.
@@ -150,7 +151,7 @@ export async function applyRecipeEstimate(
   const costSource = recipe ? 'RECIPE_ESTIMATE' : 'MANUAL';
   if (
     Math.abs(Number(product.costPrice) - costPrice) < 0.005 &&
-    product.costPriceCurrency === 'UZS' &&
+    product.costPriceCurrency === LEDGER_CURRENCY &&
     product.costSource === costSource
   ) {
     return false;
@@ -159,7 +160,7 @@ export async function applyRecipeEstimate(
     where: { tenantId, id: productId },
     data: {
       costPrice,
-      costPriceCurrency: 'UZS',
+      costPriceCurrency: LEDGER_CURRENCY,
       costPriceExchangeRate: 1,
       costSource,
     },
@@ -254,7 +255,7 @@ export async function restoreFinishedProductCost(
       where: { tenantId, id: productId },
       data: {
         costPrice: Number(latest.unitCost),
-        costPriceCurrency: 'UZS',
+        costPriceCurrency: LEDGER_CURRENCY,
         costPriceExchangeRate: 1,
         costSource: 'PRODUCTION_ACTUAL',
       },

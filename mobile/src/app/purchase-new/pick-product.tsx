@@ -7,6 +7,9 @@ import { isPurchasable } from '@/lib/purchase-draft-math';
 import { useSession } from '@/lib/session';
 import { useDebounced } from '@/lib/useDebounced';
 import { unitLabel } from '@/i18n/units';
+import type { Product } from '@shared/types/inventory';
+import { HeaderAddButton } from '@/features/add-new';
+import { useCreatedPick } from '@/features/created-pick';
 import { useProducts } from '@/features/queries';
 import { purchaseDraft, usePurchaseDraft } from '@/features/purchase-draft';
 import { EmptyState, ErrorState, Loading, money } from '@/ui/Bits';
@@ -15,14 +18,25 @@ import { icons } from '@/ui/Icon';
 import { Row } from '@/ui/List';
 import { useColors } from '@/ui/theme';
 
+const SCOPE = 'purchase-new:product';
+
 export default function PickPurchaseProduct() {
   const c = useColors();
-  const { t, locale } = useSession();
+  const { t, locale, can } = useSession();
   const d = usePurchaseDraft();
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
   const list = useProducts(q);
   const inDraft = new Set(d.lines.map((l) => l.productId));
+  const pick = (p: Product) => {
+    purchaseDraft.addProduct(p, locale);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.back();
+  };
+  // A product typed in with the "+" goes straight onto the receipt.
+  useCreatedPick<Product>(SCOPE, (p) => {
+    if (isPurchasable(p)) pick(p);
+  });
   const products = (list.data ?? []).filter((p) => p.isActive !== false && isPurchasable(p));
 
   return (
@@ -34,6 +48,14 @@ export default function PickPurchaseProduct() {
             onChangeText: (e) => setSearch(e.nativeEvent.text),
             hideWhenScrolling: false,
           },
+          headerRight: can('inventory:create')
+            ? () => (
+                <HeaderAddButton
+                  label={t('productNew.title')}
+                  onPress={() => router.push({ pathname: '/product-new', params: { scope: SCOPE } })}
+                />
+              )
+            : undefined,
         }}
       />
       <GroupedList
@@ -58,11 +80,7 @@ export default function PickPurchaseProduct() {
               .join(' · ')}
             value={`${formatQuantity(p.totalStock ?? 0)} ${unitLabel(p.unitOfMeasure, t)}`}
             selected={inDraft.has(p.id)}
-            onPress={() => {
-              purchaseDraft.addProduct(p, locale);
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              router.back();
-            }}
+            onPress={() => pick(p)}
           />
         )}
       />

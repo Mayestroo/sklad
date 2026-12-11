@@ -29,6 +29,6 @@ test('inventory document amounts are shown in UZS, the currency of batch cost', 
   // batch cost, which is UZS (CLAUDE.md), so the tenant default currency
   // (possibly USD) must not label them.
   assert.doesNotMatch(documentsPage, /defaultCurrency/);
-  assert.match(documentsPage, /INVENTORY_COST_CURRENCY = 'UZS'/);
+  assert.match(documentsPage, /INVENTORY_COST_CURRENCY = LEDGER_CURRENCY/);
 });
 

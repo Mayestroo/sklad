@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { formatDate, formatQuantity } from '@/lib/utils';
 import { Printer, X, PackageCheck } from 'lucide-react';
@@ -33,8 +33,8 @@ interface OrderPickListModalProps {
 }
 
 export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModalProps) {
+  const tx = useTranslations('screens.OrderPickListModal');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   if (!isOpen || !order) return null;
 
@@ -64,15 +64,15 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
           <div className="flex items-center gap-2 text-gray-800">
             <PackageCheck className="h-5 w-5 text-indigo-600" />
             <h3 className="text-lg font-semibold">
-              {isRu ? 'Лист сборки (Pick List)' : 'Yig‘uv varaqasi (Pick List)'}
+              {tx('yiguvVaraqasiPickList')}
             </h3>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="primary" onClick={handlePrint} className="gap-2">
               <Printer className="h-4 w-4" />
-              {isRu ? 'Печать (A4)' : 'Chop etish (A4)'}
+              {tx('chopEtishA4')}
             </Button>
-            <Button aria-label={isRu ? 'Закрыть' : 'Yopish'} title={isRu ? 'Закрыть' : 'Yopish'} variant="ghost" onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+            <Button aria-label={tx('yopish')} title={tx('yopish')} variant="ghost" onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
               <X className="h-5 w-5" />
             </Button>
           </div>
@@ -85,7 +85,7 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
             <div className="flex justify-between items-start">
               <div>
                 <h1 className="text-xl font-black uppercase tracking-wider text-gray-900">
-                  {isRu ? 'ЛИСТ СБОРКИ ЗАКАЗА' : 'BUYURTMA YIG‘UV VARAQASI'}
+                  {tx('buyurtmaYiguvVaraqasi')}
                 </h1>
                 <p className="text-xs text-gray-500 font-mono mt-1">
                   ERP Sklad Fulfillment Management
@@ -102,20 +102,20 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
             {/* Info Grid */}
             <div className="grid grid-cols-2 gap-4 mt-4 bg-gray-50 p-3 rounded-lg border border-gray-200 text-xs">
               <div>
-                <p className="text-gray-500">{isRu ? 'Склад отгрузки:' : 'Chiqaruvchi ombor:'}</p>
+                <p className="text-gray-500">{tx('chiqaruvchiOmbor')}</p>
                 <p className="font-bold text-gray-900">{warehouseName}</p>
               </div>
               <div>
-                <p className="text-gray-500">{isRu ? 'Клиент (Получатель):' : 'Mijoz (Qabul qiluvchi):'}</p>
+                <p className="text-gray-500">{tx('mijozQabulQiluvchi')}</p>
                 <p className="font-bold text-gray-900">{order.counterparty?.name || '-'}</p>
               </div>
               <div>
-                <p className="text-gray-500">{isRu ? 'Ответственный менеджер:' : 'Mas‘ul sotuvchi:'}</p>
+                <p className="text-gray-500">{tx('masulSotuvchi')}</p>
                 <p className="font-semibold text-gray-800">{sellerName}</p>
               </div>
               <div>
-                <p className="text-gray-500">{isRu ? 'Примечание к заказу:' : 'Buyurtma izohi:'}</p>
-                <p className="font-medium text-gray-700 italic">{order.comment || (isRu ? 'Нет' : 'Mavjud emas')}</p>
+                <p className="text-gray-500">{tx('buyurtmaIzohi')}</p>
+                <p className="font-medium text-gray-700 italic">{order.comment || (tx('mavjudEmas'))}</p>
               </div>
             </div>
           </div>
@@ -126,11 +126,11 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
               <thead>
                 <tr className="bg-gray-100 text-gray-800 font-bold uppercase tracking-wider">
                   <th className="border border-gray-300 p-2 w-10 text-center">№</th>
-                  <th className="border border-gray-300 p-2">{isRu ? 'Наименование товара' : 'Tovar nomi'}</th>
-                  <th className="border border-gray-300 p-2 w-28">{isRu ? 'Артикул / Штрихкод' : 'Artikul / Shtrixkod'}</th>
-                  <th className="border border-gray-300 p-2 w-16 text-center">{isRu ? 'Ед. изм.' : 'Birligi'}</th>
-                  <th className="border border-gray-300 p-2 w-24 text-right font-black">{isRu ? 'К сборке' : 'Miqdori'}</th>
-                  <th className="border border-gray-300 p-2 w-24 text-center">{isRu ? 'Собрано [✔]' : 'Yig‘ildi [✔]'}</th>
+                  <th className="border border-gray-300 p-2">{tx('tovarNomi')}</th>
+                  <th className="border border-gray-300 p-2 w-28">{tx('artikulShtrixkod')}</th>
+                  <th className="border border-gray-300 p-2 w-16 text-center">{tx('birligi')}</th>
+                  <th className="border border-gray-300 p-2 w-24 text-right font-black">{tx('miqdori')}</th>
+                  <th className="border border-gray-300 p-2 w-24 text-center">{tx('yigildi')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -141,7 +141,7 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
                       : item.product?.name || 'Noma‘lum tovar';
 
                   const sku = item.product?.sku || item.product?.barcode || '-';
-                  const uom = item.product?.unitOfMeasure || (isRu ? 'шт' : 'dona');
+                  const uom = item.product?.unitOfMeasure || (tx('dona'));
 
                   return (
                     <tr key={item.id || index} className="border-b border-gray-300 hover:bg-gray-50">
@@ -162,7 +162,7 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
               <tfoot>
                 <tr className="bg-gray-100 font-bold">
                   <td colSpan={4} className="border border-gray-300 p-2 text-right uppercase">
-                    {isRu ? 'Итого количество:' : 'Jami tovarlar miqdori:'}
+                    {tx('jamiTovarlarMiqdori')}
                   </td>
                   <td className="border border-gray-300 p-2 text-right font-black text-sm">
                     {formatQuantity(totalQty)}
@@ -178,27 +178,25 @@ export function OrderPickListModal({ isOpen, onClose, order }: OrderPickListModa
             <div className="grid grid-cols-2 gap-8 text-xs">
               <div>
                 <p className="font-semibold text-gray-700 mb-6">
-                  {isRu ? 'Сборщик (Кладовщик):' : 'Yig‘uvchi (Ombor xodimi):'}
+                  {tx('yiguvchiOmborXodimi')}
                 </p>
                 <div className="border-b border-gray-400 pb-1 flex justify-between text-gray-500">
-                  <span>{isRu ? 'Ф.И.О. / Подпись:' : 'F.I.Sh. / Imzo:'}</span>
+                  <span>{tx('fIShImzo')}</span>
                   <span>______________________</span>
                 </div>
               </div>
               <div>
                 <p className="font-semibold text-gray-700 mb-6">
-                  {isRu ? 'Проверил / Выдал:' : 'Tekshirdi / Topshirdi:'}
+                  {tx('tekshirdiTopshirdi')}
                 </p>
                 <div className="border-b border-gray-400 pb-1 flex justify-between text-gray-500">
-                  <span>{isRu ? 'Ф.И.О. / Подпись:' : 'F.I.Sh. / Imzo:'}</span>
+                  <span>{tx('fIShImzo')}</span>
                   <span>______________________</span>
                 </div>
               </div>
             </div>
             <p className="text-[10px] text-gray-400 mt-6 text-center">
-              {isRu
-                ? 'Внутренний документ склада. Коммерческие цены скрыты. Подлежит архивации после сборки.'
-                : 'Ombor ichki hujjati. Tijorat narxlari yashirilgan. Yig‘uv tugagach arxivlanadi.'}
+              {tx('omborIchkiHujjatiTijoratNarxlari')}
             </p>
           </div>
         </div>

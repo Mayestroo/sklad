@@ -3,7 +3,7 @@
 import { isSellable, productTypeLabel, semiFinishedLabel } from '@/lib/product-types';
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { MoneyInput } from '@/components/ui/MoneyInput';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { readRemembered, remember, usePersistentState } from '@/lib/usePersistentState';
 import { useDocumentShortcuts } from '@/lib/useDocumentShortcuts';
 import { DocChecklist, linesKeyDown } from '@/components/ui/DocChecklist';
@@ -20,7 +20,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { formatCurrency, formatPercent, CURRENCY_OPTIONS, errorMessage } from '@/lib/utils';
+import { formatCurrency, formatPercent, CURRENCY_OPTIONS, errorMessage, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import {
   ArrowLeft,
@@ -53,6 +53,8 @@ import { convertCostPriceToDocumentCurrency } from '@/lib/inventory-cost';
 import { unitLabel } from '@/lib/units';
 import { stockLabel } from '@/lib/stock-label';
 import { localIsoDate } from '@/lib/date-range';
+import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 interface CounterpartyOption {
   id: string;
@@ -75,9 +77,9 @@ interface ProductOption {
   sku: string;
   barcode?: string;
   salePrice: number;
-  salePriceCurrency?: 'USD' | 'UZS' | null;
+  salePriceCurrency?: SupportedCurrency | null;
   costPrice: number;
-  costPriceCurrency: 'USD' | 'UZS' | null;
+  costPriceCurrency: SupportedCurrency | null;
   costPriceExchangeRate: number;
   vatRate?: number;
   unitOfMeasure?: string;
@@ -94,9 +96,9 @@ interface ProductApiRow {
   sku: string;
   barcode?: string;
   salePrice?: number | string | null;
-  salePriceCurrency?: 'USD' | 'UZS' | null;
+  salePriceCurrency?: SupportedCurrency | null;
   costPrice?: number | string | null;
-  costPriceCurrency?: 'USD' | 'UZS' | null;
+  costPriceCurrency?: SupportedCurrency | null;
   costPriceExchangeRate?: number | string | null;
   vatRate?: number | string | null;
   unitOfMeasure?: string | null;
@@ -129,8 +131,8 @@ interface SalesInvoiceFormProps {
 }
 
 export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
+  const tx = useTranslations('screens.SalesInvoiceForm');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const { token, company, hasPermission } = useAuth();
   // New documents start in the tenant sales default, or blank (never a guessed USD).
@@ -148,9 +150,42 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
     company?.settings?.sales?.allowSellerPriceOverride !== false;
 
   // Dropdowns state
-  const [counterparties, setCounterparties] = useState<CounterpartyOption[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
-  const [products, setProducts] = useState<ProductOption[]>([]);
+  const counterpartiesQuery = useApiQuery<ListResponse<CounterpartyOption>>('/sales/counterparties');
+  const warehousesQuery = useApiQuery<ListResponse<WarehouseOption>>('/tenants/warehouses');
+  const productsQuery = useApiQuery<ListResponse<ProductApiRow>>('/inventory/products');
+  const invalidateApi = useInvalidateApi();
+  // Created from this form: shown before the lists reload.
+  const [addedCounterparties, setAddedCounterparties] = useState<CounterpartyOption[]>([]);
+  const [addedWarehouses, setAddedWarehouses] = useState<WarehouseOption[]>([]);
+  // The customer is always chosen by the user: a silent default puts the debt on the wrong client.
+  const counterparties = useMemo(() => {
+    const loaded = listOf(counterpartiesQuery.data ?? null);
+    return [...addedCounterparties.filter((a) => !loaded.some((c) => c.id === a.id)), ...loaded];
+  }, [addedCounterparties, counterpartiesQuery.data]);
+  const warehouses = useMemo(() => {
+    const loaded = listOf(warehousesQuery.data ?? null);
+    return [...addedWarehouses.filter((a) => !loaded.some((w) => w.id === a.id)), ...loaded];
+  }, [addedWarehouses, warehousesQuery.data]);
+  // TZ "Ishlab chiqarish" 4.6: a semi-finished product is sold only with a sale price.
+  const rawProducts = useMemo(() => listOf(productsQuery.data ?? null).filter(isSellable), [productsQuery.data]);
+  const products = useMemo<ProductOption[]>(() => {
+      return rawProducts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        sku: p.sku,
+        barcode: p.barcode,
+        salePrice: Number(p.salePrice) || 0,
+          salePriceCurrency: p.salePriceCurrency || null,
+          costPrice: Number(p.costPrice) || 0,
+          costPriceCurrency: p.costPriceCurrency ?? null,
+          costPriceExchangeRate: Number(p.costPriceExchangeRate),
+          vatRate: Number(p.vatRate ?? 0),
+          unitOfMeasure: p.unitOfMeasure || 'dona',
+        stockQty: Number(p.totalStock ?? p.stockQuantity ?? p.quantity ?? 0),
+        type: p.type ?? null,
+        isSemiFinished: p.isSemiFinished ?? null,
+      }));
+  }, [rawProducts]);
 
   // Document Form State
   const [invoiceId, setInvoiceId] = useState<string | null>(initialData?.id || null);
@@ -159,7 +194,16 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const [paymentStatus, setPaymentStatus] = useState<string>(initialData?.paymentStatus || 'UNPAID');
 
   const [counterpartyId, setCounterpartyId] = useState(initialData?.counterpartyId || '');
-  const [warehouseId, setWarehouseId] = useState(initialData?.warehouseId || '');
+  const [pickedWarehouseId, setWarehouseId] = useState(initialData?.warehouseId || '');
+  // A new sale starts on the last warehouse used on this browser, else the first one.
+  const rememberedWarehouseId = useMemo(
+    () => (mode === 'create' && warehouses.length > 0 ? readRemembered<string>('sales.warehouseId', '') : ''),
+    [mode, warehouses.length],
+  );
+  const warehouseId = pickedWarehouseId
+    || (mode === 'create' && warehouses.length > 0
+      ? (warehouses.some((w) => w.id === rememberedWarehouseId) ? rememberedWarehouseId : warehouses[0].id)
+      : '');
   const [docDate, setDocDate] = useState(
     initialData?.invoiceDate ? initialData.invoiceDate.slice(0, 10) : (initialData?.createdAt ? initialData.createdAt.slice(0, 10) : localIsoDate(new Date()))
   );
@@ -167,7 +211,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const [exchangeRate, setExchangeRate] = useState<number | string>(
     initialData?.exchangeRate !== undefined
       ? Number(initialData.exchangeRate)
-      : initialDocumentCurrency(initialData?.currency, salesDefault) === 'UZS' ? 1 : '',
+      : initialDocumentCurrency(initialData?.currency, salesDefault) === LEDGER_CURRENCY ? 1 : '',
   );
   const [additionalChargeAmount, setAdditionalChargeAmount] = useState<number | string>(Number(initialData?.additionalChargeAmount || 0));
   const [additionalChargeVatRate, setAdditionalChargeVatRate] = useState<number | string>(Number(initialData?.additionalChargeVatRate ?? 12));
@@ -199,12 +243,12 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
 
-  useEffect(() => {
+  useSyncOnChange([defaultCurrency, mode, isDirty], () => {
     if (mode === 'create' && !isDirty) {
       setCurrency(defaultCurrency);
-      setExchangeRate(defaultCurrency === 'UZS' ? 1 : '');
+      setExchangeRate(defaultCurrency === LEDGER_CURRENCY ? 1 : '');
     }
-  }, [defaultCurrency, mode, isDirty]);
+  });
 
   // Quick Add Drawers
   const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
@@ -216,7 +260,6 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const [isPayOpen, setIsPayOpen] = useState(false);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [currentInvoiceData, setCurrentInvoiceData] = useState<SalesInvoice | null>(initialData || null);
-  const [warehouseStockMap, setWarehouseStockMap] = useState<Record<string, { physical: number; reserved: number; free: number }>>({});
 
   const isReadOnly = docStatus === 'POSTED' || docStatus === 'CANCELLED';
   /** Set on the first save/post attempt: missing required fields are then marked next to the field. */
@@ -238,59 +281,12 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
     return name[locale] || name.ru || name.uz || Object.values(name)[0] || '—';
   };
 
-  // Fetch dropdowns
-  const fetchDropdowns = async () => {
-    if (!token || !company) return;
 
-    try {
-      const [cpRes, whRes, prdRes] = await Promise.all([
-        apiFetch<ListResponse<CounterpartyOption>>('/sales/counterparties', { token: token || undefined, tenantId: company.id, locale }).catch((err) => {
-          console.error('Failed to load counterparties:', err);
-          return null;
-        }),
-        apiFetch<ListResponse<WarehouseOption>>('/tenants/warehouses', { token: token || undefined, tenantId: company.id, locale }).catch((err) => {
-          console.error('Failed to load warehouses:', err);
-          return null;
-        }),
-        apiFetch<ListResponse<ProductApiRow>>('/inventory/products', { token: token || undefined, tenantId: company.id, locale }).catch((err) => {
-          console.error('Failed to load products:', err);
-          return null;
-        }),
-      ]);
-
-      const cpList = listOf(cpRes);
-      setCounterparties(cpList);
-      // The customer is always chosen by the user: a silent default puts the debt on the wrong client.
-
-      const whList = listOf(whRes);
-      setWarehouses(whList);
-      if (!warehouseId && whList.length > 0 && mode === 'create') {
-        // Last warehouse used for a sale on this browser, else the first one.
-        const last = readRemembered<string>('sales.warehouseId', '');
-        setWarehouseId(whList.some((w) => w.id === last) ? last : whList[0].id);
-      }
-
-      // TZ "Ishlab chiqarish" 4.6: a semi-finished product is sold only with a sale price.
-      const rawProducts = listOf(prdRes).filter(isSellable);
-      const prdList: ProductOption[] = rawProducts.map((p) => ({
-        id: p.id,
-        name: p.name,
-        sku: p.sku,
-        barcode: p.barcode,
-        salePrice: Number(p.salePrice) || 0,
-          salePriceCurrency: p.salePriceCurrency || null,
-          costPrice: Number(p.costPrice) || 0,
-          costPriceCurrency: p.costPriceCurrency ?? null,
-          costPriceExchangeRate: Number(p.costPriceExchangeRate),
-          vatRate: Number(p.vatRate ?? 0),
-          unitOfMeasure: p.unitOfMeasure || 'dona',
-        stockQty: Number(p.totalStock ?? p.stockQuantity ?? p.quantity ?? 0),
-        type: p.type ?? null,
-        isSemiFinished: p.isSemiFinished ?? null,
-      }));
-      setProducts(prdList);
-
-      // Pre-populate stock map if stockLevels exist on product objects
+  // Free stock of the chosen warehouse; until it loads, the products' own stock levels.
+  const stockQuery = useApiQuery<ListResponse<StockLevelRow>>(
+    warehouseId ? `/inventory/products/stock-levels?warehouseId=${warehouseId}` : null,
+  );
+  const initialStockMap = useMemo(() => {
       const initialStockMap: Record<string, { physical: number; reserved: number; free: number }> = {};
       rawProducts.forEach((p) => {
         if (p.stockLevels && Array.isArray(p.stockLevels)) {
@@ -303,54 +299,31 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           };
         }
       });
-      if (Object.keys(initialStockMap).length > 0) {
-        setWarehouseStockMap(initialStockMap);
-      }
-    } catch (err) {
-      console.error('fetchDropdowns error:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchDropdowns();
-  }, [token, company, locale]);
-
-  // Fetch live free stock when warehouseId changes
-  useEffect(() => {
-    if (!token || !company || !warehouseId) return;
-
-    apiFetch<ListResponse<StockLevelRow>>(`/inventory/products/stock-levels?warehouseId=${warehouseId}`, {
-      token: token || undefined,
-      tenantId: company.id,
-      locale,
-    })
-      .then((res) => {
-        const list = listOf(res);
-        const map: Record<string, { physical: number; reserved: number; free: number }> = {};
-        list.forEach((sl) => {
-          const physical = Number(sl.quantity || 0);
-          const reserved = Number(sl.reservedQuantity || 0);
-          map[sl.productId] = {
-            physical,
-            reserved,
-            free: Math.max(0, physical - reserved),
-          };
-        });
-        setWarehouseStockMap(map);
-      })
-      .catch((err) => console.error('Failed to load warehouse stock levels:', err));
-  }, [token, company, warehouseId, locale]);
+    return initialStockMap;
+  }, [rawProducts]);
+  const warehouseStockMap = useMemo(() => {
+    if (!stockQuery.data) return initialStockMap;
+    const map: Record<string, { physical: number; reserved: number; free: number }> = {};
+    listOf(stockQuery.data).forEach((sl) => {
+      const physical = Number(sl.quantity || 0);
+      const reserved = Number(sl.reservedQuantity || 0);
+      map[sl.productId] = { physical, reserved, free: Math.max(0, physical - reserved) };
+    });
+    return map;
+  }, [stockQuery.data, initialStockMap]);
 
   // Quick addition handlers
   const handleCustomerAdded = (newCustomer: { id: string; name: string; type: string; balancesByCurrency?: CounterpartyOption['balancesByCurrency'] }) => {
     markDirty();
-    setCounterparties((prev) => [newCustomer, ...prev]);
+    setAddedCounterparties((prev) => [newCustomer, ...prev]);
+    void invalidateApi('/sales/counterparties');
     setCounterpartyId(newCustomer.id);
   };
 
   const handleWarehouseAdded = (newWarehouse: { id: string; name: string | Record<string, string> }) => {
     markDirty();
-    setWarehouses((prev) => [newWarehouse, ...prev]);
+    setAddedWarehouses((prev) => [newWarehouse, ...prev]);
+    void invalidateApi('/tenants/warehouses');
     setWarehouseId(newWarehouse.id);
   };
 
@@ -358,7 +331,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const handleProductAdded = async (newProduct: { id: string }) => {
     const row = quickProductRow;
     setQuickProductRow(null);
-    await fetchDropdowns();
+    await invalidateApi('/inventory/products');
     if (row === null) return;
     markDirty();
     setItems((prev) => prev.map((item, i) => (i === row ? { ...item, productId: newProduct.id } : item)));
@@ -448,7 +421,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const handleCurrencyChange = (newCurr: string) => {
     markDirty();
     setCurrency(newCurr);
-    const newRate = newCurr === 'UZS' ? 1 : currency === 'UZS' ? '' : exchangeRate;
+    const newRate = newCurr === LEDGER_CURRENCY ? 1 : currency === LEDGER_CURRENCY ? '' : exchangeRate;
     setExchangeRate(newRate);
     setItems((prev) =>
       prev.map((row) => {
@@ -498,7 +471,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
     if (field === 'productId') {
       const selected = products.find((product) => product.id === val);
       setError(selected && Number(selected.salePrice) > 0 && !selected.salePriceCurrency
-        ? (isRu ? 'У выбранного товара не указана валюта цены продажи. Укажите цену вручную или исправьте карточку товара.' : 'Tanlangan tovar sotuv narxi valyutasi belgilanmagan. Narxni qo‘lda kiriting yoki tovar kartasini tuzating.')
+        ? (tx('tanlanganTovarSotuvNarxiValyutasi'))
         : null);
     } else if (field === 'unitPrice') {
       setError(null);
@@ -571,7 +544,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       }
       setBarcodeSearch('');
     } else {
-      setError(isRu ? `Товар со штрих-кодом/SKU "${barcodeSearch.trim()}" не найден в каталоге` : `"${barcodeSearch.trim()}" shtrix-kod/SKU ga ega tovar katalogda topilmadi`);
+      setError(tx('shtrixKodSkuGaEga', { value: String(barcodeSearch.trim()) }));
     }
   };
 
@@ -580,29 +553,29 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
     setError(null);
     setAttempted(true);
     if (!counterpartyId) {
-      setError(isRu ? 'Выберите клиента' : 'Mijozni tanlang');
+      setError(tx('mijozniTanlang'));
       return null;
     }
     if (!warehouseId) {
-      setError(isRu ? 'Выберите склад' : 'Omborni tanlang');
+      setError(tx('omborniTanlang'));
       return null;
     }
 
     if (!currency) {
-      setError(isRu ? 'Выберите валюту' : 'Valyutani tanlang');
+      setError(tx('valyutaniTanlang'));
       return null;
     }
-    if (currency !== 'UZS') {
+    if (currency !== LEDGER_CURRENCY) {
       const rateNum = Number(exchangeRate);
       if (exchangeRate === '' || !Number.isFinite(rateNum) || rateNum <= 0) {
-        setError(isRu ? 'Курс валюты должен быть больше 0' : 'Valyuta kursi 0 dan katta bo‘lishi shart');
+        setError(tx('valyutaKursi0DanKatta'));
         return null;
       }
     }
 
     const validItems = items.filter((i) => i.productId && Number(i.quantity) > 0);
     if (validItems.length === 0) {
-      setError(isRu ? 'Добавьте хотя бы один товар с количеством > 0' : 'Kamida bitta tovar va miqdorni kiriting');
+      setError(tx('kamidaBittaTovarVaMiqdorni'));
       return null;
     }
 
@@ -611,29 +584,27 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       return product && Number(product.salePrice) > 0 && !product.salePriceCurrency && Number(item.unitPrice) === 0;
     });
     if (unresolvedPrice) {
-      setError(isRu
-        ? 'У выбранного товара не указана валюта цены продажи. Введите цену вручную или исправьте карточку товара.'
-        : 'Tanlangan tovar sotuv narxi valyutasi belgilanmagan. Narxni qo‘lda kiriting yoki tovar kartasini tuzating.');
+      setError(tx('tanlanganTovarSotuvNarxiValyutasi2'));
       return null;
     }
 
     for (const i of validItems) {
       if (isNaN(Number(i.quantity)) || Number(i.quantity) <= 0) {
-        setError(isRu ? 'Количество товара должно быть больше 0' : 'Tovar miqdori 0 dan katta bo‘lishi shart');
+        setError(tx('tovarMiqdori0DanKatta'));
         return null;
       }
       if (isNaN(Number(i.unitPrice)) || Number(i.unitPrice) < 0) {
-        setError(isRu ? 'Цена товара не может быть отрицательной' : 'Tovar narxi manfiy bo‘lishi mumkin emas');
+        setError(tx('tovarNarxiManfiyBolishiMumkin'));
         return null;
       }
       if (Number(i.vatRate || 0) < 0 || Number(i.vatRate || 0) > 100) {
-        setError(isRu ? 'Ставка НДС должна быть от 0 до 100' : 'QQS stavkasi 0 dan 100 gacha bo‘lishi kerak');
+        setError(tx('qqsStavkasi0Dan100'));
         return null;
       }
     }
 
     if (Number(additionalChargeAmount || 0) < 0 || Number(additionalChargeVatRate || 0) < 0 || Number(additionalChargeVatRate || 0) > 100) {
-      setError(isRu ? 'Проверьте сумму и ставку НДС дополнительной оплаты' : 'Qo‘shimcha summa va QQS stavkasini tekshiring');
+      setError(tx('qoshimchaSummaVaQqsStavkasini'));
       return null;
     }
 
@@ -645,7 +616,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         warehouseId,
         invoiceDate: docDate,
         currency,
-        exchangeRate: currency === 'UZS' ? 1 : Number(exchangeRate),
+        exchangeRate: currency === LEDGER_CURRENCY ? 1 : Number(exchangeRate),
         contractNumber: contractNumber.trim() || undefined,
         contractDate: contractDate || undefined,
         paymentTerms: paymentTerms.trim() || undefined,
@@ -694,7 +665,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       return saved;
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err) || (isRu ? 'Ошибка сохранения документа' : 'Hujjatni saqlashda xatolik yuz berdi'));
+      setError(errorMessage(err) || (tx('hujjatniSaqlashdaXatolikYuzBerdi')));
       return null;
     } finally {
       setLoading(false);
@@ -725,12 +696,12 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       setDocStatus('POSTED');
       if (posted) setCurrentInvoiceData(posted);
       setIsDirty(false);
-      toast.success(isRu ? `Продажа ${posted?.invoiceNumber ?? ''} проведена: товар списан, долг клиента обновлён` : `Sotuv ${posted?.invoiceNumber ?? ''} tasdiqlandi: tovar chiqarildi, mijoz qarzi yangilandi`);
+      toast.success(tx('sotuvTasdiqlandiTovarChiqarildiMijoz', { value: String(posted?.invoiceNumber ?? '') }));
 
       router.push('/sales');
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err) || (isRu ? 'Ошибка проведения документа' : 'Hujjatni tasdiqlashda xatolik yuz berdi'));
+      setError(errorMessage(err) || (tx('hujjatniTasdiqlashdaXatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
@@ -754,7 +725,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       }
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err) || (isRu ? 'Не удалось отменить проведение' : 'Hujjat o‘tkazmasini bekor qilib bo‘lmadi'));
+      setError(errorMessage(err) || (tx('hujjatOtkazmasiniBekorQilibBolmadi')));
     } finally {
       setLoading(false);
     }
@@ -763,13 +734,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const handleUnpostToEdit = async () => {
     if (!invoiceId) return;
     const confirmed = await confirm({
-      title: isRu ? 'Отмена проведения' : 'Tasdiqni bekor qilish',
-      description: isRu
-        ? 'Для редактирования проведение документа будет отменено (перевод в черновик). После внесения изменений вы сможете провести его снова. Продолжить?'
-        : 'Hujjatni tahrirlash uchun uning tasdiqlanishi bekor qilinadi (qoralamaga qaytadi). O‘zgartirishlarni kiritgach, qayta tasdiqlashingiz mumkin. Davom etasizmi?',
+      title: tx('tasdiqniBekorQilish'),
+      description: tx('hujjatniTahrirlashUchunUningTasdiqlanish'),
       variant: 'warning',
-      confirmText: isRu ? 'Продолжить' : 'Davom etish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('davomEtish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!confirmed) return;
 
@@ -787,10 +756,10 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         setCurrentInvoiceData(res);
         setIsDirty(true);
       }
-      toast.success(isRu ? 'Накладная переведена в черновик' : 'Sotuv hujjati qoralamaga qaytarildi');
+      toast.success(tx('sotuvHujjatiQoralamagaQaytarildi'));
     } catch (err) {
       console.error(err);
-      const msg = errorMessage(err) || (isRu ? 'Не удалось отменить проведение' : 'Hujjat o‘tkazmasini bekor qilib bo‘lmadi');
+      const msg = errorMessage(err) || (tx('hujjatOtkazmasiniBekorQilibBolmadi'));
       setError(msg);
       toast.error(msg);
     } finally {
@@ -801,18 +770,14 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const handleDeleteInvoice = async () => {
     if (!invoiceId || mode !== 'edit') return;
     const confirmed = await confirm({
-      title: isRu ? 'Удаление накладной' : 'Hujjatni o‘chirish',
+      title: tx('hujjatniOchirish'),
       description:
         docStatus === 'POSTED'
-          ? isRu
-            ? 'Накладная продажи уже проведена. Удаление автоматически вернёт товары на склад, отменит проводки и задолженность клиента, после чего удалит документ. Вы уверены?'
-            : 'Sotuv hujjati tasdiqlangan (o‘tkazilgan). O‘chirish tovarlarni omborga qaytaradi, buxgalteriya o‘tkazmasi va mijoz qarzini avtomatik bekor qilib, hujjatni o‘chiradi. Davom etasizmi?'
-          : isRu
-          ? 'Вы уверены, что хотите удалить этот документ?'
-          : 'Ushbu hujjatni o‘chirishga ishonchingiz komilmi?',
+          ? tx('sotuvHujjatiTasdiqlanganOtkazilganOchiri')
+          : tx('ushbuHujjatniOchirishgaIshonchingizKomil'),
       variant: 'danger',
-      confirmText: isRu ? 'Удалить' : 'O‘chirish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('ochirish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!confirmed) return;
 
@@ -833,34 +798,36 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         locale,
       });
       setIsDirty(false);
-      toast.success(isRu ? 'Накладная успешно удалена' : 'Sotuv hujjati o‘chirildi');
+      toast.success(tx('sotuvHujjatiOchirildi'));
       router.push('/sales');
     } catch (err) {
       console.error(err);
-      const msg = errorMessage(err) || (isRu ? 'Не удалось удалить документ' : 'Hujjatni o‘chirib bo‘lmadi');
+      const msg = errorMessage(err) || (tx('hujjatniOchiribBolmadi'));
       setError(msg);
       toast.error(msg);
       setLoading(false);
     }
   };
 
-  // Auto prompt unpost when edit parameter is present
+  // ?edit=true (the list's "Edit" on a posted document): offer to unpost once, when the document has loaded.
+  const editPromptShown = useRef(false);
+  const promptUnpostToEdit = useEffectEvent(() => {
+    void handleUnpostToEdit();
+  });
   useEffect(() => {
-    if (isEditRequested && docStatus === 'POSTED' && invoiceId && !loading) {
-      handleUnpostToEdit();
-    }
-  }, [isEditRequested]);
+    if (editPromptShown.current || !isEditRequested || docStatus !== 'POSTED' || !invoiceId || loading) return;
+    editPromptShown.current = true;
+    promptUnpostToEdit();
+  }, [isEditRequested, docStatus, invoiceId, loading]);
 
   const handleBackNavigation = async () => {
     if (isDirty) {
       const confirmed = await confirm({
-        title: isRu ? 'Несохраненные изменения' : 'Saqlanmagan o‘zgarishlar',
-        description: isRu
-          ? 'У вас есть несохраненные изменения. Вы уверены, что хотите выйти?'
-          : 'Sizda saqlanmagan o‘zgarishlar bor. Haqiqatan ham chiqib ketmoqchimisiz?',
+        title: tx('saqlanmaganOzgarishlar'),
+        description: tx('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
         variant: 'warning',
-        confirmText: isRu ? 'Выйти' : 'Chiqish',
-        cancelText: isRu ? 'Остаться' : 'Qolish',
+        confirmText: tx('chiqish'),
+        cancelText: tx('qolish'),
       });
       if (!confirmed) return;
     }
@@ -881,13 +848,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             e.preventDefault();
             e.stopPropagation();
             confirm({
-              title: isRu ? 'Несохраненные изменения' : 'Saqlanmagan o‘zgarishlar',
-              description: isRu
-                ? 'У вас есть несохраненные изменения. Вы уверены, что хотите выйти?'
-                : 'Sizda saqlanmagan o‘zgarishlar bor. Haqiqatan ham chiqib ketmoqchimisiz?',
+              title: tx('saqlanmaganOzgarishlar'),
+              description: tx('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
               variant: 'warning',
-              confirmText: isRu ? 'Выйти' : 'Chiqish',
-              cancelText: isRu ? 'Остаться' : 'Qolish',
+              confirmText: tx('chiqish'),
+              cancelText: tx('qolish'),
             }).then((confirmed) => {
               if (confirmed) {
                 setIsDirty(false);
@@ -903,7 +868,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
 
     document.addEventListener('click', handleAnchorClick, true);
     return () => document.removeEventListener('click', handleAnchorClick, true);
-  }, [isDirty, isRu, confirm, router]);
+  }, [isDirty, tx, confirm, router]);
 
   const customerOptions: SelectOption[] = counterparties.map((c) => ({
     value: c.id,
@@ -929,11 +894,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const getDocStatusBadge = (st: string) => {
     switch (st) {
       case 'DRAFT':
-        return <Badge variant="warning">{isRu ? 'Черновик' : 'Qoralama'}</Badge>;
+        return <Badge variant="warning">{tx('qoralama')}</Badge>;
       case 'POSTED':
-        return <Badge variant="success">{isRu ? 'Проведён' : 'Tasdiqlangan'}</Badge>;
+        return <Badge variant="success">{tx('tasdiqlangan')}</Badge>;
       case 'CANCELLED':
-        return <Badge variant="error">{isRu ? 'Отменён' : 'Bekor qilingan'}</Badge>;
+        return <Badge variant="error">{tx('bekorQilingan')}</Badge>;
       default:
         return <Badge variant="neutral">{st}</Badge>;
     }
@@ -942,11 +907,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const getPaymentBadge = (pst: string) => {
     switch (pst) {
       case 'UNPAID':
-        return <Badge variant="error">{isRu ? 'Не оплачен' : 'To‘lanmagan'}</Badge>;
+        return <Badge variant="error">{tx('tolanmagan')}</Badge>;
       case 'PARTIALLY_PAID':
-        return <Badge variant="warning">{isRu ? 'Частично оплачен' : 'Qisman to‘langan'}</Badge>;
+        return <Badge variant="warning">{tx('qismanTolangan')}</Badge>;
       case 'PAID':
-        return <Badge variant="success">{isRu ? 'Оплачен' : 'To‘liq to‘langan'}</Badge>;
+        return <Badge variant="success">{tx('toliqTolangan')}</Badge>;
       default:
         return null;
     }
@@ -956,7 +921,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const checklist = [
     { label: tf('ckCustomer'), done: Boolean(counterpartyId) },
     { label: tf('ckWarehouse'), done: Boolean(warehouseId) },
-    { label: currency && currency !== 'UZS' ? tf('ckCurrencyRate') : tf('ckCurrency'), done: Boolean(currency) && (currency === 'UZS' || Number(exchangeRate) > 0) },
+    { label: currency && currency !== LEDGER_CURRENCY ? tf('ckCurrencyRate') : tf('ckCurrency'), done: Boolean(currency) && (currency === LEDGER_CURRENCY || Number(exchangeRate) > 0) },
     { label: tf('ckLines'), done: items.some((i) => i.productId) },
     { label: tf('ckQty'), done: items.filter((i) => i.productId).length > 0 && items.filter((i) => i.productId).every((i) => Number(i.quantity) > 0) },
     { label: tf('ckPrice'), done: items.filter((i) => i.productId).length > 0 && items.filter((i) => i.productId).every((i) => Number(i.unitPrice) > 0) },
@@ -990,24 +955,22 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             onClick={handleBackNavigation}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <ArrowLeft size={18} /> {isRu ? 'К списку продаж' : 'Sotuvlar ro‘yxatiga'}
+            <ArrowLeft size={18} /> {tx('sotuvlarRoyxatiga')}
           </Button>
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2) var(--space-3)', flexWrap: 'wrap' }}>
               <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
                 {mode === 'create' && !docNumber
-                  ? isRu
-                    ? 'Новая накладная продажи'
-                    : 'Yangi sotuv hujjati'
-                  : `${isRu ? 'Накладная продажи' : 'Sotuv hujjati'} ${docNumber}`}
+                  ? tx('yangiSotuvHujjati')
+                  : `${tx('sotuvHujjati')} ${docNumber}`}
               </h1>
               {getDocStatusBadge(docStatus)}
               {getPaymentBadge(paymentStatus)}
             </div>
             {currency && calculations.grandTotal > 0 && (
               <div className="doc-live-total" aria-live="polite">
-                {isRu ? 'Итого' : 'Jami'}: <strong className="tabular-nums">{formatCurrency(calculations.grandTotal, locale, currency)}</strong>
+                {tx('jami')}: <strong className="tabular-nums">{formatCurrency(calculations.grandTotal, locale, currency)}</strong>
               </div>
             )}
           </div>
@@ -1024,7 +987,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                   disabled={loading}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
-                  <Trash2 size={16} aria-hidden /> {isRu ? 'Удалить черновик' : 'Qoralamani o‘chirish'}
+                  <Trash2 size={16} aria-hidden /> {tx('qoralamaniOchirish')}
                 </Button>
               )}
               <Button
@@ -1035,17 +998,17 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                 aria-keyshortcuts="Control+S"
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                {!loading && <Save size={16} aria-hidden />} {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+                {!loading && <Save size={16} aria-hidden />} {tx('qoralamaSaqlash')}
               </Button>
               <Button
                 onClick={handlePost}
                 loading={loading}
-                loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'}
+                loadingText={tx('saqlanmoqda')}
                 title="Ctrl+Enter"
                 aria-keyshortcuts="Control+Enter"
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                {!loading && <CheckCircle2 size={16} aria-hidden />} {isRu ? 'Провести и закрыть' : 'Tasdiqlash va yopish'}
+                {!loading && <CheckCircle2 size={16} aria-hidden />} {tx('tasdiqlashVaYopish')}
               </Button>
             </>
           )}
@@ -1057,7 +1020,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Trash2 size={16} /> {isRu ? 'Удалить документ' : 'Hujjatni o‘chirish'}
+              <Trash2 size={16} /> {tx('hujjatniOchirish2')}
             </Button>
           )}
 
@@ -1067,14 +1030,14 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
               <ActionsMenu
                 label={tIn('boshqa_amallar')}
                 actions={[
-                  { label: isRu ? 'Редактировать' : 'Tahrirlash', onSelect: handleUnpostToEdit },
-                  { label: isRu ? 'Отменить проведение' : 'Tasdiqni bekor qilish', onSelect: handleUnpost },
-                  { label: isRu ? 'Удалить' : 'O‘chirish', onSelect: handleDeleteInvoice, danger: true },
+                  { label: tx('tahrirlash'), onSelect: handleUnpostToEdit },
+                  { label: tx('tasdiqniBekorQilish2'), onSelect: handleUnpost },
+                  { label: tx('ochirish'), onSelect: handleDeleteInvoice, danger: true },
                 ]}
               />
               {paymentStatus !== 'PAID' && (
                 <Button onClick={() => setIsPayOpen(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CreditCard size={16} aria-hidden /> {isRu ? 'Принять оплату' : 'To‘lov qabul qilish'}
+                  <CreditCard size={16} aria-hidden /> {tx('tolovQabulQilish')}
                 </Button>
               )}
 
@@ -1083,7 +1046,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                 onClick={() => setIsReturnOpen(true)}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <RotateCcw size={16} /> {isRu ? 'Возврат' : 'Qaytarish'}
+                <RotateCcw size={16} /> {tx('qaytarish')}
               </Button>
 
             </>
@@ -1095,7 +1058,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             className="app-header-hide-sm"
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <Printer size={16} /> {isRu ? 'Печать' : 'Chop etish'}
+            <Printer size={16} /> {tx('chopEtish')}
           </Button>
         </div>
       </div>
@@ -1107,12 +1070,10 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             <AlertTriangle size={20} color="var(--color-warning-700)" />
             <div>
               <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-                {isRu ? 'Накладная проведена и заблокирована от изменений' : 'Sotuv hujjati tasdiqlangan va o‘zgarishlardan qulflangan'}
+                {tx('sotuvHujjatiTasdiqlanganVaOzgarishlardan')}
               </div>
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                {isRu
-                  ? 'Чтобы изменить товары, количество, цены или покупателя, переведите документ в режим редактирования.'
-                  : 'Tovar, miqdor, narx yoki xaridorni o‘zgartirish uchun hujjatni tahrirlash rejimiga o‘tkazing.'}
+                {tx('tovarMiqdorNarxYokiXaridorni')}
               </div>
             </div>
           </div>
@@ -1123,7 +1084,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             disabled={loading}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <Pencil size={14} /> {isRu ? 'Разрешить редактирование' : 'Tahrirlashga ruxsat berish'}
+            <Pencil size={14} /> {tx('tahrirlashgaRuxsatBerish')}
           </Button>
         </Card>
       )}
@@ -1141,9 +1102,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         <div role="status" className="doc-banner is-error">
           <AlertCircle size={20} aria-hidden />
           <span>
-            {isRu
-              ? `Внимание! В ${calculations.insufficientStockCount} поз. указанное количество превышает свободный остаток на складе.`
-              : `Diqqat! ${calculations.insufficientStockCount} ta tovar bo‘yicha kiritilgan miqdor ombordagi erkin qoldiqdan ko‘p.`}
+            {tx('diqqatTaTovarBoyichaKiritilgan', { insufficientStockCount: String(calculations.insufficientStockCount) })}
           </span>
         </div>
       )}
@@ -1153,9 +1112,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         <div role="status" className="doc-banner is-warning">
           <AlertTriangle size={20} aria-hidden />
           <span>
-            {isRu
-              ? `Внимание! ${calculations.belowCostCount} поз. продаются ниже себестоимости — проверьте цену или скидку.`
-              : `Diqqat! ${calculations.belowCostCount} ta tovar tannarxidan arzon sotilmoqda — narx yoki chegirmani tekshiring.`}
+            {tx('diqqatTaTovarTannarxidanArzon', { belowCostCount: String(calculations.belowCostCount) })}
           </span>
         </div>
       )}
@@ -1165,22 +1122,22 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       {/* Document Primary Metadata Form Card */}
       <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-          {isRu ? 'Основная информация' : 'Asosiy ma’lumotlar'}
+          {tx('asosiyMalumotlar')}
         </h3>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
           {/* Customer / Counterparty */}
           <div style={{ minWidth: '200px', flex: '2 1 220px' }}>
             <Select
-              label={isRu ? 'Клиент (Покупатель) *' : 'Mijoz (Xaridor) *'}
+              label={tx('mijozXaridor')}
               options={customerOptions}
               value={counterpartyId}
               onChange={handleCounterpartySelect}
-              placeholder={isRu ? 'Выберите клиента' : 'Mijozni tanlang'}
-              error={attempted && !counterpartyId ? (isRu ? 'Выберите клиента — на него запишется долг' : 'Mijozni tanlang — qarz shu mijozga yoziladi') : undefined}
+              placeholder={tx('mijozniTanlang')}
+              error={attempted && !counterpartyId ? (tx('mijozniTanlangQarzShuMijozga')) : undefined}
               disabled={isReadOnly}
               onCreateNew={!isReadOnly ? () => setIsQuickCustomerOpen(true) : undefined}
-              createNewLabel={isRu ? 'Добавить клиента' : 'Yangi mijoz qo‘shish'}
+              createNewLabel={tx('yangiMijozQoshish')}
             />
             {(() => {
               const selectedCustomer = counterparties.find((c) => c.id === counterpartyId);
@@ -1189,7 +1146,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
               return (
                 <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)' }}>
                   <span style={{ color: 'var(--color-text-tertiary)' }}>
-                    {isRu ? 'Баланс долга:' : 'Qarz balansi:'}
+                    {tx('qarzBalansi')}
                   </span>
                   <span
                     style={{
@@ -1207,22 +1164,22 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           {/* Warehouse */}
           <div style={{ minWidth: '150px', flex: '1.5 1 170px' }}>
             <Select
-              label={isRu ? 'Склад списания *' : 'Chiqim ombori *'}
+              label={tx('chiqimOmbori')}
               options={warehouseOptions}
               value={warehouseId}
               onChange={(val) => { markDirty(); setWarehouseId(val); remember('sales.warehouseId', val); }}
-              placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
-              error={attempted && !warehouseId ? (isRu ? 'Выберите склад' : 'Omborni tanlang') : undefined}
+              placeholder={tx('omborniTanlang')}
+              error={attempted && !warehouseId ? (tx('omborniTanlang')) : undefined}
               disabled={isReadOnly}
               onCreateNew={!isReadOnly ? () => setIsQuickWarehouseOpen(true) : undefined}
-              createNewLabel={isRu ? 'Создать новый склад' : 'Yangi ombor qo‘shish'}
+              createNewLabel={tx('yangiOmborQoshish')}
             />
           </div>
 
           {/* Document Date */}
           <div style={{ minWidth: '140px', flex: '1 1 150px' }}>
             <DatePicker
-              label={isRu ? 'Дата документа *' : 'Hujjat sanasi *'}
+              label={tx('hujjatSanasi')}
               value={docDate}
               onChange={(val) => { markDirty(); setDocDate(val); }}
               disabled={isReadOnly}
@@ -1232,21 +1189,21 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           {/* Currency */}
           <div style={{ minWidth: '90px', flex: '0.8 1 100px' }}>
             <Select
-              label={isRu ? 'Валюта *' : 'Valyuta *'}
+              label={tx('valyuta')}
               options={CURRENCY_OPTIONS}
               value={currency}
-              placeholder={isRu ? 'Валюта' : 'Valyuta'}
-              error={attempted && !currency ? (isRu ? 'Выберите валюту' : 'Valyutani tanlang') : undefined}
+              placeholder={tx('valyuta2')}
+              error={attempted && !currency ? (tx('valyutaniTanlang')) : undefined}
               onChange={handleCurrencyChange}
               disabled={isReadOnly}
             />
           </div>
 
           {/* Exchange Rate */}
-          {currency && currency !== 'UZS' && (
+          {currency && currency !== LEDGER_CURRENCY && (
             <div style={{ minWidth: '100px', flex: '0.8 1 110px' }}>
               <MoneyInput
-                label={isRu ? 'Курс валюты' : 'Valyuta kursi'}
+                label={tx('valyutaKursi')}
                 value={exchangeRate}
                 onValueChange={(value) => handleExchangeRateChange(value)}
                 decimals={4}
@@ -1263,7 +1220,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           {/* Contract Number */}
           <div style={{ minWidth: '110px', flex: '1 1 120px' }}>
             <Input
-              label={isRu ? '№ Договора' : 'Shartnoma №'}
+              label={tx('shartnomaNo')}
               value={contractNumber}
               onChange={(e) => { markDirty(); setContractNumber(e.target.value); }}
               placeholder="№ 12-A"
@@ -1274,7 +1231,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           {/* Contract Date */}
           <div style={{ minWidth: '140px', flex: '1 1 150px' }}>
             <DatePicker
-              label={isRu ? 'Дата договора' : 'Shartnoma sanasi'}
+              label={tx('shartnomaSanasi')}
               value={contractDate}
               onChange={(val) => { markDirty(); setContractDate(val); }}
               disabled={isReadOnly}
@@ -1284,10 +1241,10 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           {/* Payment Terms */}
           <div style={{ minWidth: '180px', flex: '1.5 1 200px' }}>
             <Input
-              label={isRu ? 'Условия оплаты' : 'To‘lov shartlari'}
+              label={tx('tolovShartlari')}
               value={paymentTerms}
               onChange={(e) => { markDirty(); setPaymentTerms(e.target.value); }}
-              placeholder={isRu ? '100% предоплата, отсрочка 10 дней...' : '100% oldindan, 10 kun muddat...'}
+              placeholder={tx('n100Oldindan10KunMuddat')}
               disabled={isReadOnly}
             />
           </div>
@@ -1295,10 +1252,10 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           {/* Comment */}
           <div style={{ minWidth: '220px', flex: '2 1 250px' }}>
             <Input
-              label={isRu ? 'Примечание / Комментарий' : 'Izoh / Qayd'}
+              label={tx('izohQayd')}
               value={comment}
               onChange={(e) => { markDirty(); setComment(e.target.value); }}
-              placeholder={isRu ? 'Дополнительные сведения...' : 'Qo‘shimcha ma’lumotlar...'}
+              placeholder={tx('qoshimchaMalumotlar')}
               disabled={isReadOnly}
             />
           </div>
@@ -1306,7 +1263,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                 <div style={{ flexBasis: '100%' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 'var(--space-4)', alignItems: 'end' }}>
             <MoneyInput
-              label={isRu ? `Дополнительная сумма покупателю${currency ? ` (${currency})` : ''}` : `Mijozga qo‘shimcha summa${currency ? ` (${currency})` : ''}`}
+              label={tx('mijozgaQoshimchaSumma', { value: String(currency ? ` (${currency})` : '') })}
               value={additionalChargeAmount}
               onValueChange={(value) => {
                 markDirty();
@@ -1314,7 +1271,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
               }}
             />
             <Input
-              label={isRu ? 'НДС на доплату, %' : 'Qo‘shimcha QQS, %'}
+              label={tx('qoshimchaQqs')}
               type="text"
               inputMode="decimal"
               value={additionalChargeVatRate}
@@ -1335,7 +1292,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
           <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-            {isRu ? 'Товары в документе' : 'Hujjatdagi tovarlar'} ({items.length})
+            {tx('hujjatdagiTovarlar')} ({items.length})
           </h3>
 
           {!isReadOnly && (
@@ -1345,8 +1302,8 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                   <Input
                     value={barcodeSearch}
                     onChange={(e) => setBarcodeSearch(e.target.value)}
-                    placeholder={isRu ? 'Штрих-код или SKU...' : 'Shtrix-kod yoki SKU...'}
-                    aria-label={isRu ? 'Штрих-код или SKU — Enter добавит товар' : 'Shtrix-kod yoki SKU — Enter tovarni qo‘shadi'}
+                    placeholder={tx('shtrixKodYokiSku')}
+                    aria-label={tx('shtrixKodYokiSkuEnter')}
                     autoComplete="off"
                     enterKeyHint="search"
                     style={{ paddingLeft: '32px' }}
@@ -1354,7 +1311,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                   <Barcode size={16} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-tertiary)' }} />
                 </div>
                 <Button type="submit" variant="secondary" size="sm">
-                  <Search size={14} /> {isRu ? 'Найти' : 'Qidirish'}
+                  <Search size={14} /> {tx('qidirish')}
                 </Button>
               </form>
             </div>
@@ -1362,34 +1319,34 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         </div>
 
         {/* Table container */}
-        <div role="region" tabIndex={0} aria-label={isRu ? 'Строки документа' : 'Hujjat qatorlari'} style={{ overflowX: 'auto', minHeight: '220px', paddingBottom: '40px' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '220px', paddingBottom: '40px' }}>
           <table className="doc-lines" style={{ width: '100%', minWidth: showDiscVat ? '900px' : '680px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', width: '40px' }}>#</th>
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', minWidth: '240px' }}>
-                  {isRu ? 'Товар / Номенклатура' : 'Tovar / Mahsulot'}
+                  {tx('tovarMahsulot')}
                 </th>
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '130px', whiteSpace: 'nowrap' }}>
-                  {isRu ? 'Количество' : 'Miqdor'}
+                  {tx('miqdor')}
                 </th>
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
-                  {isRu ? `Цена продажи${currency ? ` (${currency})` : ''}` : `Sotish narxi${currency ? ` (${currency})` : ''}`}
+                  {tx('sotishNarxi', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
                 {showDiscVat && (
                   <>
                     <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>
-                      {isRu ? 'Скидка %' : 'Chegirma %'}
+                      {tx('chegirma')}
                     </th>
                     <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>
-                      {isRu ? 'НДС %' : 'QQS %'}
+                      {tx('qqs')}
                     </th>
                   </>
                 )}
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>
-                  {isRu ? `Итого${currency ? ` (${currency})` : ''}` : `Jami summa${currency ? ` (${currency})` : ''}`}
+                  {tx('jamiSumma', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {!isReadOnly && <th scope="col" style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }}><span className="sr-only">{isRu ? 'Действия' : 'Amallar'}</span></th>}
+                {!isReadOnly && <th scope="col" style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }}><span className="sr-only">{tx('amallar')}</span></th>}
               </tr>
             </thead>
             <tbody onKeyDown={linesKeyDown({ rowCount: items.length, addRow: () => addItemRow(), disabled: isReadOnly })}>
@@ -1418,27 +1375,27 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         options={productOptions}
                         value={item.productId}
                         onChange={(val) => handleItemChange(idx, 'productId', val)}
-                        placeholder={isRu ? 'Выберите товар...' : 'Tovarni tanlang...'}
+                        placeholder={tx('tovarniTanlang')}
                         disabled={isReadOnly}
                         onCreateNew={!isReadOnly ? () => setQuickProductRow(idx) : undefined}
-                        createNewLabel={isRu ? 'Новый товар' : 'Yangi tovar qo‘shish'}
+                        createNewLabel={tx('yangiTovarQoshish')}
                       />
                       {prd && (
                         <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          <span>{isRu ? 'Себестоимость' : 'Tannarx'}: {(() => {
-                            const costInDocument = currency && costInUzs !== null ? convertSalePriceToDocumentCurrency(costInUzs, 'UZS', currency, Number(exchangeRate)) : null;
+                          <span>{tx('tannarx')}: {(() => {
+                            const costInDocument = currency && costInUzs !== null ? convertSalePriceToDocumentCurrency(costInUzs, LEDGER_CURRENCY, currency, Number(exchangeRate)) : null;
                             return costInDocument !== null && currency ? formatCurrency(costInDocument, locale, currency) : '—';
                           })()}</span>
                           <span>•</span>
-                          <span>{isRu ? 'Ед.' : 'Birlik'}: {unitLabel(prd.unitOfMeasure, locale)}</span>
+                          <span>{tx('birlik')}: {unitLabel(prd.unitOfMeasure, locale)}</span>
                           {!showDiscVat && (
                             <>
                               <span>•</span>
-                              <span>{isRu ? 'НДС' : 'QQS'}: {Number(item.vatRate) || 0}%</span>
+                              <span>{tx('qqs2')}: {Number(item.vatRate) || 0}%</span>
                               {Number(item.discount) > 0 && (
                                 <>
                                   <span>•</span>
-                                  <span>{isRu ? 'Скидка' : 'Chegirma'}: {Number(item.discount)}%</span>
+                                  <span>{tx('chegirma2')}: {Number(item.discount)}%</span>
                                 </>
                               )}
                             </>
@@ -1452,7 +1409,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                                   color: warehouseStockMap[item.productId].free >= qty ? 'var(--color-success-700)' : 'var(--color-error-700)',
                                 }}
                               >
-                                {isRu ? 'Свободный остаток' : 'Erkin qoldiq'}: {warehouseStockMap[item.productId].free}
+                                {tx('erkinQoldiq')}: {warehouseStockMap[item.productId].free}
                               </span>
                             </>
                           )}
@@ -1467,14 +1424,14 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         value={item.quantity}
                         onValueChange={(value) => handleItemChange(idx, 'quantity', Number(value) || 0)}
                         disabled={isReadOnly}
-                        aria-label={`${isRu ? 'Количество для строки' : 'Miqdor'} ${idx + 1}`}
+                        aria-label={`${tx('miqdor2')} ${idx + 1}`}
                         invalid={!isReadOnly && warehouseStockMap[item.productId] !== undefined && qty > warehouseStockMap[item.productId].free}
                       />
                       {!isReadOnly &&
                         warehouseStockMap[item.productId] !== undefined &&
                         qty > warehouseStockMap[item.productId].free && (
                           <div style={{ fontSize: '10px', color: 'var(--color-error-700)', marginTop: 2, textAlign: 'right', fontWeight: 600 }}>
-                            {isRu ? 'Недостаточно!' : 'Yetarli emas!'}
+                            {tx('yetarliEmas')}
                           </div>
                         )}
                     </td>
@@ -1485,8 +1442,8 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         value={item.unitPrice}
                         onChange={(val) => handleItemChange(idx, 'unitPrice', val)}
                         disabled={isReadOnly || !isPriceOverrideAllowed}
-                        title={!isPriceOverrideAllowed ? (isRu ? 'Ручное изменение цены запрещено настройками' : 'Narxni qo‘lda o‘zgartirish taqiqlangan') : undefined}
-                        aria-label={`${isRu ? 'Цена продажи для строки' : 'Sotish narxi'} ${idx + 1}`}
+                        title={!isPriceOverrideAllowed ? (tx('narxniQoldaOzgartirishTaqiqlangan')) : undefined}
+                        aria-label={`${tx('sotishNarxi2')} ${idx + 1}`}
                         style={{
                           borderColor: isBelowCost ? 'var(--color-error-500)' : undefined,
                           color: isBelowCost ? 'var(--color-error-700)' : undefined,
@@ -1506,7 +1463,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         value={item.discount}
                         onChange={(e) => handleItemChange(idx, 'discount', parseFloat(e.target.value) || 0)}
                         disabled={isReadOnly}
-                        aria-label={`${isRu ? 'Скидка для строки' : 'Chegirma %'} ${idx + 1}`}
+                        aria-label={`${tx('chegirma3')} ${idx + 1}`}
                         style={{ textAlign: 'right' }}
                       />
                     </td>
@@ -1519,7 +1476,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         value={item.vatRate}
                         onChange={(e) => handleItemChange(idx, 'vatRate', e.target.value)}
                         disabled={isReadOnly}
-                        aria-label={`${isRu ? 'НДС для строки' : 'QQS %'} ${idx + 1}`}
+                        aria-label={`${tx('qqs3')} ${idx + 1}`}
                         style={{ textAlign: 'right' }}
                       />
                     </td>
@@ -1538,8 +1495,8 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                           size="sm"
                           onClick={() => removeItemRow(idx)}
                           style={{ color: 'var(--color-text-tertiary)', padding: '4px' }}
-                          title={isRu ? 'Удалить строку' : 'Qatorni o‘chirish'}
-                          aria-label={`${isRu ? 'Удалить строку' : 'Qatorni o‘chirish'} ${idx + 1}`}
+                          title={tx('qatorniOchirish')}
+                          aria-label={`${tx('qatorniOchirish')} ${idx + 1}`}
                         >
                           <Trash2 size={16} />
                         </Button>
@@ -1561,9 +1518,9 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
               size="sm"
               onClick={() => addItemRow()}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-              aria-label={isRu ? 'Добавить новую позицию' : 'Yangi qator qo‘shish'}
+              aria-label={tx('yangiQatorQoshish')}
             >
-              <Plus size={16} /> {isRu ? 'Добавить позицию' : 'Qator qo‘shish'}
+              <Plus size={16} /> {tx('qatorQoshish')}
             </Button>
             <label className="auth-check" style={{ marginLeft: 'auto' }}>
               <input type="checkbox" checked={showDiscVat} onChange={(e) => setShowDiscVatPref(e.target.checked)} />
@@ -1574,7 +1531,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       </Card>
 
       <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-        * {isRu ? 'поля, обязательные для заполнения' : 'bilan belgilangan maydonlar to‘ldirilishi majburiy'}
+        * {tx('bilanBelgilanganMaydonlarToldirilishiMaj')}
       </div>
       </div>
 
@@ -1582,37 +1539,37 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       <aside className="doc-aside" aria-label={tf('sidePanel')}>
         <Card style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }} aria-live="polite">
           <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)', borderBottom: '1px solid var(--color-border-light)', paddingBottom: 'var(--space-2)' }}>
-            {isRu ? 'Финансовый итог' : 'Hisob-kitob'}
+            {tx('hisobKitob')}
           </h3>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            <span>{isRu ? 'Подитог без скидки:' : 'Jami (chegirmasiz):'}</span>
+            <span>{tx('jamiChegirmasiz')}</span>
             <span className="tabular-nums font-medium">{currency ? formatCurrency(calculations.subtotal, locale, currency) : '—'}</span>
           </div>
 
           {calculations.totalDiscount > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-success-700)' }}>
-              <span>{isRu ? 'Сумма скидки:' : 'Chegirma summasi:'}</span>
+              <span>{tx('chegirmaSummasi')}</span>
               <span className="tabular-nums font-medium">- {currency ? formatCurrency(calculations.totalDiscount, locale, currency) : '—'}</span>
             </div>
           )}
 
           {calculations.additionalCharge > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-              <span>{isRu ? 'Дополнительная сумма:' : 'Qo‘shimcha summa:'}</span>
+              <span>{tx('qoshimchaSumma')}</span>
               <span className="tabular-nums font-medium">{currency ? formatCurrency(calculations.additionalCharge, locale, currency) : '—'}</span>
             </div>
           )}
 
           {calculations.totalVat > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-              <span>{isRu ? 'Сумма НДС:' : 'QQS summasi:'}</span>
+              <span>{tx('qqsSummasi')}</span>
               <span className="tabular-nums font-medium">{currency ? formatCurrency(calculations.totalVat, locale, currency) : '—'}</span>
             </div>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-lg)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)', borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-1)' }}>
-            <span>{isRu ? 'Итого к оплате:' : 'Jami to‘lov:'}</span>
+            <span>{tx('jamiTolov')}</span>
             <span className="tabular-nums" style={{ color: 'var(--color-primary-700)' }}>
               {currency ? formatCurrency(calculations.grandTotal, locale, currency) : '—'}
             </span>
@@ -1622,16 +1579,16 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           <div style={{ padding: '12px', backgroundColor: 'var(--color-bg-subtle)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', marginTop: 'var(--space-2)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
               <TrendingUp size={14} color="var(--color-success-700)" />
-              <span>{isRu ? 'Ожидаемая маржинальность' : 'Kutilayotgan marja'}</span>
+              <span>{tx('kutilayotganMarja')}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Валовая прибыль:' : 'Yalpi foyda:'}</span>
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('yalpiFoyda')}</span>
               <span style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: calculations.estimatedProfit >= 0 ? 'var(--color-success-700)' : 'var(--color-error-700)' }} className="tabular-nums">
-                 {formatCurrency(calculations.estimatedProfit, locale, 'UZS')}
+                 {formatCurrency(calculations.estimatedProfit, locale, LEDGER_CURRENCY)}
               </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 2 }}>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{isRu ? 'Маржа (%):' : 'Marja (%):'}</span>
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('marja')}</span>
               <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: calculations.marginPercent >= 0 ? 'var(--color-success-700)' : 'var(--color-error-700)' }} className="tabular-nums">
                 {formatPercent(calculations.marginPercent)}
               </span>
@@ -1641,11 +1598,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         {!isReadOnly ? (
           <Card style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <DocChecklist items={checklist} />
-            <Button onClick={handlePost} loading={loading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'} style={{ width: '100%' }}>
-              {!loading && <CheckCircle2 size={16} aria-hidden />} {isRu ? 'Провести и закрыть' : 'Tasdiqlash va yopish'}
+            <Button onClick={handlePost} loading={loading} loadingText={tx('saqlanmoqda')} style={{ width: '100%' }}>
+              {!loading && <CheckCircle2 size={16} aria-hidden />} {tx('tasdiqlashVaYopish')}
             </Button>
             <Button variant="secondary" onClick={handleSaveDraft} loading={loading} style={{ width: '100%' }}>
-              {!loading && <Save size={16} aria-hidden />} {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+              {!loading && <Save size={16} aria-hidden />} {tx('qoralamaSaqlash')}
             </Button>
             <p className="doc-aside-hint">{tf('shortcutsHint')}</p>
           </Card>
@@ -1664,7 +1621,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             )}
             {paymentStatus !== 'PAID' && (
               <Button onClick={() => setIsPayOpen(true)} style={{ width: '100%' }}>
-                <CreditCard size={16} aria-hidden /> {isRu ? 'Принять оплату' : 'To‘lov qabul qilish'}
+                <CreditCard size={16} aria-hidden /> {tx('tolovQabulQilish')}
               </Button>
             )}
           </Card>

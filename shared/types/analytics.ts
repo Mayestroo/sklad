@@ -1,3 +1,4 @@
+import type { LedgerCurrency } from '../constants/currency';
 import { TranslatableField } from './i18n';
 
 export interface KpiSummary {
@@ -20,7 +21,7 @@ export interface KpiSummary {
 export interface SalesTrendDataPoint {
   period: string; // e.g. "2026-01" or "Mon"
   /** Amounts are converted at each invoice's posted rate (ADR 0023). */
-  currency: 'UZS';
+  currency: LedgerCurrency;
   revenue: number;
   cogs: number;
   profit: number;
@@ -29,7 +30,7 @@ export interface SalesTrendDataPoint {
 export interface CategoryBreakdownItem {
   categoryId: string;
   categoryName: TranslatableField;
-  currency: 'UZS';
+  currency: LedgerCurrency;
   revenue: number;
   percentage: number;
 }
@@ -39,7 +40,7 @@ export interface TopProductItem {
   productName: TranslatableField;
   sku: string;
   totalQuantity: number;
-  currency: 'UZS';
+  currency: LedgerCurrency;
   totalRevenue: number;
   unitOfMeasure: string;
 }
@@ -50,12 +51,12 @@ export interface TopClientItem {
   name: string;
   inn?: string | null;
   invoiceCount: number;
-  currency: 'UZS';
+  currency: LedgerCurrency;
   totalSpent: number;
 }
 
 export interface FinancialRatios {
-  currency: 'UZS';
+  currency: LedgerCurrency;
   /** null when it cannot be computed honestly (e.g. debts in USD). */
   workingCapital: number | null;
   inventoryTurnoverDays: number | null;

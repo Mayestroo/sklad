@@ -12,10 +12,7 @@ const auth = {
   hasPermission: () => true,
 };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
   useRouter: () => ({ push: vi.fn() }),

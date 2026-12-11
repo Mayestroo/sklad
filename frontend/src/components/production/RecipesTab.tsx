@@ -6,7 +6,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, Layers3, Pencil, Plus } from 
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { formatCurrency, formatDate, formatQuantity } from '@/lib/utils';
+import { formatCurrency, formatDate, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { semiFinishedLabel } from '@/lib/product-types';
 import { ActionsMenu } from './ActionsMenu';
@@ -113,7 +113,7 @@ export function RecipesTab(props: RecipesTabProps) {
       return next;
     });
 
-  const money = (value: number | null) => formatCurrency(value ?? 0, locale, 'UZS');
+  const money = (value: number | null) => formatCurrency(value ?? 0, locale, LEDGER_CURRENCY);
   const unitOf = (recipe: Recipe) => unitLabel(recipe.product.unitOfMeasure, locale);
   const lineUnit = (line: Recipe['items'][number]) => unitLabel(line.unit || line.product?.unitOfMeasure, locale);
 

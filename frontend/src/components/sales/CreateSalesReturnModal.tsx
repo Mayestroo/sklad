@@ -2,9 +2,9 @@
 
 import { quantityWithUnit } from '@/lib/units';
 import { QuantityInput } from '@/components/ui/QuantityInput';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch } from '@/lib/api';
 import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Button';
@@ -33,6 +33,8 @@ interface ReturnableItemRow {
 import { RotateCcw, AlertCircle, Barcode, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { toast } from '@/context/ToastContext';
 import { localIsoDate } from '@/lib/date-range';
+import { useApiQuery } from '@/lib/query/useApiQuery';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 interface CreateSalesReturnModalProps {
   isOpen: boolean;
@@ -64,29 +66,32 @@ interface WarehouseItem {
   isDefect?: boolean;
 }
 
+const EMPTY_WAREHOUSES: WarehouseItem[] = [];
+
 export function CreateSalesReturnModal({
   isOpen,
   onClose,
   invoice,
   onSuccess,
 }: CreateSalesReturnModalProps) {
+  const tx = useTranslations('screens.CreateSalesReturnModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const [returnDate, setReturnDate] = useState(localIsoDate(new Date()));
   const [reason, setReason] = useState('');
   const [returnItems, setReturnItems] = useState<ReturnableItemState[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
-  const [defectWarehouseId, setDefectWarehouseId] = useState('');
+  const warehousesQuery = useApiQuery<WarehouseItem[]>('/tenants/warehouses');
+  const warehouses = warehousesQuery.data ?? EMPTY_WAREHOUSES;
+  // Only a warehouse marked as the defect one is preselected: defective goods
+  // must never land in sellable stock because it happened to be first.
+  const [pickedDefectWarehouseId, setDefectWarehouseId] = useState<string | null>(null);
+  const defectWarehouseId = pickedDefectWarehouseId ?? warehouses.find((w) => w.isDefect)?.id ?? '';
   const [barcodeQuery, setBarcodeQuery] = useState('');
   const [barcodeFeedback, setBarcodeFeedback] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
-  const [fetchLoading, setFetchLoading] = useState(false);
   const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
 
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
@@ -96,68 +101,41 @@ export function CreateSalesReturnModal({
     return name[locale] || name.ru || name.uz || Object.values(name)[0] || '—';
   };
 
-  const REASON_PRESETS = isRu
-    ? ['Возврат покупателя (не подошел)', 'Брак / дефект товара', 'Ошибка в заказе', 'Повреждение при доставке', 'Другое']
-    : ['Mijoz qaytardi (mos kelmadi)', 'Brak / nuqsonli tovar', 'Buyurtmadagi xatolik', 'Yetkazib berishda shikastlangan', 'Boshqa'];
+  const REASON_PRESETS = tx.raw('reasonPresets') as string[];
 
-  useEffect(() => {
-    if (!token || !company) return;
-    apiFetch<WarehouseItem[]>('/tenants/warehouses', {
-      token: token || undefined,
-      tenantId: company.id,
-      locale,
-    })
-      .then((res) => {
-        const list = res || [];
-        setWarehouses(list);
-        // Only a warehouse marked as the defect one is preselected: defective goods
-        // must never land in sellable stock because it happened to be first.
-        const defectWh = list.find((w) => w.isDefect);
-        if (defectWh) setDefectWarehouseId(defectWh.id);
-      })
-      .catch(() => setWarehouses([]));
-  }, [token, company, locale]);
-
-  useEffect(() => {
-    if (!invoice || !token || !company || !isOpen) return;
-
-    setFetchLoading(true);
+  // What can still be returned (earlier returns subtracted); reloaded on every opening.
+  const returnableQuery = useApiQuery<ReturnableItemRow[]>(
+    isOpen && invoice ? `/sales/invoices/${invoice.id}/returnable-items` : null,
+    { staleTime: 0 },
+  );
+  const fetchLoading = returnableQuery.isFetching;
+  // Never fall back to the invoice lines: they ignore earlier returns and
+  // would offer quantities that can no longer be returned.
+  const loadError = returnableQuery.error
+    ? errorMessage(returnableQuery.error) || (tx('qaytarishMumkinBolganMiqdorlarniYuklab'))
+    : null;
+  // The editable rows start from each loaded result.
+  useSyncOnChange([returnableQuery.data, isOpen], () => {
     setError('');
-    setLoadError(null);
-    apiFetch<ReturnableItemRow[]>(`/sales/invoices/${invoice.id}/returnable-items`, {
-      token: token || undefined,
-      tenantId: company.id,
-      locale,
-    })
-      .then((items) => {
-        setReturnItems(
-          (items ?? []).map((i) => ({
-            productId: i.productId,
-            name: getProductName(i.productName),
-            sku: i.sku,
-            barcode: i.barcode,
-            unit: i.unit,
-            soldQty: Number(i.soldQuantity),
-            returnedQty: Number(i.returnedQuantity),
-            returnableQty: Number(i.returnableQuantity),
-            returnQty: 0,
-            unitPrice: Number(i.unitPrice),
-            unitVatAmount: Number(i.unitVatAmount || 0),
-            discount: Number(i.discount ?? 0),
-            vatRate: Number(i.vatRate || 0),
-            isDefective: false,
-          })),
-        );
-      })
-      .catch((err) => {
-        // Never fall back to the invoice lines: they ignore earlier returns and
-        // would offer quantities that can no longer be returned.
-        setReturnItems([]);
-        setLoadError(errorMessage(err) || (isRu ? 'Не удалось загрузить, что можно вернуть' : 'Qaytarish mumkin bo‘lgan miqdorlarni yuklab bo‘lmadi'));
-      })
-      .finally(() => setFetchLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoice, isOpen, token, company, locale, reloadKey]);
+    setReturnItems(
+      (returnableQuery.data ?? []).map((i) => ({
+        productId: i.productId,
+        name: getProductName(i.productName),
+        sku: i.sku,
+        barcode: i.barcode,
+        unit: i.unit,
+        soldQty: Number(i.soldQuantity),
+        returnedQty: Number(i.returnedQuantity),
+        returnableQty: Number(i.returnableQuantity),
+        returnQty: 0,
+        unitPrice: Number(i.unitPrice),
+        unitVatAmount: Number(i.unitVatAmount || 0),
+        discount: Number(i.discount ?? 0),
+        vatRate: Number(i.vatRate || 0),
+        isDefective: false,
+      })),
+    );
+  });
 
   if (!invoice) return null;
 
@@ -181,7 +159,7 @@ export function CreateSalesReturnModal({
     );
 
     if (itemIndex === -1) {
-      setBarcodeFeedback(isRu ? `Товар со штрихкодом "${trimmed}" не найден в накладной` : `"${trimmed}" shtrix-kodli tovar sotuv fakturasida topilmadi`);
+      setBarcodeFeedback(tx('shtrixKodliTovarSotuvFakturasida', { trimmed: String(trimmed) }));
       setTimeout(() => setBarcodeFeedback(null), 3000);
       setBarcodeQuery('');
       return;
@@ -189,14 +167,14 @@ export function CreateSalesReturnModal({
 
     const currentItem = returnItems[itemIndex];
     if (currentItem.returnQty >= currentItem.returnableQty) {
-      setBarcodeFeedback(isRu ? `Достигнут лимит возврата для "${currentItem.name}" (${currentItem.returnableQty})` : `"${currentItem.name}" uchun qaytarish limiti (${currentItem.returnableQty}) to'ldi`);
+      setBarcodeFeedback(tx('uchunQaytarishLimitiToldi', { name: String(currentItem.name), returnableQty: String(currentItem.returnableQty) }));
       setTimeout(() => setBarcodeFeedback(null), 3000);
       setBarcodeQuery('');
       return;
     }
 
     handleQtyChange(itemIndex, currentItem.returnQty + 1);
-    setBarcodeFeedback(isRu ? `Добавлено +1: ${currentItem.name}` : `+1 qo'shildi: ${currentItem.name}`);
+    setBarcodeFeedback(tx('n1Qoshildi', { name: String(currentItem.name) }));
     setTimeout(() => setBarcodeFeedback(null), 2500);
     setBarcodeQuery('');
   };
@@ -221,12 +199,12 @@ export function CreateSalesReturnModal({
       }));
 
     if (itemsToReturn.length === 0) {
-      setError(isRu ? 'Укажите количество для возврата хотя бы для одного товара' : 'Kamida bitta tovar qaytarish miqdorini kiriting');
+      setError(tx('kamidaBittaTovarQaytarishMiqdorini'));
       return;
     }
 
     if (hasDefectiveItems && !defectWarehouseId) {
-      setError(isRu ? 'Выберите склад брака для бракованных товаров' : 'Brak tovarlar uchun brak omborini tanlang');
+      setError(tx('brakTovarlarUchunBrakOmborini'));
       return;
     }
 
@@ -253,13 +231,13 @@ export function CreateSalesReturnModal({
 
       toast.success(
         submitStatus === 'POSTED'
-          ? isRu ? 'Возврат проведён: товар вернулся на склад, долг клиента уменьшен' : 'Qaytarish tasdiqlandi: tovar omborga qaytdi, mijoz qarzi kamaydi'
-          : isRu ? 'Черновик возврата сохранён' : 'Qaytarish qoralamasi saqlandi',
+          ? tx('qaytarishTasdiqlandiTovarOmborgaQaytdi')
+          : tx('qaytarishQoralamasiSaqlandi'),
       );
       onSuccess();
       onClose();
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка при оформлении возврата' : 'Qaytaruvni rasmiylashtirishda xatolik yuz berdi'));
+      setError(errorMessage(err) || (tx('qaytaruvniRasmiylashtirishdaXatolikYuzBe')));
     } finally {
       setLoading(false);
     }
@@ -276,22 +254,22 @@ export function CreateSalesReturnModal({
     <Drawer
       isOpen={isOpen}
       onClose={onClose}
-      title={isRu ? `Возврат товара от покупателя — ${invoice.invoiceNumber || (invoice as { docNumber?: string } | null | undefined)?.docNumber || ''}` : `Mijozdan tovar qaytarish — ${invoice.invoiceNumber || (invoice as { docNumber?: string } | null | undefined)?.docNumber || ''}`}
-      description={isRu ? 'Вернуть можно не больше проданного минус уже возвращённое.' : 'Sotilgandan ortiq (oldin qaytarilganini ayirib) qaytarib bo‘lmaydi.'}
+      title={tx('mijozdanTovarQaytarish', { value: String(invoice.invoiceNumber || (invoice as { docNumber?: string } | null | undefined)?.docNumber || '') })}
+      description={tx('sotilgandanOrtiqOldinQaytarilganiniAyiri')}
       icon={<RotateCcw size={20} />}
       size="lg"
       onSubmitShortcut={() => void handleSubmit('POSTED')}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', flexWrap: 'wrap', width: '100%' }}>
           <Button data-dialog-cancel type="button" variant="outline" onClick={onClose} disabled={loading}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tx('bekorQilish')}
           </Button>
           <Button type="button" variant="secondary" onClick={() => void handleSubmit('DRAFT')} disabled={loading || fetchLoading || !!loadError}>
-            {isRu ? 'Сохранить черновик' : 'Qoralama saqlash'}
+            {tx('qoralamaSaqlash')}
           </Button>
-          <Button type="button" onClick={() => void handleSubmit('POSTED')} loading={loading} loadingText={isRu ? 'Оформление…' : 'Rasmiylashtirilmoqda…'} disabled={fetchLoading || !!loadError}>
+          <Button type="button" onClick={() => void handleSubmit('POSTED')} loading={loading} loadingText={tx('rasmiylashtirilmoqda')} disabled={fetchLoading || !!loadError}>
             <RotateCcw size={16} aria-hidden />
-            {isRu ? 'Провести возврат' : 'Qaytarishni tasdiqlash'}
+            {tx('qaytarishniTasdiqlash')}
           </Button>
         </div>
       }
@@ -306,17 +284,17 @@ export function CreateSalesReturnModal({
         {loadError && (
           <div role="alert" className="doc-banner is-error" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span>{loadError}</span>
-            <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>{isRu ? 'Повторить' : 'Qayta urinish'}</Button>
+            <Button size="sm" variant="outline" onClick={() => void returnableQuery.refetch()}>{tx('qaytaUrinish')}</Button>
           </div>
         )}
 
         {/* Top Info Bar */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-3)' }}>
-          <DatePicker label={isRu ? 'Дата возврата *' : 'Qaytarish sanasi *'} value={returnDate} onChange={(val) => setReturnDate(val)} />
+          <DatePicker label={tx('qaytarishSanasi')} value={returnDate} onChange={(val) => setReturnDate(val)} />
 
           <Input
-            label={isRu ? 'Причина возврата' : 'Qaytarish sababi'}
-            placeholder={isRu ? 'или выберите ниже' : 'yoki quyidan tanlang'}
+            label={tx('qaytarishSababi')}
+            placeholder={tx('yokiQuyidanTanlang')}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
@@ -325,10 +303,10 @@ export function CreateSalesReturnModal({
             <div>
               <Select
                 id="defect-wh-select"
-                label={isRu ? 'Склад брака *' : 'Brak ombori *'}
+                label={tx('brakOmbori')}
                 value={defectWarehouseId}
                 onChange={(val) => setDefectWarehouseId(val)}
-                placeholder={isRu ? 'Выберите склад брака' : 'Brak omborini tanlang'}
+                placeholder={tx('brakOmboriniTanlang')}
                 options={defectWhOptions}
               />
             </div>
@@ -367,8 +345,8 @@ export function CreateSalesReturnModal({
             type="text"
             value={barcodeQuery}
             onChange={(e) => setBarcodeQuery(e.target.value)}
-            aria-label={isRu ? 'Штрихкод или артикул (+1 к возврату)' : 'Shtrix-kod yoki artikul (qaytarishga +1)'}
-            placeholder={isRu ? 'Сканируйте штрих-код или введите артикул товара (+1)...' : 'Shtrix-kod skaner qiling yoki SKU kiriting (+1)...'}
+            aria-label={tx('shtrixKodYokiArtikulQaytarishga')}
+            placeholder={tx('shtrixKodSkanerQilingYoki')}
             style={{
               flex: 1,
               background: 'transparent',
@@ -379,7 +357,7 @@ export function CreateSalesReturnModal({
             }}
           />
           <Button type="submit" size="sm" variant="secondary">
-            {isRu ? 'Добавить' : 'Qo\'shish'}
+            {tx('qoshish')}
           </Button>
         </form>
 
@@ -391,30 +369,30 @@ export function CreateSalesReturnModal({
         )}
 
         {/* Return Items Table */}
-        <div role="region" tabIndex={0} aria-label={isRu ? 'Товары накладной' : 'Hujjat tovarlari'} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflowX: 'auto' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatTovarlari')} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflowX: 'auto' }}>
           <table className="app-table-stack" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-tertiary)' }}>
                 <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Товар' : 'Tovar'}
+                  {tx('tovar')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Брак' : 'Brak'}
+                  {tx('brak')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Продано / можно вернуть' : 'Sotilgan / qaytarish mumkin'}
+                  {tx('sotilganQaytarishMumkin')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', width: '130px' }}>
-                  {isRu ? 'Возврат' : 'Qaytariladi'}
+                  {tx('qaytariladi')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Цена' : 'Narx'}
+                  {tx('narx')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'НДС' : 'QQS'}
+                  {tx('qqs')}
                 </th>
                 <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Сумма' : 'Summa'}
+                  {tx('summa')}
                 </th>
               </tr>
             </thead>
@@ -422,13 +400,13 @@ export function CreateSalesReturnModal({
               {fetchLoading ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: 30, color: 'var(--color-text-secondary)' }}>
-                    {isRu ? 'Загрузка остатков продаж...' : 'Sotuv qoldiqlari yuklanmoqda...'}
+                    {tx('sotuvQoldiqlariYuklanmoqda')}
                   </td>
                 </tr>
               ) : returnItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: 30, color: 'var(--color-text-secondary)' }}>
-                    {loadError ? '—' : isRu ? 'В этой продаже нет товаров' : 'Bu sotuvda tovarlar yo‘q'}
+                    {loadError ? '—' : tx('buSotuvdaTovarlarYoq')}
                   </td>
                 </tr>
               ) : (
@@ -454,46 +432,46 @@ export function CreateSalesReturnModal({
                           </div>
                         )}
                       </td>
-                      <td data-label={isRu ? 'Брак' : 'Brak'} style={{ padding: '8px 12px', textAlign: 'center' }}>
+                      <td data-label={tx('brak')} style={{ padding: '8px 12px', textAlign: 'center' }}>
                         <input
                           type="checkbox"
-                          aria-label={isRu ? `Брак: ${item.name}` : `Brak: ${item.name}`}
+                          aria-label={tx('brak2', { name: String(item.name) })}
                           checked={item.isDefective}
                           onChange={() => toggleDefective(index)}
                           disabled={isExhausted}
                           style={{ cursor: 'pointer' }}
                         />
                       </td>
-                      <td data-label={isRu ? 'Продано / можно вернуть' : 'Sotilgan / qaytarish mumkin'} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
+                      <td data-label={tx('sotilganQaytarishMumkin')} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
                         <div>{quantityWithUnit(item.soldQty, item.unit, locale)}</div>
                         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
                           {item.returnableQty > 0
-                            ? (isRu ? 'можно: ' : 'mumkin: ') + quantityWithUnit(item.returnableQty, item.unit, locale)
-                            : isRu ? 'всё уже возвращено' : 'hammasi qaytarilgan'}
+                            ? (tx('mumkin')) + quantityWithUnit(item.returnableQty, item.unit, locale)
+                            : tx('hammasiQaytarilgan')}
                         </div>
                       </td>
-                      <td data-label={isRu ? 'Возврат' : 'Qaytariladi'} style={{ padding: '6px 12px', textAlign: 'center' }}>
+                      <td data-label={tx('qaytariladi')} style={{ padding: '6px 12px', textAlign: 'center' }}>
                         <QuantityInput
                           unit={item.unit}
                           value={item.returnQty || ''}
                           max={item.returnableQty}
                           disabled={isExhausted}
                           onValueChange={(value) => handleQtyChange(index, Number(value) || 0)}
-                          aria-label={isRu ? `Количество возврата: ${item.name}` : `Qaytarish miqdori: ${item.name}`}
+                          aria-label={tx('qaytarishMiqdori', { name: String(item.name) })}
                           invalid={item.returnQty > item.returnableQty}
                         />
                       </td>
-                      <td data-label={isRu ? 'Цена' : 'Narx'} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
+                      <td data-label={tx('narx')} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
                         {formatCurrency(item.unitPrice, locale, invoice.currency)}
                         {item.discount > 0 && (
                           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>-{formatPercent(item.discount)}</div>
                         )}
                       </td>
-                      <td data-label={isRu ? 'НДС' : 'QQS'} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
+                      <td data-label={tx('qqs')} style={{ padding: '8px 12px', textAlign: 'right' }} className="tabular-nums">
                         <div>{formatCurrency(lineVat, locale, invoice.currency)}</div>
                         <small style={{ color: 'var(--color-text-secondary)' }}>{item.vatRate}%</small>
                       </td>
-                      <td data-label={isRu ? 'Сумма' : 'Summa'} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }} className="tabular-nums">
+                      <td data-label={tx('summa')} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }} className="tabular-nums">
                         {formatCurrency(lineTotal, locale, invoice.currency)}
                       </td>
                     </tr>
@@ -518,17 +496,17 @@ export function CreateSalesReturnModal({
         >
           <div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Итоговая сумма возврата:' : 'Jami qaytariladigan summa:'}
+              {tx('jamiQaytariladiganSumma')}
             </div>
             {returnVatTotal > 0 && (
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: 3 }}>
-                {isRu ? 'В том числе НДС:' : 'Shundan QQS:'} {formatCurrency(returnVatTotal, locale, invoice.currency)}
+                {tx('shundanQqs')} {formatCurrency(returnVatTotal, locale, invoice.currency)}
               </div>
             )}
             {hasDefectiveItems && (
               <div style={{ fontSize: '12px', color: 'var(--color-error-700)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                 <AlertCircle size={13} />
-                <span>{isRu ? 'Бракованные товары будут направлены на склад брака' : 'Brak tovarlar alohida brak omboriga kirim qilinadi'}</span>
+                <span>{tx('brakTovarlarAlohidaBrakOmboriga')}</span>
               </div>
             )}
           </div>

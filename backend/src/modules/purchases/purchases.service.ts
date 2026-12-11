@@ -1,4 +1,4 @@
-import { pageArgs } from '../../common/http/list-page';
+import { findListPage } from '../../common/http/list-page';
 import { catalogCostFromUzs } from '../inventory/products/catalog-cost';
 import {
   Injectable,
@@ -67,6 +67,7 @@ import {
   receiptSupplierTotal,
   splitReceiptExpensesByPayee,
 } from './expense-allocation.engine';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 type Numeric = number | string | Prisma.Decimal;
 
@@ -129,6 +130,7 @@ export class PurchasesService {
       counterpartyId,
       warehouseId,
       status,
+      paymentStatus,
       currency,
       dateFrom,
       dateTo,
@@ -152,6 +154,7 @@ export class PurchasesService {
     if (counterpartyId) where.counterpartyId = counterpartyId;
     if (warehouseId) where.warehouseId = warehouseId;
     if (status) where.status = status as PurchaseDocStatus;
+    if (paymentStatus) where.paymentStatus = paymentStatus;
     if (currency) where.currency = currency;
 
     if (dateFrom || dateTo) {
@@ -166,28 +169,43 @@ export class PurchasesService {
       if (maxAmount !== undefined) where.totalAmount.lte = maxAmount;
     }
 
-    return this.prisma.purchaseReceipt.findMany({
-      where,
-      ...pageArgs(filters),
-      include: {
-        counterparty: true,
-        warehouse: true,
-        createdBy: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-        postedBy: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-        items: {
+    return findListPage(
+      filters,
+      (paging) =>
+        this.prisma.purchaseReceipt.findMany({
+          where,
+          ...paging,
           include: {
-            product: true,
+            counterparty: true,
+            warehouse: true,
+            createdBy: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
+            postedBy: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
+            items: {
+              include: {
+                product: true,
+              },
+            },
+            expenses: true,
+            returns: true,
           },
-        },
-        expenses: true,
-        returns: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      () => this.prisma.purchaseReceipt.count({ where }),
+    );
   }
 
   async findOneReceipt(tenantId: string, id: string) {
@@ -248,7 +266,7 @@ export class PurchasesService {
     }
 
     let exchangeRate = 1;
-    if (dto.currency !== 'UZS') {
+    if (dto.currency !== LEDGER_CURRENCY) {
       if (
         dto.exchangeRate == null ||
         isNaN(Number(dto.exchangeRate)) ||
@@ -417,7 +435,7 @@ export class PurchasesService {
     }
 
     let exchangeRate = Number(existing.exchangeRate);
-    if (targetCurrency !== 'UZS') {
+    if (targetCurrency !== LEDGER_CURRENCY) {
       const rateToCheck =
         dto.exchangeRate !== undefined
           ? Number(dto.exchangeRate)
@@ -1220,7 +1238,9 @@ export class PurchasesService {
     );
     const receiptExchangeRate = requireExchangeRateForCurrency(
       receipt.currency,
-      receipt.currency === 'UZS' ? undefined : Number(receipt.exchangeRate),
+      receipt.currency === LEDGER_CURRENCY
+        ? undefined
+        : Number(receipt.exchangeRate),
     );
     const remaining = Number(receipt.totalAmount) - Number(receipt.paidAmount);
     const payAmount = Math.min(dto.amount, remaining);
@@ -2224,9 +2244,9 @@ export class PurchasesService {
     ).purchaseReturnGainAccountCode;
     if (!code) {
       throw new BadRequestException(
-        `Qaytarilayotgan tovar tannarxi asosiy narxdan ${formatMoney(gap, 'UZS')} past. Bu farq uchun hisob sozlanmagan: ` +
+        `Qaytarilayotgan tovar tannarxi asosiy narxdan ${formatMoney(gap, LEDGER_CURRENCY)} past. Bu farq uchun hisob sozlanmagan: ` +
           `kompaniya sozlamalarida accounting.${PURCHASE_RETURN_GAIN_ACCOUNT_SETTING} ni belgilang (buxgalter tanlaydi). / ` +
-          `Себестоимость возвращаемого товара ниже базовой цены на ${formatMoney(gap, 'UZS')}. Счёт для этой разницы не настроен: ` +
+          `Себестоимость возвращаемого товара ниже базовой цены на ${formatMoney(gap, LEDGER_CURRENCY)}. Счёт для этой разницы не настроен: ` +
           `укажите accounting.${PURCHASE_RETURN_GAIN_ACCOUNT_SETTING} в настройках компании (выбирает бухгалтер).`,
       );
     }
@@ -2780,6 +2800,9 @@ export class PurchasesService {
       },
     });
 
+    if (monthlyPurchasesByCurrency.length !== 1) monthlyPurchasesTotal = 0;
+    if (monthlyReturnsByCurrency.length !== 1) monthlyReturnsTotal = 0;
+
     return {
       monthlyPurchasesTotal,
       monthlyPurchasesCount: monthlyReceipts.length,
@@ -2788,10 +2811,12 @@ export class PurchasesService {
       monthlyReturnsTotal,
       monthlyReturnsCount: monthlyReturns.length,
       activeSuppliersCount: activeSuppliers,
+      // A flat total and its currency exist only for a single currency; mixed
+      // currencies are never summed (ADR 0023) - read the ...ByCurrency lists.
       currency:
         monthlyPurchasesByCurrency.length === 1
           ? monthlyPurchasesByCurrency[0].currency
-          : 'UZS',
+          : undefined,
       monthlyPurchasesByCurrency,
       totalSupplierDebtByCurrency,
       supplierAdvancesByCurrency,

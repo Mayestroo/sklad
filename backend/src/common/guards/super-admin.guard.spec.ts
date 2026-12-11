@@ -8,7 +8,7 @@ describe('SuperAdminGuard', () => {
     guard = new SuperAdminGuard();
   });
 
-  const createMockContext = (user?: any): ExecutionContext => {
+  const createMockContext = (user?: unknown): ExecutionContext => {
     return {
       switchToHttp: () => ({
         getRequest: () => ({ user }),

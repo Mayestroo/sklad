@@ -10,6 +10,7 @@ See also `AGENTS.md` (issue tracker = GitHub issues via `gh`, triage labels, dom
 
 - `backend/` — NestJS 11 + Prisma 7 (Postgres via `@prisma/adapter-pg`). Run commands from here.
 - `frontend/` — Next.js 16 (App Router) + React 19 + next-intl + Tailwind 4. Run commands from here. **Read `frontend/AGENTS.md`**: this Next.js version has breaking changes vs. training data; consult `frontend/node_modules/next/dist/docs/` before writing Next-specific code.
+- `mobile/` — Expo SDK 58 + Expo Router app for iOS and Android (iOS 26 Liquid Glass style). Run commands from here. **Read `mobile/AGENTS.md` and `mobile/README.md`**: check the versioned Expo docs before using any Expo API, and install packages with `npx expo install`. Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 - `shared/` — plain TS types/constants imported by both sides (no package.json). Backend imports via relative paths (`../../../../shared/types`), frontend via the `@shared/*` alias.
 - `docker-compose.yml` — Postgres 16 + Redis 7 for local dev. Copy `.env.example` → `.env` (backend reads `backend/.env`).
 - `CONTEXT.md` — domain glossary. `docs/adr/` — architectural decisions. Read the relevant ADRs before changing purchases, sales, finance, settlements, or accounting logic, and use glossary terms (not the listed "_Avoid_" synonyms) in code, tests, and issues.

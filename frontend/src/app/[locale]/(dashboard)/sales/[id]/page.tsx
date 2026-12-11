@@ -1,6 +1,7 @@
 'use client';
 
 import { use } from 'react';
+import { useTranslations } from 'next-intl';
 import { FORM_SNAPSHOT, useApiQuery } from '@/lib/query/useApiQuery';
 import { SalesInvoiceForm } from '@/components/sales/SalesInvoiceForm';
 import { DocumentLoadState } from '@/components/ui/DocumentLoadState';
@@ -11,6 +12,7 @@ interface PageProps {
 }
 
 export default function SalesInvoiceDetailPage({ params }: PageProps) {
+  const tr = useTranslations('screens.salesIdPage');
   const { id } = use(params);
 
   // Loaded once per visit: the form copies it into its own state.
@@ -23,8 +25,8 @@ export default function SalesInvoiceDetailPage({ params }: PageProps) {
         query={docQuery}
         missing
         listHref="/sales"
-        listLabel={{ uz: 'Sotuv hujjatlari ro‘yxatiga', ru: 'К списку продаж' }}
-        notFound={{ uz: 'Sotuv hujjati topilmadi', ru: 'Документ продажи не найден' }}
+        listLabel={tr('backToList')}
+        notFound={tr('notFound')}
       />
     );
   }

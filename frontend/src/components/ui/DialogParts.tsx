@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 export type DialogTone = 'primary' | 'success' | 'warning' | 'error' | 'info';
 
@@ -58,7 +59,8 @@ export function DialogHeader({
  * Pinned action bar. With a submit shortcut, a quiet "Ctrl + Enter" hint sits on the left (desktop only).
  * A button marked `data-dialog-cancel` closes like Esc / ✕: after an edit it asks first (onCancel).
  */
-export function DialogFooter({ children, shortcut, isRu, onCancel }: { children: React.ReactNode; shortcut?: boolean; isRu: boolean; onCancel: () => void }) {
+export function DialogFooter({ children, shortcut, onCancel }: { children: React.ReactNode; shortcut?: boolean; onCancel: () => void }) {
+  const tr = useTranslations('screens.DialogParts');
   return (
     <div
       className="dlg-footer app-modal-footer"
@@ -73,7 +75,7 @@ export function DialogFooter({ children, shortcut, isRu, onCancel }: { children:
       {shortcut && (
         <span className="dlg-hint">
           <kbd className="app-kbd">Ctrl</kbd>+<kbd className="app-kbd">Enter</kbd>
-          <span>{isRu ? '— сохранить' : '— saqlash'}</span>
+          <span>{tr('saqlash')}</span>
         </span>
       )}
       <div className="dlg-actions">{children}</div>

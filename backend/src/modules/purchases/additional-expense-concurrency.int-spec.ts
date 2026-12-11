@@ -278,7 +278,9 @@ describe('Additional Expense post / cancel under concurrency', () => {
         ...before,
         settlementCount: 2,
         settlementSum: '0.00',
-        journal: 0,
+        // The original, now REVERSED, and exactly one storno: the second
+        // cancel must not write another (ADR 0027).
+        journal: 2,
       });
       expect(status).toBe(PurchaseDocStatus.CANCELLED);
     });

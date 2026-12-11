@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { asJson } from '../../common/utils/json-column';
 import { PrismaService } from '../../common/prisma';
 import { AuditAction } from '@prisma/client';
 
 @Injectable()
 export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async logAction(params: {
@@ -32,7 +34,10 @@ export class AuditService {
       });
     } catch (error) {
       // Don't crash main request if audit log write fails
-      console.error('⚠️ Audit log creation failed:', error);
+      this.logger.error(
+        `Audit log not written: ${params.action} ${params.entityType} ${params.entityId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 

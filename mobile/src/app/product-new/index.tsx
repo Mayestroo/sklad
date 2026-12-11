@@ -5,32 +5,54 @@ import { useEffect, useRef } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { Product } from '@shared/types/inventory';
+import { createdPick } from '@/features/created-pick';
 import { api } from '@/lib/api';
 import { localized } from '@/lib/api-url';
-import { PRODUCT_TYPES, productBody, productProblems, UNITS } from '@/lib/product-draft-math';
+import {
+  PRODUCT_TYPES,
+  productBody,
+  productDraftFrom,
+  productProblems,
+  productUpdateBody,
+  UNITS,
+} from '@/lib/product-draft-math';
 import { errorText, useSession } from '@/lib/session';
 import { unitLabel } from '@/i18n/units';
-import { useCategories } from '@/features/queries';
+import { keys, useCategories, useProduct } from '@/features/queries';
 import { productDraft, useProductDraft } from '@/features/product-draft';
 import { CURRENCIES } from '@/features/sale-draft';
 import { showAlert } from '@/ui/Dialog';
-import { FieldRow, FormKeyboardToolbar } from '@/ui/Bits';
+import { ErrorState, FieldRow, FormKeyboardToolbar, Loading } from '@/ui/Bits';
 import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { type, useColors } from '@/ui/theme';
+import { type SupportedCurrency } from '@shared/constants/currency';
 
 /**
  * New product card: name, type, unit, barcode (typed or scanned), prices
  * with their currencies, VAT and the low-stock alert. Finished products and
  * bundles need a recipe or components and stay on the web.
  * `?barcode=` prefills the code (the scanner found no product for it).
+ * `?id=` edits that product instead (PUT); `?scope=` (opened from a
+ * picker) hands the new product back to that picker instead of opening it.
  */
-export default function NewProduct() {
+export default function ProductForm() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const existing = useProduct(id ?? '');
+  if (!id) return <ProductFormBody original={null} />;
+  if (existing.isPending) return <Loading />;
+  if (existing.isError || !existing.data) {
+    return <ErrorState error={existing.error} onRetry={() => void existing.refetch()} />;
+  }
+  return <ProductFormBody original={existing.data} />;
+}
+
+function ProductFormBody({ original }: { original: Product | null }) {
   const c = useColors();
   const { t, locale } = useSession();
   const qc = useQueryClient();
-  const { barcode } = useLocalSearchParams<{ barcode?: string }>();
+  const { barcode, scope } = useLocalSearchParams<{ barcode?: string; scope?: string }>();
   const d = useProductDraft();
   const categories = useCategories();
 
@@ -38,18 +60,33 @@ export default function NewProduct() {
   useEffect(() => {
     if (!started.current) {
       started.current = true;
-      productDraft.reset(barcode ?? '');
+      if (original) productDraft.set(productDraftFrom(original));
+      else productDraft.reset(barcode ?? '');
     }
-  }, [barcode]);
+  }, [barcode, original]);
 
   const save = useMutation({
-    mutationFn: () => api<Product>('/inventory/products', { method: 'POST', body: productBody(d) }),
+    mutationFn: () =>
+      original
+        ? api<Product>(`/inventory/products/${encodeURIComponent(original.id)}`, {
+            method: 'PUT',
+            body: productUpdateBody(d, original.type),
+          })
+        : api<Product>('/inventory/products', { method: 'POST', body: productBody(d) }),
     onSuccess: (p) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: keys.product(p.id) });
       productDraft.reset();
-      router.dismissAll();
-      router.push(`/products/${p.id}`);
+      if (original) {
+        router.back();
+      } else if (scope) {
+        createdPick.set(scope, p);
+        router.back();
+      } else {
+        router.dismissAll();
+        router.push(`/products/${p.id}`);
+      }
     },
     onError: (e) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -87,7 +124,9 @@ export default function NewProduct() {
         <Stack.Screen
           options={{
             headerLeft: () => headerButton(t('common.cancel'), close),
-            headerRight: () => headerButton(t('productNew.create'), submit, true, save.isPending),
+            title: original ? t('productNew.editTitle') : t('productNew.title'),
+            headerRight: () =>
+              headerButton(original ? t('common.save') : t('productNew.create'), submit, true, save.isPending),
           }}
         />
 
@@ -97,7 +136,7 @@ export default function NewProduct() {
             value={d.nameUz}
             onChangeText={(v) => productDraft.set({ nameUz: v })}
             placeholder={t('productNew.namePlaceholder')}
-            autoFocus
+            autoFocus={!original}
           />
           <FieldRow
             label={t('productNew.nameRu')}
@@ -231,7 +270,7 @@ export default function NewProduct() {
 }
 
 /** UZS / USD, with nothing chosen until the operator picks (no default currency, ADR 0022). */
-function CurrencyPicker({ value, onChange }: { value: 'UZS' | 'USD' | null; onChange: (v: 'UZS' | 'USD') => void }) {
+function CurrencyPicker({ value, onChange }: { value: SupportedCurrency | null; onChange: (v: SupportedCurrency) => void }) {
   const { t } = useSession();
   return (
     <Segmented

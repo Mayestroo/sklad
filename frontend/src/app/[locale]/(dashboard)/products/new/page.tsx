@@ -14,12 +14,13 @@ import { Button, buttonStyle } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { CURRENCY_OPTIONS, errorMessage, formatCurrency } from '@/lib/utils';
+import { CURRENCY_OPTIONS, errorMessage, formatCurrency, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
 import { useSalesDefaultCurrency } from '@/hooks/useSalesDefaultCurrency';
 import { ArrowLeft, Save, AlertCircle, Tag } from 'lucide-react';
 import { Category } from '@shared/types';
 
 export default function NewProductPage() {
+  const tr = useTranslations('screens.productsNewPage');
   const locale = useLocale() as 'uz' | 'ru';
   const isRu = locale === 'ru';
   const tp = useTranslations('rd.products');
@@ -50,10 +51,12 @@ export default function NewProductPage() {
   const [unitOfMeasure, setUnitOfMeasure] = useState<'piece' | 'kg' | 'liter' | 'meter' | 'box' | 'pack'>('piece');
   const [costPrice, setCostPrice] = useState<number>(0);
   // F8 / ADR 0022: the cost currency is chosen, never guessed.
-  const [costPriceCurrency, setCostPriceCurrency] = useState<'USD' | 'UZS' | ''>('');
+  const [costPriceCurrency, setCostPriceCurrency] = useState<SupportedCurrency | ''>('');
   const [costPriceExchangeRate, setCostPriceExchangeRate] = useState('');
   const [salePrice, setSalePrice] = useState<number>(0);
-  const [salePriceCurrency, setSalePriceCurrency] = useState<'USD' | 'UZS' | ''>(salesDefault ?? '');
+  // Follows the tenant's sales default (loaded with the company settings) until the user picks one.
+  const [pickedSalePriceCurrency, setSalePriceCurrency] = useState<SupportedCurrency | null>(null);
+  const salePriceCurrency: SupportedCurrency | '' = pickedSalePriceCurrency ?? salesDefault ?? '';
   const [vatRate, setVatRate] = useState<number>(12);
   const [minStockAlert, setMinStockAlert] = useState<number>(5);
   /** "Save and add another": stay on the form for the next item (category, unit, currencies kept). */
@@ -65,10 +68,6 @@ export default function NewProductPage() {
       .then(setCategories)
       .catch(console.error);
   }, [token, company, locale]);
-
-  useEffect(() => {
-    if (salePrice === 0) setSalePriceCurrency(salesDefault ?? '');
-  }, [salesDefault, salePrice]);
 
   const handleCreateCategory = async (event: FormEvent) => {
     event.preventDefault();
@@ -101,17 +100,17 @@ export default function NewProductPage() {
     setLoading(true);
 
     if (!isFinished && costPrice > 0 && !costPriceCurrency) {
-      setError(isRu ? 'Укажите валюту себестоимости' : 'Xarid tannarxi valyutasini tanlang');
+      setError(tr('xaridTannarxiValyutasiniTanlang'));
       setLoading(false);
       return;
     }
     if (!isFinished && costPrice > 0 && costPriceCurrency === 'USD' && Number(costPriceExchangeRate) <= 0) {
-      setError(isRu ? 'Укажите положительный курс себестоимости' : 'Xarid tannarxi uchun 0 dan katta kursni kiriting');
+      setError(tr('xaridTannarxiUchun0Dan'));
       setLoading(false);
       return;
     }
     if (salePrice > 0 && !salePriceCurrency) {
-      setError(isRu ? 'Укажите валюту цены продажи' : 'Sotish narxi valyutasini tanlang');
+      setError(tr('sotishNarxiValyutasiniTanlang'));
       setLoading(false);
       return;
     }
@@ -148,7 +147,7 @@ export default function NewProductPage() {
       const savedName = nameUz || nameRu;
       if (addAnother.current) {
         addAnother.current = false;
-        toast.success(isRu ? `Товар «${savedName}» сохранён. Введите следующий.` : `«${savedName}» saqlandi. Keyingisini kiriting.`);
+        toast.success(tr('saqlandiKeyingisiniKiriting', { savedName: String(savedName) }));
         setNameUz('');
         setNameRu('');
         setSku('');
@@ -158,17 +157,17 @@ export default function NewProductPage() {
         document.getElementById('prod-name-uz')?.focus();
         return;
       }
-      toast.success(isRu ? `Товар «${savedName}» создан` : `«${savedName}» tovari yaratildi`);
+      toast.success(tr('tovariYaratildi', { savedName: String(savedName) }));
       router.push('/products');
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка создания товара' : 'Tovar yaratishda xatolik'));
+      setError(errorMessage(err) || (tr('tovarYaratishdaXatolik')));
     } finally {
       setLoading(false);
     }
   };
 
   const categoryOptions = [
-    { value: '', label: isRu ? 'Не выбрано' : 'Tanlanmagan' },
+    { value: '', label: tr('tanlanmagan') },
     ...categories.map((c) => ({
       value: c.id,
       label: typeof c.name === 'object' ? c.name[locale] || c.name.ru || c.name.uz || '' : c.name,
@@ -176,20 +175,20 @@ export default function NewProductPage() {
   ];
 
   const typeOptions = [
-    { value: 'PRODUCT', label: isRu ? 'Товар (Продукт)' : 'Mahsulot (Tovar)' },
-    { value: 'RAW_MATERIAL', label: isRu ? 'Сырьё' : 'Xomashyo' },
-    { value: 'FINISHED_PRODUCT', label: isRu ? 'Готовый продукт' : 'Tayyor mahsulot' },
-    { value: 'SERVICE', label: isRu ? 'Услуга' : 'Xizmat' },
-    { value: 'BUNDLE', label: isRu ? 'Комплект (Набор)' : 'To‘plam (Komplekt)' },
+    { value: 'PRODUCT', label: tr('mahsulotTovar') },
+    { value: 'RAW_MATERIAL', label: tr('xomashyo') },
+    { value: 'FINISHED_PRODUCT', label: tr('tayyorMahsulot') },
+    { value: 'SERVICE', label: tr('xizmat') },
+    { value: 'BUNDLE', label: tr('toplamKomplekt') },
   ];
 
   const unitOptions = [
-    { value: 'piece', label: isRu ? 'шт (Штука)' : 'dona (Shtuk)' },
-    { value: 'kg', label: isRu ? 'кг (Килограмм)' : 'kg (Kilogramm)' },
-    { value: 'liter', label: isRu ? 'л (Литр)' : 'litr (Litr)' },
-    { value: 'meter', label: isRu ? 'м (Метр)' : 'metr (Metr)' },
-    { value: 'box', label: isRu ? 'кор (Коробка)' : 'quti (Korobka)' },
-    { value: 'pack', label: isRu ? 'упак (Упаковка)' : 'pachka (Pachka)' },
+    { value: 'piece', label: tr('donaShtuk') },
+    { value: 'kg', label: tr('kgKilogramm') },
+    { value: 'liter', label: tr('litrLitr') },
+    { value: 'meter', label: tr('metrMetr') },
+    { value: 'box', label: tr('qutiKorobka') },
+    { value: 'pack', label: tr('pachkaPachka') },
   ];
 
   return (
@@ -199,15 +198,15 @@ export default function NewProductPage() {
         <Link href="/products" style={{ textDecoration: 'none' }}>
           <Button variant="ghost" size="sm">
             <ArrowLeft size={16} />
-            {isRu ? 'Назад' : 'Orqaga'}
+            {tr('orqaga')}
           </Button>
         </Link>
         <div>
           <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-            {isRu ? 'Карточка нового товара' : 'Yangi tovar kartochkasi'}
+            {tr('yangiTovarKartochkasi')}
           </h1>
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            {isRu ? 'Название на двух языках; поля со * обязательны' : 'Nom ikki tilda; * belgili maydonlar majburiy'}
+            {tr('nomIkkiTildaBelgiliMaydonlar')}
           </p>
         </div>
       </div>
@@ -227,34 +226,34 @@ export default function NewProductPage() {
               {isRu ? (
             <Input
               id="prod-name-ru"
-              label={isRu ? 'Название товара (русский) *' : 'Tovar nomi (Ruscha)'}
+              label={tr('tovarNomiRuscha')}
               required={isRu}
               value={nameRu}
               onChange={(e) => setNameRu(e.target.value)}
-              placeholder={isRu ? 'Например: Хлопковое масло 5Л' : 'Masalan: Хлопковое масло 5Л'}
+              placeholder={tr('masalan5')}
             />
 
               ) : (
             <Input
               id="prod-name-uz"
-              label={isRu ? 'Название товара (узбекский)' : 'Tovar nomi (O‘zbekcha) *'}
+              label={tr('tovarNomiOzbekcha')}
               required={!isRu}
               value={nameUz}
               onChange={(e) => setNameUz(e.target.value)}
-              placeholder={isRu ? 'Например: Paxta yog‘i 5L' : 'Masalan: Paxta yog‘i 5L'}
+              placeholder={tr('masalanPaxtaYogi5l')}
               autoFocus
             />
               )}
             <Input
               id="prod-barcode"
-              label={isRu ? 'Штрихкод (Barcode)' : 'Shtrix-kod (Barcode)'}
+              label={tr('shtrixKodBarcode')}
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
-              placeholder={isRu ? 'Например: 4780012345678' : 'Masalan: 4780012345678'}
+              placeholder={tr('masalan4780012345678')}
             />
             <Select
               id="prod-unit"
-              label={isRu ? 'Единица измерения' : 'O\'lchov birligi'}
+              label={tr('olchovBirligi')}
               value={unitOfMeasure}
               onChange={(val) => setUnitOfMeasure(val as typeof unitOfMeasure)}
               options={unitOptions}
@@ -262,11 +261,11 @@ export default function NewProductPage() {
 
             <MoneyInput
               id="prod-sale-price"
-              label={isRu ? 'Цена продажи' : 'Sotuv narxi'}
+              label={tr('sotuvNarxi')}
               value={salePrice || ''}
               onValueChange={(value) => setSalePrice(Number(value) || 0)}
             />
-            <Select label={isRu ? 'Валюта цены продажи' : 'Sotish narxi valyutasi'} options={CURRENCY_OPTIONS} value={salePriceCurrency} onChange={(value) => setSalePriceCurrency(value as 'USD' | 'UZS')} />
+            <Select label={tr('sotishNarxiValyutasi')} options={CURRENCY_OPTIONS} value={salePriceCurrency} onChange={(value) => setSalePriceCurrency(value as SupportedCurrency)} />
 
             </div>
           </Card>
@@ -280,37 +279,37 @@ export default function NewProductPage() {
                 {isRu ? (
             <Input
               id="prod-name-uz"
-              label={isRu ? 'Название товара (узбекский)' : 'Tovar nomi (O‘zbekcha) *'}
+              label={tr('tovarNomiOzbekcha')}
               required={!isRu}
               value={nameUz}
               onChange={(e) => setNameUz(e.target.value)}
-              placeholder={isRu ? 'Например: Paxta yog‘i 5L' : 'Masalan: Paxta yog‘i 5L'}
+              placeholder={tr('masalanPaxtaYogi5l')}
               autoFocus
             />
                 ) : (
             <Input
               id="prod-name-ru"
-              label={isRu ? 'Название товара (русский) *' : 'Tovar nomi (Ruscha)'}
+              label={tr('tovarNomiRuscha')}
               required={isRu}
               value={nameRu}
               onChange={(e) => setNameRu(e.target.value)}
-              placeholder={isRu ? 'Например: Хлопковое масло 5Л' : 'Masalan: Хлопковое масло 5Л'}
+              placeholder={tr('masalan5')}
             />
 
                 )}
             <Select
               id="prod-category"
-              label={isRu ? 'Категория' : 'Kategoriya'}
+              label={tr('kategoriya')}
               value={categoryId}
               onChange={setCategoryId}
               options={categoryOptions}
               onCreateNew={() => setShowCategoryModal(true)}
-              createNewLabel={isRu ? 'Добавить категорию' : 'Kategoriya qo‘shish'}
+              createNewLabel={tr('kategoriyaQoshish')}
             />
 
             <Select
               id="prod-type"
-              label={isRu ? 'Тип позиции' : 'Pozitsiya turi'}
+              label={tr('pozitsiyaTuri')}
               value={type}
               onChange={(val) => setType(val as typeof type)}
               options={typeOptions}
@@ -318,34 +317,34 @@ export default function NewProductPage() {
 
             <Input
               id="prod-sku"
-              label={isRu ? 'SKU (Артикул / Код) (необязательно)' : 'SKU (Artikul / Kodu) (ixtiyoriy)'}
+              label={tr('skuArtikulKoduIxtiyoriy')}
               value={sku}
               onChange={(e) => setSku(e.target.value)}
-              placeholder={isRu ? 'Например: OIL-5L-001' : 'Masalan: OIL-5L-001'}
+              placeholder={tr('masalanOil5l001')}
             />
             {isFinished ? (
               <div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, fontSize: 'var(--text-sm)' }}>
                   <input type="checkbox" checked={isSemiFinished} onChange={(e) => setIsSemiFinished(e.target.checked)} style={{ width: 18, height: 18 }} />
-                  {isRu ? 'Полуфабрикат (используется в других рецептурах)' : 'Yarim tayyor mahsulot (boshqa retseptalarda xomashyo)'}
+                  {tr('yarimTayyorMahsulotBoshqaRetseptalarda')}
                 </label>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                  {isRu ? 'Себестоимость рассчитывается автоматически по рецептуре и производству.' : 'Tannarx retseptura va ishlab chiqarishdan avtomatik hisoblanadi.'}
+                  {tr('tannarxRetsepturaVaIshlabChiqarishdan')}
                 </div>
               </div>
             ) : (
               <>
                 <MoneyInput
                   id="prod-cost-price"
-                  label={isRu ? 'Себестоимость' : 'Tannarxi'}
+                  label={tr('tannarxi')}
                   value={costPrice || ''}
                   onValueChange={(value) => setCostPrice(Number(value) || 0)}
                 />
 
-                <Select label={isRu ? 'Валюта себестоимости' : 'Xarid tannarxi valyutasi'} options={CURRENCY_OPTIONS} value={costPriceCurrency} onChange={(value) => { setCostPriceCurrency(value as 'USD' | 'UZS'); setCostPriceExchangeRate(value === 'UZS' ? '1' : ''); }} placeholder={isRu ? 'Выберите валюту' : 'Valyutani tanlang'} />
+                <Select label={tr('xaridTannarxiValyutasi')} options={CURRENCY_OPTIONS} value={costPriceCurrency} onChange={(value) => { setCostPriceCurrency(value as SupportedCurrency); setCostPriceExchangeRate(value === LEDGER_CURRENCY ? '1' : ''); }} placeholder={tr('valyutaniTanlang')} />
                 {costPriceCurrency === 'USD' && (
                   <MoneyInput
-                    label={isRu ? 'Курс к UZS' : 'UZS ga kurs'}
+                    label={tr('uzsGaKurs')}
                     value={costPriceExchangeRate}
                     onValueChange={setCostPriceExchangeRate}
                     decimals={4}
@@ -357,7 +356,7 @@ export default function NewProductPage() {
 
             <Input
               id="prod-vat-rate"
-              label={isRu ? 'Ставка НДС (%)' : 'QQS stavkasi (%)'}
+              label={tr('qqsStavkasi')}
               type="number"
               min={0}
               max={100}
@@ -367,7 +366,7 @@ export default function NewProductPage() {
 
             <QuantityInput
               id="prod-min-stock"
-              label={isRu ? 'Порог мин. остатка' : 'Minimal qoldiq ogohlantirishi'}
+              label={tr('minimalQoldiqOgohlantirishi')}
               unit={unitOfMeasure}
               value={minStockAlert || ''}
               onValueChange={(value) => setMinStockAlert(Number(value) || 0)}
@@ -388,34 +387,34 @@ export default function NewProductPage() {
               <span style={{ color: 'var(--color-text-secondary)' }}> / {unitLabel(unitOfMeasure, locale)}</span>
             </div>
             {barcode && <div className="rd-sub">{tp('barcode')}: {barcode}</div>}
-            {!isFinished && costPrice > 0 && costPriceCurrency && <div className="rd-sub">{isRu ? 'Себестоимость' : 'Tannarx'}: {formatCurrency(costPrice, locale, costPriceCurrency)}</div>}
+            {!isFinished && costPrice > 0 && costPriceCurrency && <div className="rd-sub">{tr('tannarx')}: {formatCurrency(costPrice, locale, costPriceCurrency)}</div>}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
-              <Button variant="primary" type="submit" loading={loading} loadingText={isRu ? 'Сохранение…' : 'Saqlanmoqda…'} onClick={() => { addAnother.current = false; }} style={{ width: '100%' }}>
+              <Button variant="primary" type="submit" loading={loading} loadingText={tr('saqlanmoqda')} onClick={() => { addAnother.current = false; }} style={{ width: '100%' }}>
                 {!loading && <Save size={18} aria-hidden />}
-                {isRu ? 'Сохранить' : 'Saqlash'}
+                {tr('saqlash')}
               </Button>
               <Button variant="secondary" type="submit" disabled={loading} onClick={() => { addAnother.current = true; }} style={{ width: '100%' }}>
-                {isRu ? 'Сохранить и добавить ещё' : 'Saqlash va yana qo‘shish'}
+                {tr('saqlashVaYanaQoshish')}
               </Button>
               <Link href="/products" style={{ ...buttonStyle('ghost'), justifyContent: 'center' }}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tr('bekorQilish')}
               </Link>
             </div>
           </Card>
         </aside>
       </form>
-      <Modal icon={<Tag size={20} />} isOpen={showCategoryModal} onClose={() => setShowCategoryModal(false)} title={isRu ? 'Новая категория' : 'Yangi kategoriya'} size="sm"
+      <Modal icon={<Tag size={20} />} isOpen={showCategoryModal} onClose={() => setShowCategoryModal(false)} title={tr('yangiKategoriya')} size="sm"
       footer={
         <>
-          <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setShowCategoryModal(false)}>{isRu ? 'Отмена' : 'Bekor qilish'}</Button>
-          <Button type="submit" form="page-form" disabled={categoryLoading}>{isRu ? 'Создать' : 'Yaratish'}</Button>
+          <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setShowCategoryModal(false)}>{tr('bekorQilish')}</Button>
+          <Button type="submit" form="page-form" disabled={categoryLoading}>{tr('yaratish')}</Button>
         </>
       }
       onSubmitShortcut={() => (document.getElementById('page-form') as HTMLFormElement | null)?.requestSubmit()}
     >
         <form id="page-form" onSubmit={handleCreateCategory} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <Input label={isRu ? 'Название на узбекском *' : 'O‘zbekcha nomi *'} value={categoryNameUz} onChange={(event) => setCategoryNameUz(event.target.value)} required autoFocus />
-          <Input label={isRu ? 'Название на русском' : 'Ruscha nomi'} value={categoryNameRu} onChange={(event) => setCategoryNameRu(event.target.value)} />
+          <Input label={tr('ozbekchaNomi')} value={categoryNameUz} onChange={(event) => setCategoryNameUz(event.target.value)} required autoFocus />
+          <Input label={tr('ruschaNomi')} value={categoryNameRu} onChange={(event) => setCategoryNameRu(event.target.value)} />
       </form>
     </Modal>
     </div>

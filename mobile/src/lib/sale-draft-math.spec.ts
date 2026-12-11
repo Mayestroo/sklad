@@ -46,3 +46,9 @@ test('discount must stay within 0..100 percent', () => {
   assert.deepEqual(draftProblems({ ...base, lines: [{ quantity: 1, unitPrice: 1, discount: 120, vatRate: 0 }] }), ['badDiscount']);
   assert.deepEqual(draftProblems({ ...base, lines: [{ quantity: 1, unitPrice: NaN, discount: NaN, vatRate: 0 }] }), ['badPrice', 'badDiscount']);
 });
+
+test('a draft without a chosen currency cannot be saved (no default currency, ADR 0022)', () => {
+  const problems = draftProblems({ counterpartyId: 'c', warehouseId: 'w', currency: null, exchangeRate: null, lines: [] });
+  assert.ok(problems.includes('noCurrency'));
+  assert.ok(!problems.includes('noExchangeRate'));
+});

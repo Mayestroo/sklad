@@ -1,3 +1,5 @@
+import { requiresExchangeRate } from '../../../shared/constants/currency.ts';
+
 /**
  * Preview of sales invoice totals while the operator builds a sale.
  * Mirrors backend/src/modules/sales/sales-calculations.ts
@@ -67,20 +69,22 @@ export type DraftProblem =
   | 'badQuantity'
   | 'badPrice'
   | 'badDiscount'
+  | 'noCurrency'
   | 'noExchangeRate';
 
 /** What blocks saving the draft, in the order the operator should fix it. */
 export function draftProblems(input: {
   counterpartyId: string | null;
   warehouseId: string | null;
-  currency: string;
+  currency: string | null;
   exchangeRate: number | null;
   lines: DraftLine[];
 }): DraftProblem[] {
   const problems: DraftProblem[] = [];
   if (!input.counterpartyId) problems.push('noCustomer');
   if (!input.warehouseId) problems.push('noWarehouse');
-  if (input.currency !== 'UZS' && !(input.exchangeRate && input.exchangeRate > 0)) {
+  if (!input.currency) problems.push('noCurrency');
+  else if (requiresExchangeRate(input.currency) && !(input.exchangeRate && input.exchangeRate > 0)) {
     problems.push('noExchangeRate');
   }
   if (input.lines.length === 0) problems.push('noLines');

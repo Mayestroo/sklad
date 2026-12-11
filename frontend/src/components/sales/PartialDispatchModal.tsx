@@ -4,7 +4,7 @@ import { quantityWithUnit } from '@/lib/units';
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch, listOf, type ListResponse } from '@/lib/api';
 import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { errorMessage } from '@/lib/utils';
 import { Truck, AlertCircle, Warehouse as WarehouseIcon } from 'lucide-react';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 interface PartialDispatchModalProps {
   isOpen: boolean;
@@ -29,9 +30,9 @@ export function PartialDispatchModal({
   order,
   onSuccess,
 }: PartialDispatchModalProps) {
+  const tx = useTranslations('screens.PartialDispatchModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
@@ -62,7 +63,7 @@ export function PartialDispatchModal({
   }, [isOpen, token, company, order, locale]);
 
   // 2. Initialize default dispatch quantities from remaining un-shipped
-  useEffect(() => {
+  useSyncOnChange([isOpen, order], () => {
     if (!isOpen || !order) return;
 
     const initialMap: Record<string, number> = {};
@@ -75,7 +76,7 @@ export function PartialDispatchModal({
 
     setDispatchQuantities(initialMap);
     setError('');
-  }, [isOpen, order]);
+  });
 
   // 3. Live stock of the chosen warehouse. staleTime 0: every opening and
   // every warehouse change reloads it, as before (stock moves all the time).
@@ -119,15 +120,13 @@ export function PartialDispatchModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedWarehouseId) {
-      setError(isRu ? 'Выберите склад для списания' : 'Chiqim qilish uchun omborni tanlang');
+      setError(tx('chiqimQilishUchunOmborniTanlang'));
       return;
     }
 
     if (totalDispatchCount <= 0) {
       setError(
-        isRu
-          ? 'Укажите хотя бы один товар для отгрузки'
-          : 'Kamida bitta tovar uchun chiqarilayotgan miqdorni kiriting',
+        tx('kamidaBittaTovarUchunChiqarilayotgan'),
       );
       return;
     }
@@ -144,9 +143,7 @@ export function PartialDispatchModal({
               ? item.product.name[locale] || item.product.name.uz
               : item.product?.name;
           setError(
-            isRu
-              ? `Недостаточно остатка для "${prodName}". На складе: ${physical}, отгружается: ${dispatchQty}`
-              : `"${prodName}" uchun omborda yetarli qoldiq yo'q. Omborda: ${physical}, chiqarilayotgan: ${dispatchQty}`,
+            tx('uchunOmbordaYetarliQoldiqYoq', { prodName: String(prodName), physical: String(physical), dispatchQty: String(dispatchQty) }),
           );
           return;
         }
@@ -182,7 +179,7 @@ export function PartialDispatchModal({
       console.error(err);
       setError(
         errorMessage(err) ||
-          (isRu ? 'Ошибка при отгрузке со склада' : 'Ombordan chiqim qilishda xatolik yuz berdi'),
+          (tx('ombordanChiqimQilishdaXatolikYuz')),
       );
     } finally {
       setSubmitting(false);
@@ -194,18 +191,16 @@ export function PartialDispatchModal({
       isOpen={isOpen}
       onClose={onClose}
       title={
-        isRu
-          ? `Отгрузка со склада — Заказ ${order.orderNumber}`
-          : `Ombordan chiqim qilish — Buyurtma ${order.orderNumber}`
+        tx('ombordanChiqimQilishBuyurtma', { orderNumber: String(order.orderNumber) })
       }
       footer={
         <>
           <Button data-dialog-cancel variant="secondary" onClick={onClose} disabled={submitting}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tx('bekorQilish')}
           </Button>
           <Button variant="primary" type="submit" form="partial-dispatch-modal-form" disabled={submitting || totalDispatchCount <= 0}>
             <Truck size={16} style={{ marginRight: '6px' }} />
-            {isRu ? `Отгрузить (${totalDispatchCount} шт)` : `Chiqim qilish (${totalDispatchCount} dona)`}
+            {tx('chiqimQilishDona', { totalDispatchCount: String(totalDispatchCount) })}
           </Button>
         </>
       }
@@ -238,13 +233,13 @@ export function PartialDispatchModal({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
             <WarehouseIcon size={16} color="var(--color-primary)" />
-            {isRu ? 'Склад списания' : 'Chiqim qilinadigan ombor'}
+            {tx('chiqimQilinadiganOmbor')}
           </label>
           <Select
             options={warehouseOptions}
             value={selectedWarehouseId}
             onChange={(val) => setSelectedWarehouseId(val)}
-            placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
+            placeholder={tx('omborniTanlang')}
           />
         </div>
 
@@ -270,19 +265,19 @@ export function PartialDispatchModal({
             <thead>
               <tr style={{ backgroundColor: 'var(--color-bg-subtle)', textAlign: 'left' }}>
                 <th style={{ padding: '8px 10px', borderBottom: '1px solid var(--color-border)' }}>
-                  {isRu ? 'Товар' : 'Tovar'}
+                  {tx('tovar')}
                 </th>
                 <th style={{ padding: '8px 10px', borderBottom: '1px solid var(--color-border)', textAlign: 'center' }}>
-                  {isRu ? 'Заказ' : 'Buyurtma'}
+                  {tx('buyurtma')}
                 </th>
                 <th style={{ padding: '8px 10px', borderBottom: '1px solid var(--color-border)', textAlign: 'center' }}>
-                  {isRu ? 'Отгружено' : "Jo'natildi"}
+                  {tx('jonatildi')}
                 </th>
                 <th style={{ padding: '8px 10px', borderBottom: '1px solid var(--color-border)', textAlign: 'center' }}>
-                  {isRu ? 'Остаток' : 'Qoldiq'}
+                  {tx('qoldiq')}
                 </th>
                 <th style={{ padding: '8px 10px', borderBottom: '1px solid var(--color-border)', textAlign: 'right', width: '130px' }}>
-                  {isRu ? 'К отгрузке' : 'Chiqarish miqdori'}
+                  {tx('chiqarishMiqdori')}
                 </th>
               </tr>
             </thead>
@@ -345,7 +340,7 @@ export function PartialDispatchModal({
                         max={unShipped}
                         disabled={unShipped <= 0}
                         onValueChange={(value) => handleQtyChange(item.id, Number(value) || 0, unShipped)}
-                        aria-label={isRu ? 'Количество к отгрузке' : 'Jo‘natiladigan miqdor'}
+                        aria-label={tx('jonatiladiganMiqdor')}
                         invalid={isShortage}
                       />
                     </td>

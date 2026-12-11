@@ -1,9 +1,11 @@
 /**
- * API Client Wrapper for CRM Backend
- * Handles authorization header, tenant ID header, and locale context
+ * API client: adds the Authorization, X-Tenant-Id and Accept-Language headers.
  */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+/** Local API for `npm run dev`; a production build requires NEXT_PUBLIC_API_URL (next.config.ts). */
+const DEV_API_BASE_URL = 'http://localhost:3001/api';
+
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim() || DEV_API_BASE_URL;
 
 /** Thrown for every non-2xx response; `status` lets callers tell 401/403/404/409 apart. */
 export class ApiError extends Error {

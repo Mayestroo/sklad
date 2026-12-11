@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { ExpenseAllocationMethod, Prisma } from '@prisma/client';
+import {
+  LEDGER_CURRENCY,
+  type LedgerCurrency,
+} from '../../../../shared/constants/currency';
 
 /** Inputs are read through Number(), so Prisma Decimals are accepted as-is. */
 type Numeric = number | string | Prisma.Decimal;
@@ -263,7 +267,7 @@ export function documentRateToUzs(
     label === 'expense'
       ? "Qo'shimcha xarajat / Дополнительный расход"
       : 'Xarid / Приход';
-  if (doc.currency === 'UZS') return new Decimal(1);
+  if (doc.currency === LEDGER_CURRENCY) return new Decimal(1);
   if (doc.currency !== 'USD') {
     throw new BadRequestException(
       `${who}: valyuta USD yoki UZS bo'lishi shart / валюта должна быть USD или UZS (${doc.currency})`,
@@ -338,7 +342,7 @@ export interface ConvertedAllocation {
   allocationMethod: ExpenseAllocationMethod;
   currency: string;
   receiptCurrency: string;
-  baseCurrency: 'UZS';
+  baseCurrency: LedgerCurrency;
   /** Expense rate to UZS. */
   expenseRate: number;
   /** Receipt rate to UZS; equal to expenseRate when both share a currency. */
@@ -507,7 +511,7 @@ export function convertAndAllocate(
     allocationMethod,
     currency: input.expense.currency,
     receiptCurrency: input.receipt.currency,
-    baseCurrency: 'UZS',
+    baseCurrency: LEDGER_CURRENCY,
     expenseRate: expenseRate.toNumber(),
     receiptRate: receiptRate.toNumber(),
     rateDate: input.rateDate,

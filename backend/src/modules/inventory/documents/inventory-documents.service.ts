@@ -1,11 +1,11 @@
-import { pageArgs } from '../../../common/http/list-page';
+import { findListPage } from '../../../common/http/list-page';
 import {
   Injectable,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
 import { nextDocumentNumber } from '../../../common/sequences/document-sequence';
-import type { Prisma } from '@prisma/client';
+import { InventoryDocType, type Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma';
 import { AuditService } from '../../audit/audit.service';
 import { JournalService } from '../../accounting/journal/journal.service';
@@ -209,20 +209,44 @@ export class InventoryDocumentsService {
       where.warehouseId = filters.warehouseId;
     }
 
-    return this.prisma.inventoryDocument.findMany({
-      where,
-      ...pageArgs(filters),
-      include: {
-        warehouse: true,
-        createdBy: {
-          select: { id: true, firstName: true, lastName: true },
-        },
-        items: {
-          include: { product: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
+    return findListPage(
+      filters,
+      (paging) =>
+        this.prisma.inventoryDocument.findMany({
+          where,
+          ...paging,
+          include: {
+            warehouse: true,
+            createdBy: {
+              select: { id: true, firstName: true, lastName: true },
+            },
+            items: {
+              include: { product: true },
+            },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      () => this.prisma.inventoryDocument.count({ where }),
+    );
+  }
+
+  /**
+   * The tenant's documents per type, across the whole list, for the type
+   * tabs of the paged list. Every type is present (0 when none).
+   */
+  async countByType(
+    tenantId: string,
+  ): Promise<Record<InventoryDocType, number>> {
+    const groups = await this.prisma.inventoryDocument.groupBy({
+      by: ['docType'],
+      where: { tenantId },
+      _count: { _all: true },
     });
+    const counts = Object.fromEntries(
+      Object.values(InventoryDocType).map((type) => [type, 0]),
+    ) as Record<InventoryDocType, number>;
+    for (const group of groups) counts[group.docType] = group._count._all;
+    return counts;
   }
 
   async findById(tenantId: string, id: string) {

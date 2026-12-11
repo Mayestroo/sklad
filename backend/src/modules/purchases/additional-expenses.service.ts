@@ -49,6 +49,7 @@ import {
   assertNoUzsLandedCost,
   usdReceiptLinesWithUzsLandedCost,
 } from './usd-receipt-landed-cost';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 /** The user fields an expense response may carry: never the password hash. */
 const USER_SUMMARY = {
@@ -171,7 +172,7 @@ export class AdditionalExpensesService {
     }
 
     let exchangeRate = 1;
-    if (dto.currency !== 'UZS') {
+    if (dto.currency !== LEDGER_CURRENCY) {
       if (
         dto.exchangeRate == null ||
         isNaN(Number(dto.exchangeRate)) ||
@@ -315,7 +316,7 @@ export class AdditionalExpensesService {
     }
 
     let exchangeRate = Number(existing.exchangeRate);
-    if (targetCurrency !== 'UZS') {
+    if (targetCurrency !== LEDGER_CURRENCY) {
       const rateToCheck =
         dto.exchangeRate !== undefined
           ? Number(dto.exchangeRate)
@@ -541,7 +542,13 @@ export class AdditionalExpensesService {
       }
       return [...totals.entries()]
         .sort(([a], [b]) =>
-          a === b ? 0 : a === 'UZS' ? -1 : b === 'UZS' ? 1 : a.localeCompare(b),
+          a === b
+            ? 0
+            : a === LEDGER_CURRENCY
+              ? -1
+              : b === LEDGER_CURRENCY
+                ? 1
+                : a.localeCompare(b),
         )
         .map(([currency, amount]) => ({
           currency,

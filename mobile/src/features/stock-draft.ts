@@ -5,6 +5,7 @@ import { localized } from '@/lib/api-url';
 import { costInDocumentCurrency } from '@/lib/purchase-draft-math';
 import { parseDecimal } from '@/lib/sale-draft-math';
 import { stockIn, type StockDocKind, type StockDocLine } from '@/lib/stock-doc-math';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 type StockLevels = { warehouseId: string; quantity: number | string }[];
 
@@ -80,7 +81,7 @@ export const stockDraft = {
       (await api<ProductWithLevels>(`/inventory/products/${encodeURIComponent(p.id)}`)).stockLevels ??
       [];
     // Inventory costs are kept in UZS (as on the web page); no cost → typed by the operator (ADR 0022).
-    const cost = costInDocumentCurrency(p, 'UZS', null);
+    const cost = costInDocumentCurrency(p, LEDGER_CURRENCY, null);
     const book = stockIn(levels, state.warehouseId);
     set({
       lines: [

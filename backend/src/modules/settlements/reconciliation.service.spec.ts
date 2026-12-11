@@ -1,16 +1,11 @@
+import { PrismaService } from '../../common/prisma';
 import { CounterpartySettlementSide } from '@prisma/client';
 import { ReconciliationService } from './reconciliation.service';
 
 describe('ReconciliationService', () => {
   let service: ReconciliationService;
-  let prisma: any;
-  let settlementService: {
-    recordMovement: jest.Mock;
-    rebuildBalances: jest.Mock;
-  };
-
-  beforeEach(() => {
-    prisma = {
+  function buildPrisma() {
+    return {
       openingBalanceLine: { findMany: jest.fn().mockResolvedValue([]) },
       salesInvoice: { findMany: jest.fn().mockResolvedValue([]) },
       salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
@@ -30,13 +25,28 @@ describe('ReconciliationService', () => {
       },
       counterpartyBalance: { findMany: jest.fn().mockResolvedValue([]) },
       counterparty: { findMany: jest.fn().mockResolvedValue([]) },
-      $transaction: jest.fn(async (callback) => callback(prisma)),
+      $transaction: jest.fn(
+        async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+          Promise.resolve(cb(prisma)),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: {
+    recordMovement: jest.Mock;
+    rebuildBalances: jest.Mock;
+  };
+
+  beforeEach(() => {
+    prisma = buildPrisma();
     settlementService = {
       recordMovement: jest.fn().mockResolvedValue({ created: true }),
       rebuildBalances: jest.fn().mockResolvedValue([]),
     };
-    service = new ReconciliationService(prisma, settlementService as any);
+    service = new ReconciliationService(
+      prisma as unknown as PrismaService,
+      settlementService as never,
+    );
   });
 
   it('plans posted source movements in native currency and preserves side separation', async () => {

@@ -1,9 +1,11 @@
 'use client';
 
 import { MoneyInput } from '@/components/ui/MoneyInput';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useApiQuery } from '@/lib/query/useApiQuery';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -23,18 +25,22 @@ interface PayPurchaseModalProps {
   onSuccess: () => void;
 }
 
+const EMPTY_ACCOUNTS: CashAccount[] = [];
+
 export function PayPurchaseModal({
   isOpen,
   onClose,
   receipt,
   onSuccess,
 }: PayPurchaseModalProps) {
+  const tr = useTranslations('screens.PayPurchaseModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
-  const [accounts, setAccounts] = useState<CashAccount[]>([]);
-  const [cashAccountId, setCashAccountId] = useState('');
+  const accountsQuery = useApiQuery<CashAccount[]>('/finance/accounts', { enabled: isOpen });
+  const accounts = accountsQuery.data ?? EMPTY_ACCOUNTS;
+  // Preselects the first active account in the receipt's currency until the user picks one.
+  const [pickedCashAccountId, setCashAccountId] = useState<string | null>(null);
   const [amount, setAmount] = useState<number>(0);
   const [exchangeRate, setExchangeRate] = useState('');
   const [paymentDate, setPaymentDate] = useState<string>(
@@ -48,34 +54,20 @@ export function PayPurchaseModal({
     ? Math.max(0, Number(receipt.totalAmount) - Number(receipt.paidAmount || 0))
     : 0;
 
-  useEffect(() => {
-    if (!isOpen || !token || !company) return;
-
-    // Reset fields
-    if (receipt) {
-      setAmount(remaining);
-      setExchangeRate('');
-      setNote('');
-      setPaymentDate(localIsoDate(new Date()));
-      setError('');
-    }
-
-    // Fetch accounts
-    apiFetch<CashAccount[]>('/finance/accounts', {
-      token: token || undefined,
-      tenantId: company?.id ? company.id : undefined,
-      locale,
-    })
-      .then((res) => {
-        const list = res || [];
-        setAccounts(list);
-        const matching = list.find(
-          (account) => account.isActive && account.currency === receipt?.currency && isCashAccountCurrencyValid(account),
-        );
-        setCashAccountId(matching?.id || '');
-      })
-      .catch((err) => console.error(err));
-  }, [isOpen, receipt, token, company, locale]);
+  // Fresh fields each time the modal opens for a receipt.
+  useSyncOnChange([isOpen, receipt], () => {
+    if (!isOpen || !receipt) return;
+    setAmount(remaining);
+    setExchangeRate('');
+    setNote('');
+    setPaymentDate(localIsoDate(new Date()));
+    setError('');
+    setCashAccountId(null);
+  });
+  const defaultCashAccountId = accounts.find(
+    (account) => account.isActive && account.currency === receipt?.currency && isCashAccountCurrencyValid(account),
+  )?.id ?? '';
+  const cashAccountId = pickedCashAccountId ?? defaultCashAccountId;
 
   if (!receipt) return null;
 
@@ -107,37 +99,33 @@ export function PayPurchaseModal({
 
     if (!cashAccountId) {
       setError(
-        isRu ? 'Выберите кассу для оплаты' : 'To‘lov kassisini tanlang'
+        tr('tolovKassisiniTanlang')
       );
       return;
     }
 
     if (isCurrencyMismatch) {
       setError(
-        isRu
-          ? `Валюта кассы (${selectedAccount?.currency}) не совпадает с валютой документа (${receipt.currency})`
-          : `Kassa valyutasi (${selectedAccount?.currency}) hujjat valyutasiga (${receipt.currency}) mos kelmaydi`
+        tr('kassaValyutasiHujjatValyutasigaMos', { currency: String(selectedAccount?.currency), currency2: String(receipt.currency) })
       );
       return;
     }
 
     if (receipt.currency === 'USD' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
-      setError(isRu ? 'Укажите курс оплаты: UZS за 1 USD' : 'To‘lov kursini kiriting: 1 USD uchun UZS');
+      setError(tr('tolovKursiniKiriting1Usd'));
       return;
     }
 
     if (!amount || amount <= 0) {
       setError(
-        isRu ? 'Укажите корректную сумму оплаты' : 'To‘lov summasini kiriting'
+        tr('tolovSummasiniKiriting')
       );
       return;
     }
 
     if (selectedAccount && Number(selectedAccount.balance) < amount) {
       setError(
-        isRu
-          ? `Недостаточно средств на кассе. Доступно: ${formatCurrency(Number(selectedAccount.balance), locale, selectedAccount.currency)}`
-          : `Kassada mablag‘ yetarli emas. Mavjud: ${formatCurrency(Number(selectedAccount.balance), locale, selectedAccount.currency)}`
+        tr('kassadaMablagYetarliEmasMavjud', { value: String(formatCurrency(Number(selectedAccount.balance), locale, selectedAccount.currency)) })
       );
       return;
     }
@@ -164,7 +152,7 @@ export function PayPurchaseModal({
       onClose();
     } catch (err) {
       setError(
-        errorMessage(err) || (isRu ? 'Ошибка при проведении оплаты' : 'To‘lovni amalga oshirishda xatolik')
+        errorMessage(err) || (tr('tolovniAmalgaOshirishdaXatolik'))
       );
     } finally {
       setLoading(false);
@@ -176,24 +164,18 @@ export function PayPurchaseModal({
       isOpen={isOpen}
       onClose={onClose}
       title={
-        isRu
-          ? `Оплата по закупке № ${receipt.docNumber}`
-          : `Xarid bo‘yicha to‘lov № ${receipt.docNumber}`
+        tr('xaridBoyichaTolovNo', { docNumber: String(receipt.docNumber) })
       }
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={onClose} disabled={loading}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button type="submit" form="pay-purchase-modal-form" disabled={loading || isCurrencyMismatch} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <CreditCard size={16} />
             {loading
-              ? isRu
-                ? 'Проведение...'
-                : 'Bajarilmoqda...'
-              : isRu
-              ? 'Подтвердить оплату'
-              : 'To‘lovni tasdiqlash'}
+              ? tr('bajarilmoqda')
+              : tr('tolovniTasdiqlash')}
           </Button>
         </>
       }
@@ -228,9 +210,7 @@ export function PayPurchaseModal({
               fontWeight: 500,
             }}
           >
-            {isRu
-              ? `Валюта кассы (${selectedAccount?.currency}) не совпадает с валютой закупки (${receipt.currency}). Выберите кассу в ${receipt.currency}.`
-              : `Kassa valyutasi (${selectedAccount?.currency}) xarid valyutasiga (${receipt.currency}) mos kelmaydi. Iltimos, ${receipt.currency} kassasini tanlang.`}
+            {tr('kassaValyutasiXaridValyutasigaMos', { currency: String(selectedAccount?.currency), currency2: String(receipt.currency) })}
           </div>
         )}
 
@@ -249,7 +229,7 @@ export function PayPurchaseModal({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Поставщик:' : 'Yetkazib beruvchi:'}
+              {tr('yetkazibBeruvchi')}
             </span>
             <strong style={{ color: 'var(--color-text-primary)' }}>
               {receipt.counterparty?.name || '—'}
@@ -257,7 +237,7 @@ export function PayPurchaseModal({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Общая сумма:' : 'Jami summa:'}
+              {tr('jamiSumma')}
             </span>
             <span style={{ fontWeight: 600 }}>
               {formatCurrency(Number(receipt.totalAmount), locale, receipt.currency)}
@@ -265,7 +245,7 @@ export function PayPurchaseModal({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Уже оплачено:' : 'To‘langan:'}
+              {tr('tolangan')}
             </span>
             <span style={{ color: 'var(--color-success-700)', fontWeight: 600 }}>
               {formatCurrency(Number(receipt.paidAmount || 0), locale, receipt.currency)}
@@ -273,7 +253,7 @@ export function PayPurchaseModal({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--color-border)', paddingTop: '6px', marginTop: '2px' }}>
             <span style={{ color: 'var(--color-text-secondary)', fontWeight: 600 }}>
-              {isRu ? 'Остаток долга:' : 'Qarz qoldig‘i:'}
+              {tr('qarzQoldigi')}
             </span>
             <span style={{ color: 'var(--color-error-700)', fontWeight: 700 }}>
               {formatCurrency(remaining, locale, receipt.currency)}
@@ -284,7 +264,7 @@ export function PayPurchaseModal({
         {/* Account selection */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-            {isRu ? 'Касса / Счёт для списания *' : 'Chiqim kassa / hisobi *'}
+            {tr('chiqimKassaHisobi')}
           </label>
           <Select
             options={accountOptions}
@@ -295,7 +275,7 @@ export function PayPurchaseModal({
 
         {receipt.currency === 'USD' && (
           <MoneyInput
-            label={isRu ? 'Курс оплаты (1 USD = UZS) *' : 'To‘lov kursi (1 USD = UZS) *'}
+            label={tr('tolovKursi1UsdUzs')}
             value={exchangeRate}
             onValueChange={setExchangeRate}
             decimals={4}
@@ -307,7 +287,7 @@ export function PayPurchaseModal({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Сумма оплаты *' : 'To‘lov summasi *'}
+              {tr('tolovSummasi')}
             </label>
             <button
               type="button"
@@ -322,11 +302,11 @@ export function PayPurchaseModal({
                 padding: 0,
               }}
             >
-              {isRu ? 'Вся сумма' : 'Barchasi'}
+              {tr('barchasi')}
             </button>
           </div>
           <MoneyInput
-            aria-label={isRu ? 'Сумма оплаты' : 'To‘lov summasi'}
+            aria-label={tr('tolovSummasi2')}
             value={amount || ''}
             max={remaining}
             onValueChange={(value) => setAmount(Number(value) || 0)}
@@ -336,7 +316,7 @@ export function PayPurchaseModal({
         {/* Payment date */}
         <div>
           <DatePicker
-            label={isRu ? 'Дата оплаты' : 'To‘lov sanasi'}
+            label={tr('tolovSanasi')}
             value={paymentDate}
             onChange={(val) => setPaymentDate(val)}
           />
@@ -345,11 +325,11 @@ export function PayPurchaseModal({
         {/* Note */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-            {isRu ? 'Комментарий' : 'Izoh'}
+            {tr('izoh')}
           </label>
           <input
             type="text"
-            placeholder={isRu ? 'Например: Товар полностью оплачен' : 'Masalan: Tovar to‘liq to‘landi'}
+            placeholder={tr('masalanTovarToliqTolandi')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             style={{

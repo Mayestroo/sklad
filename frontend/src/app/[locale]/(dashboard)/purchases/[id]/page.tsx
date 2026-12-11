@@ -1,6 +1,7 @@
 'use client';
 
 import { use } from 'react';
+import { useTranslations } from 'next-intl';
 import { FORM_SNAPSHOT, useApiQuery } from '@/lib/query/useApiQuery';
 import { PurchaseDocumentForm } from '@/components/purchases/PurchaseDocumentForm';
 import { DocumentLoadState } from '@/components/ui/DocumentLoadState';
@@ -11,6 +12,7 @@ interface PageProps {
 }
 
 export default function PurchaseDetailPage({ params }: PageProps) {
+  const tr = useTranslations('screens.purchasesIdPage');
   const { id } = use(params);
 
   // Loaded once per visit: the form copies it into its own state.
@@ -23,8 +25,8 @@ export default function PurchaseDetailPage({ params }: PageProps) {
         query={receiptQuery}
         missing
         listHref="/purchases"
-        listLabel={{ uz: 'Kirim hujjatlari ro‘yxatiga', ru: 'К списку приходов' }}
-        notFound={{ uz: 'Kirim hujjati topilmadi', ru: 'Приходный документ не найден' }}
+        listLabel={tr('backToList')}
+        notFound={tr('notFound')}
       />
     );
   }

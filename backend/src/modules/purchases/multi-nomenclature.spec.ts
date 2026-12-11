@@ -17,25 +17,18 @@ jest.mock('../../common/sequences/document-sequence');
 jest.mock('../../common/prisma/assert-tenant-owned');
 jest.mock('../../common/accounting-period/period-lock');
 
+/** A journal line as the service hands it to the journal (amounts in the ledger currency). */
+type PostedLine = {
+  debitAccountId?: string | null;
+  creditAccountId?: string | null;
+  amount: number;
+  description?: string;
+};
+
 describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Suite', () => {
   let service: PurchasesService;
-  let prisma: any;
-  let settlementService: { recordMovement: jest.Mock };
-  let settlementAllocationService: { recordAllocation: jest.Mock };
-
-  const tenantId = 'tenant-xyz';
-  const userId = 'user-abc';
-  const warehouseId = 'wh-main';
-  const counterpartyId = 'supplier-main';
-
-  beforeEach(async () => {
-    settlementService = {
-      recordMovement: jest.fn().mockResolvedValue({ created: true }),
-    };
-    settlementAllocationService = {
-      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
-    };
-    prisma = {
+  function buildPrisma() {
+    return {
       purchaseReceipt: {
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
@@ -105,8 +98,28 @@ describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Su
       auditLog: {
         create: jest.fn(),
       },
-      $transaction: jest.fn((cb: any) => cb(prisma)),
+      $transaction: jest.fn((cb: (tx: unknown) => unknown): unknown =>
+        cb(prisma),
+      ),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  let settlementService: { recordMovement: jest.Mock };
+  let settlementAllocationService: { recordAllocation: jest.Mock };
+
+  const tenantId = 'tenant-xyz';
+  const userId = 'user-abc';
+  const warehouseId = 'wh-main';
+  const counterpartyId = 'supplier-main';
+
+  beforeEach(async () => {
+    settlementService = {
+      recordMovement: jest.fn().mockResolvedValue({ created: true }),
+    };
+    settlementAllocationService = {
+      recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+    };
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -161,14 +174,12 @@ describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Su
         ],
       };
 
-      prisma.purchaseReceipt.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'rec-hetero-1',
-          ...data,
-          status: PurchaseDocStatus.DRAFT,
-          paymentStatus: PurchasePaymentStatus.UNPAID,
-        }),
-      );
+      prisma.purchaseReceipt.create.mockImplementation(({ data }) => ({
+        id: 'rec-hetero-1',
+        ...data,
+        status: PurchaseDocStatus.DRAFT,
+        paymentStatus: PurchasePaymentStatus.UNPAID,
+      }));
 
       const receipt = await service.createReceipt(tenantId, userId, dto);
 
@@ -250,36 +261,28 @@ describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Su
       };
 
       prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
-      prisma.stockLevel.findUnique.mockImplementation(
-        ({ where }: { where: any }) => {
-          if (
-            where.tenantId_warehouseId_productId.productId === 'prod-finish'
-          ) {
-            return Promise.resolve({ id: 'stock-prod', quantity: 5 });
-          }
-          if (where.tenantId_warehouseId_productId.productId === 'raw-alu') {
-            return Promise.resolve({ id: 'stock-raw', quantity: 100 });
-          }
-          return Promise.resolve(null);
-        },
-      );
+      prisma.stockLevel.findUnique.mockImplementation(({ where }) => {
+        if (where.tenantId_warehouseId_productId.productId === 'prod-finish') {
+          return Promise.resolve({ id: 'stock-prod', quantity: 5 });
+        }
+        if (where.tenantId_warehouseId_productId.productId === 'raw-alu') {
+          return Promise.resolve({ id: 'stock-raw', quantity: 100 });
+        }
+        return Promise.resolve(null);
+      });
       prisma.stockLevel.update.mockResolvedValue({});
       prisma.productBatch.create.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
-      prisma.account.findFirst.mockImplementation(
-        ({ where }: { where: any }) => ({
-          id: `acc-${where.code}`,
-          code: where.code,
-        }),
-      );
+      prisma.account.findFirst.mockImplementation(({ where }) => ({
+        id: `acc-${where.code}`,
+        code: where.code,
+      }));
       prisma.journalEntry.create.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({
-          ...receipt,
-          ...data,
-        }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       const posted = await service.postReceipt(
         tenantId,
@@ -344,19 +347,19 @@ describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Su
       expect(lines).toHaveLength(4);
       // Dt 2910 (Finished goods) = 5,000,000 / Kt 6010
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-2910')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-2910')?.amount,
       ).toBe(5000000);
       // Dt 1010 (Raw materials) = 2,000,000 / Kt 6010
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-1010')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-1010')?.amount,
       ).toBe(2000000);
       // Dt 9420 (Administrative / Operating expense) = 300,000 / Kt 6010
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-9420')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-9420')?.amount,
       ).toBe(300000);
       // Dt 4410 (Input VAT) = 840,000 / Kt 6010
       expect(
-        lines.find((l: any) => l.debitAccountId === 'acc-4410')?.amount,
+        lines.find((l: PostedLine) => l.debitAccountId === 'acc-4410')?.amount,
       ).toBe(840000);
     });
 
@@ -400,30 +403,24 @@ describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Su
       };
 
       prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
-      prisma.stockLevel.findUnique.mockImplementation(
-        ({ where }: { where: any }) => {
-          if (
-            where.tenantId_warehouseId_productId.productId === 'prod-finish'
-          ) {
-            return Promise.resolve({ id: 'stock-prod', quantity: 15 });
-          }
-          if (where.tenantId_warehouseId_productId.productId === 'raw-alu') {
-            return Promise.resolve({ id: 'stock-raw', quantity: 150 });
-          }
-          return Promise.resolve(null);
-        },
-      );
+      prisma.stockLevel.findUnique.mockImplementation(({ where }) => {
+        if (where.tenantId_warehouseId_productId.productId === 'prod-finish') {
+          return Promise.resolve({ id: 'stock-prod', quantity: 15 });
+        }
+        if (where.tenantId_warehouseId_productId.productId === 'raw-alu') {
+          return Promise.resolve({ id: 'stock-raw', quantity: 150 });
+        }
+        return Promise.resolve(null);
+      });
       prisma.stockLevel.update.mockResolvedValue({});
       prisma.productBatch.deleteMany.mockResolvedValue({});
       prisma.counterparty.update.mockResolvedValue({});
       prisma.journalEntry.deleteMany.mockResolvedValue({});
       prisma.auditLog.create.mockResolvedValue({});
-      prisma.purchaseReceipt.update.mockImplementation(
-        ({ data }: { data: any }) => ({
-          ...receipt,
-          ...data,
-        }),
-      );
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...receipt,
+        ...data,
+      }));
 
       const unposted = await service.unpostReceipt(
         tenantId,
@@ -504,12 +501,10 @@ describe('Ticket #107: Multi-Nomenclature Purchase Lifecycle & Invariant Test Su
 
     it('should permit returning RAW_MATERIAL lines within valid stock & batch limits', async () => {
       prisma.purchaseReturn.count.mockResolvedValue(0);
-      prisma.purchaseReturn.create.mockImplementation(
-        ({ data }: { data: any }) => ({
-          id: 'ret-raw-1',
-          ...data,
-        }),
-      );
+      prisma.purchaseReturn.create.mockImplementation(({ data }) => ({
+        id: 'ret-raw-1',
+        ...data,
+      }));
       prisma.product.findFirst.mockResolvedValue({
         id: 'raw-alu',
         type: ProductType.RAW_MATERIAL,

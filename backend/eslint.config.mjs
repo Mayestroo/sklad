@@ -26,7 +26,8 @@ export default tseslint.config(
   },
   {
     rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
+      // No explicit `any` anywhere, specs included: mocks infer their types.
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-floating-promises': 'warn',
       '@typescript-eslint/no-unsafe-argument': 'warn',
       // `const { secret, ...rest } = obj` is the idiomatic way to omit a key.
@@ -38,8 +39,8 @@ export default tseslint.config(
     },
   },
   {
-    // Specs drive mocked Prisma clients and supertest responses, which are
-    // `any` by design. Production code keeps every rule.
+    // Jest mocks and supertest responses are `any` inside their libraries, so
+    // the unsafe-* rules are off for tests; explicit `any` is still an error.
     files: ['**/*.spec.ts', '**/*.int-spec.ts', 'test/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-argument': 'off',

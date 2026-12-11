@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -156,7 +157,8 @@ export function useDialog({ isOpen, id, onClose, onSubmitShortcut, confirmDiscar
 }
 
 /** "Close without saving?" bar shown inside the surface, in place of its footer. */
-export function DiscardPrompt({ isRu, keepRef, onKeep, onDiscard, padding = '12px 20px' }: { isRu: boolean; keepRef: React.Ref<HTMLButtonElement>; onKeep: () => void; onDiscard: () => void; padding?: string }) {
+export function DiscardPrompt({ keepRef, onKeep, onDiscard, padding = '12px 20px' }: { keepRef: React.Ref<HTMLButtonElement>; onKeep: () => void; onDiscard: () => void; padding?: string }) {
+  const tr = useTranslations('screens.useDialog');
   const btn = (kind: 'secondary' | 'danger'): React.CSSProperties => ({
     minHeight: 36,
     padding: '6px 14px',
@@ -175,15 +177,15 @@ export function DiscardPrompt({ isRu, keepRef, onKeep, onDiscard, padding = '12p
       style={{ position: 'sticky', bottom: 0, zIndex: 11, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap', padding, borderTop: '1px solid var(--color-warning-200)', background: 'var(--color-warning-50)' }}
     >
       <span style={{ flex: '1 1 220px', fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
-        <strong style={{ fontWeight: 'var(--font-semibold)' }}>{isRu ? 'Закрыть без сохранения?' : 'Saqlamasdan yopilsinmi?'}</strong>{' '}
-        {isRu ? 'Введённые данные пропадут.' : 'Kiritilgan ma’lumotlar yo‘qoladi.'}
+        <strong style={{ fontWeight: 'var(--font-semibold)' }}>{tr('saqlamasdanYopilsinmi')}</strong>{' '}
+        {tr('kiritilganMalumotlarYoqoladi')}
       </span>
       <span style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
         <button ref={keepRef} type="button" className="ui-btn ui-btn-secondary" onClick={onKeep} style={btn('secondary')}>
-          {isRu ? 'Продолжить ввод' : 'Davom etish'}
+          {tr('davomEtish')}
         </button>
         <button type="button" className="ui-btn ui-btn-danger" onClick={onDiscard} style={btn('danger')}>
-          {isRu ? 'Закрыть' : 'Yopish'}
+          {tr('yopish')}
         </button>
       </span>
     </div>

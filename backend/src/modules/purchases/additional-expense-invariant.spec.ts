@@ -20,53 +20,8 @@ jest.mock('../../common/accounting-period/period-lock');
 
 describe('Additional Expenses & Landed Cost Invariant Tests', () => {
   let service: AdditionalExpensesService;
-  let prisma: any;
-
-  const tenantId = 'tenant-invariant-1';
-  const userId = 'user-admin-1';
-  const receiptId = 'receipt-inbound-1';
-
-  /** A posted UZS receipt: 10 iPhones at 1,000,000. */
-  const receipt = {
-    id: receiptId,
-    currency: 'UZS',
-    exchangeRate: 1,
-    items: [
-      {
-        id: 'line-iphone',
-        productId: 'prod-iphone',
-        quantity: 10,
-        unitPrice: 1000000,
-        totalPrice: 10000000,
-        landedCost: 1000000,
-        product: { sku: 'IPH' },
-      },
-    ],
-    batches: [],
-  };
-
-  /** Matches a Decimal (or number) equal to `n`: posting writes exact Decimals. */
-  const dec = (n: number) => ({
-    asymmetricMatch: (v: unknown) =>
-      v != null && new Prisma.Decimal(v as number).eq(n),
-    toString: () => `Decimal(${n})`,
-  });
-
-  /** What createDraft stores for the expense (real convertAndAllocate output). */
-  const draftLines = (expense: { amount: number; docDate: Date }) =>
-    allocationRows(
-      convertAndAllocate({
-        items: receipt.items,
-        amount: expense.amount,
-        allocationMethod: ExpenseAllocationMethod.BY_AMOUNT,
-        expense: { currency: 'UZS', exchangeRate: 1 },
-        receipt,
-        rateDate: expense.docDate,
-      }),
-    ).map((row, i) => ({ id: `ei-${i + 1}`, ...row }));
-
-  beforeEach(async () => {
-    prisma = {
+  function buildPrisma() {
+    return {
       additionalExpense: {
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
@@ -158,6 +113,54 @@ describe('Additional Expenses & Landed Cost Invariant Tests', () => {
       salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn().mockImplementation((cb) => cb(prisma)),
     };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+
+  const tenantId = 'tenant-invariant-1';
+  const userId = 'user-admin-1';
+  const receiptId = 'receipt-inbound-1';
+
+  /** A posted UZS receipt: 10 iPhones at 1,000,000. */
+  const receipt = {
+    id: receiptId,
+    currency: 'UZS',
+    exchangeRate: 1,
+    items: [
+      {
+        id: 'line-iphone',
+        productId: 'prod-iphone',
+        quantity: 10,
+        unitPrice: 1000000,
+        totalPrice: 10000000,
+        landedCost: 1000000,
+        product: { sku: 'IPH' },
+      },
+    ],
+    batches: [],
+  };
+
+  /** Matches a Decimal (or number) equal to `n`: posting writes exact Decimals. */
+  const dec = (n: number) => ({
+    asymmetricMatch: (v: unknown) =>
+      v != null && new Prisma.Decimal(v as number).eq(n),
+    toString: () => `Decimal(${n})`,
+  });
+
+  /** What createDraft stores for the expense (real convertAndAllocate output). */
+  const draftLines = (expense: { amount: number; docDate: Date }) =>
+    allocationRows(
+      convertAndAllocate({
+        items: receipt.items,
+        amount: expense.amount,
+        allocationMethod: ExpenseAllocationMethod.BY_AMOUNT,
+        expense: { currency: 'UZS', exchangeRate: 1 },
+        receipt,
+        rateDate: expense.docDate,
+      }),
+    ).map((row, i) => ({ id: `ei-${i + 1}`, ...row }));
+
+  beforeEach(async () => {
+    prisma = buildPrisma();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

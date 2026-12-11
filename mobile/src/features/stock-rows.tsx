@@ -6,9 +6,10 @@ import { money } from '@/ui/Bits';
 import { icons, type IconName } from '@/ui/Icon';
 import { Row } from '@/ui/List';
 import { useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 /** Inventory document costs are kept in UZS (as on the web page). */
-export const INVENTORY_COST_CURRENCY = 'UZS';
+export const INVENTORY_COST_CURRENCY = LEDGER_CURRENCY;
 
 export function transferStatusColor(status: string, c: ReturnType<typeof useColors>) {
   if (status === 'RECEIVED') return c.green;

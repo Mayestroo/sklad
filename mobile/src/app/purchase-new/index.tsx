@@ -20,6 +20,7 @@ import { Icon, icons } from '@/ui/Icon';
 import { GroupedScreen, KEYBOARD_GAP_WITH_TOOLBAR, Row, Section } from '@/ui/List';
 import { Segmented } from '@/ui/Segmented';
 import { type, useColors } from '@/ui/theme';
+import { requiresExchangeRate } from '@shared/constants/currency';
 
 export default function NewPurchase() {
   const c = useColors();
@@ -64,7 +65,7 @@ export default function NewPurchase() {
           counterpartyId: d.supplier!.id,
           warehouseId: d.warehouseId!,
           currency: d.currency,
-          ...(d.currency !== 'UZS' ? { exchangeRate: rate! } : {}),
+          ...(d.currency && requiresExchangeRate(d.currency) ? { exchangeRate: rate! } : {}),
           comment: d.comment.trim() || undefined,
           postImmediately: post,
           items: d.lines.map((l, i) => ({
@@ -159,9 +160,9 @@ export default function NewPurchase() {
               onChange={purchaseDraft.setCurrency}
             />
           </View>
-          {d.currency !== 'UZS' ? (
+          {d.currency && requiresExchangeRate(d.currency) ? (
             <FieldRow
-              label={t('sales.rate', { currency: d.currency })}
+              label={t('sales.rate', { currency: d.currency ?? '' })}
               value={d.rateText}
               onChangeText={purchaseDraft.setRate}
               keyboardType="decimal-pad"
@@ -175,7 +176,7 @@ export default function NewPurchase() {
             <LineEditor
               key={l.key}
               line={l}
-              currency={d.currency}
+              currency={d.currency ?? ''}
               total={Number.isFinite(lines[i].unitPrice) && lines[i].quantity > 0 && Number.isFinite(lines[i].discount) ? purchaseLineAmounts(lines[i]).total : null}
             />
           ))}
@@ -201,7 +202,7 @@ export default function NewPurchase() {
         <View style={styles.totalRow}>
           <Text style={[type.subhead, { color: c.secondaryLabel }]}>{t('sales.total')}</Text>
           <Text style={[type.title3, { color: c.label, fontVariant: ['tabular-nums'] }]}>
-            {totals ? money(totals.total, d.currency) : '—'}
+            {totals && d.currency ? money(totals.total, d.currency) : '—'}
           </Text>
         </View>
         <View style={styles.buttons}>

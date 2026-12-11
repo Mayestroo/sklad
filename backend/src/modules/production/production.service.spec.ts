@@ -19,13 +19,19 @@ describe('ProductionService', () => {
   const rawMaterialId = 'raw-material-1';
   const warehouseId = 'warehouse-1';
 
-  let prisma: Record<string, any>;
-  let tx: Record<string, any>;
-  let auditService: { logAction: jest.Mock };
-  let service: ProductionService;
-
-  beforeEach(() => {
-    tx = {
+  function buildPrisma() {
+    return {
+      $transaction: jest.fn(
+        (callback: (client: Prisma.TransactionClient) => unknown) =>
+          callback(tx as unknown as Prisma.TransactionClient),
+      ),
+      productionDocument: { findFirst: jest.fn() },
+      productionRecipe: { findFirst: jest.fn() },
+    };
+  }
+  let prisma: ReturnType<typeof buildPrisma>;
+  function buildTx() {
+    return {
       productionDocument: {
         findFirst: jest.fn(),
         update: jest.fn(),
@@ -46,14 +52,14 @@ describe('ProductionService', () => {
       },
       company: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
     };
-    prisma = {
-      $transaction: jest.fn(
-        (callback: (client: Prisma.TransactionClient) => unknown) =>
-          callback(tx as unknown as Prisma.TransactionClient),
-      ),
-      productionDocument: { findFirst: jest.fn() },
-      productionRecipe: { findFirst: jest.fn() },
-    };
+  }
+  let tx: ReturnType<typeof buildTx>;
+  let auditService: { logAction: jest.Mock };
+  let service: ProductionService;
+
+  beforeEach(() => {
+    tx = buildTx();
+    prisma = buildPrisma();
     auditService = { logAction: jest.fn().mockResolvedValue(undefined) };
     service = new ProductionService(
       prisma as unknown as PrismaService,

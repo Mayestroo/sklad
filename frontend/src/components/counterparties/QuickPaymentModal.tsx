@@ -3,7 +3,7 @@
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch } from '@/lib/api';
 import { CURRENCY_OPTIONS, formatCurrency } from '@/lib/utils';
 import { CASH_ACCOUNT_TYPE_LABELS } from '@/lib/constants/statuses';
@@ -54,9 +54,9 @@ export function QuickPaymentModal({
   onClose,
   onSuccess,
 }: QuickPaymentModalProps) {
+  const tr = useTranslations('screens.QuickPaymentModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const initialBalance = counterparty?.balancesByCurrency?.find((balance) => balance.currency === initialCurrency);
   const initialSideBalance = initialSide === 'CUSTOMER'
     ? Number(initialBalance?.customerDebt ?? 0)
@@ -128,8 +128,8 @@ export function QuickPaymentModal({
       setAmount('');
       setComment(
         next === 'ADVANCE_IN'
-          ? isRu ? `Аванс от ${counterparty.name}` : `${counterparty.name} dan oldindan to'lov`
-          : isRu ? `Аванс для ${counterparty.name}` : `${counterparty.name} ga oldindan to'lov`,
+          ? tr('danOldindanTolov', { name: String(counterparty.name) })
+          : tr('gaOldindanTolov', { name: String(counterparty.name) }),
       );
       return;
     }
@@ -141,12 +141,8 @@ export function QuickPaymentModal({
     setAmount(amountForSide === 0 ? '' : String(Math.abs(amountForSide)));
     setComment(
       isSelectedSideIncome
-        ? isRu
-          ? `Погашение задолженности от ${counterparty.name}`
-          : `${counterparty.name} dan qarz so'ndirish to'lovi`
-        : isRu
-          ? `Оплата задолженности перед ${counterparty.name}`
-          : `${counterparty.name} oldidagi qarzni so'ndirish to'lovi`,
+        ? tr('danQarzSondirishTolovi', { name: String(counterparty.name) })
+        : tr('oldidagiQarzniSondirishTolovi', { name: String(counterparty.name) }),
     );
   };
 
@@ -171,26 +167,24 @@ export function QuickPaymentModal({
 
     const numAmount = Number(amount);
     if (!numAmount || numAmount <= 0) {
-      toast.error(isRu ? 'Введите корректную сумму' : "To'g'ri summani kiriting");
+      toast.error(tr('togriSummaniKiriting'));
       return;
     }
 
     if (!settlementSide || !currency) {
       toast.error(
-        isRu
-          ? 'Выберите сторону взаиморасчёта и валюту'
-          : 'Hisob-kitob tomonini va valyutani tanlang',
+        tr('hisobKitobTomoniniVaValyutani'),
       );
       return;
     }
 
     if (currency === 'USD' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
-      toast.error(isRu ? 'Укажите курс UZS за 1 USD' : '1 USD uchun UZS kursini kiriting');
+      toast.error(tr('n1UsdUchunUzsKursini'));
       return;
     }
 
     if (!selectedAccount?.id) {
-      toast.error(isRu ? 'Выберите кассу или счет' : 'Kassa yoki hisob raqamni tanlang');
+      toast.error(tr('kassaYokiHisobRaqamniTanlang'));
       return;
     }
 
@@ -215,21 +209,15 @@ export function QuickPaymentModal({
 
       toast.success(
         isIncome
-          ? isRu
-            ? 'Оплата успешно принята!'
-            : "To'lov muvaffaqiyatli qabul qilindi!"
-          : isRu
-            ? 'Выплата успешно проведена!'
-            : "To'lov muvaffaqiyatli amalga oshirildi!",
+          ? tr('tolovMuvaffaqiyatliQabulQilindi')
+          : tr('tolovMuvaffaqiyatliAmalgaOshirildi'),
       );
       onSuccess();
     } catch (err: unknown) {
       toast.error(
         err instanceof Error && err.message
           ? err.message
-          : isRu
-            ? 'Ошибка проведения оплаты'
-            : "To'lovni amalga oshirishda xatolik yuz berdi",
+          : tr('tolovniAmalgaOshirishdaXatolikYuz'),
       );
     } finally {
       setLoading(false);
@@ -237,43 +225,33 @@ export function QuickPaymentModal({
   };
 
   return (
-    <Modal icon={<Wallet size={20} />} description={isAdvance ? (isIncome ? (isRu ? 'Деньги поступят в кассу и останутся авансом клиента' : 'Pul kassaga tushadi va mijozning avansi bo‘lib qoladi') : isRu ? 'Деньги уйдут из кассы и останутся авансом у поставщика' : 'Pul kassadan chiqadi va ta’minotchida avans bo‘lib qoladi') : isIncome ? (isRu ? 'Деньги поступят в кассу, долг контрагента уменьшится' : 'Pul kassaga tushadi, kontragent qarzi kamayadi') : isRu ? 'Деньги уйдут из кассы, наш долг контрагенту уменьшится' : 'Pul kassadan chiqadi, kontragentga qarzimiz kamayadi'}
+    <Modal icon={<Wallet size={20} />} description={isAdvance ? (isIncome ? (tr('pulKassagaTushadiVaMijozning')) : tr('pulKassadanChiqadiVaTaminotchida')) : isIncome ? (tr('pulKassagaTushadiKontragentQarzi')) : tr('pulKassadanChiqadiKontragentgaQarzimiz')}
       isOpen={isOpen}
       onClose={onClose}
       title={
         isAdvance
           ? isIncome
-            ? isRu ? 'Принять аванс' : 'Avans qabul qilish'
-            : isRu ? 'Выдать аванс' : 'Avans berish'
+            ? tr('avansQabulQilish')
+            : tr('avansBerish')
           : isIncome
-          ? isRu
-            ? 'Принять оплату'
-            : 'To‘lov qabul qilish'
-          : isRu
-            ? 'Выплатить долг'
-            : 'Qarzni to‘lash'
+          ? tr('tolovQabulQilish')
+          : tr('qarzniTolash')
       }
       size="md"
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={onClose} disabled={loading}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button
             type="submit" form="quick-payment-modal-form"
             disabled={loading || !settlementSide || !currency || !selectedAccount?.id}
           >
             {loading
-              ? isRu
-                ? 'Проведение...'
-                : "O'tkazilmoqda..."
+              ? tr('otkazilmoqda')
               : isIncome
-                ? isRu
-                  ? 'Принять оплату'
-                  : "To'lovni qabul qilish"
-                : isRu
-                  ? 'Выплатить'
-                  : "To'lov qilish"}
+                ? tr('tolovniQabulQilish')
+                : tr('tolovQilish')}
           </Button>
         </>
       }
@@ -281,23 +259,23 @@ export function QuickPaymentModal({
     >
       <form id="quick-payment-modal-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <Select
-          label={isRu ? 'Сторона взаиморасчёта *' : 'Hisob-kitob tomoni *'}
+          label={tr('hisobKitobTomoni')}
           value={choice}
           onChange={handleSettlementSideChange}
           options={availableChoices.map((option) => ({
             value: option,
             label: option === 'CUSTOMER'
-              ? isRu ? 'Клиентская задолженность' : 'Mijoz qarzdorligi'
+              ? tr('mijozQarzdorligi')
               : option === 'SUPPLIER'
-                ? isRu ? 'Задолженность поставщику' : 'Ta’minotchi qarzdorligi'
+                ? tr('taminotchiQarzdorligi')
                 : option === 'ADVANCE_IN'
-                  ? isRu ? 'Предоплата (аванс от клиента)' : 'Oldindan to‘lov (mijozdan avans)'
-                  : isRu ? 'Предоплата (аванс поставщику)' : 'Oldindan to‘lov (ta’minotchiga avans)',
+                  ? tr('oldindanTolovMijozdanAvans')
+                  : tr('oldindanTolovTaminotchigaAvans'),
           }))}
         />
 
         <Select
-          label={isRu ? 'Валюта *' : 'Valyuta *'}
+          label={tr('valyuta')}
           value={currency}
           onChange={handleCurrencyChange}
           options={CURRENCY_OPTIONS}
@@ -336,17 +314,17 @@ export function QuickPaymentModal({
               <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{counterparty.name}</div>
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
                   {!settlementSide
-                    ? isRu ? 'Выберите сторону взаиморасчёта' : 'Hisob-kitob tomonini tanlang'
+                    ? tr('hisobKitobTomoniniTanlang')
                     : settlementSide === 'CUSTOMER'
-                      ? isRu ? 'Клиентский баланс' : 'Mijoz balansi'
-                      : isRu ? 'Баланс поставщика' : 'Ta’minotchi balansi'}
+                      ? tr('mijozBalansi')
+                      : tr('taminotchiBalansi')}
               </div>
             </div>
           </div>
 
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
-              {isRu ? 'Текущий баланс' : 'Joriy balans'}
+              {tr('joriyBalans')}
             </div>
             <div
               style={{
@@ -363,7 +341,7 @@ export function QuickPaymentModal({
         {/* Amount Input */}
         <div>
           <MoneyInput
-            label={isRu ? 'Сумма оплаты *' : "To'lov summasi *"}
+            label={tr('tolovSummasi')}
             value={amount}
             onValueChange={setAmount}
           />
@@ -372,7 +350,7 @@ export function QuickPaymentModal({
         {/* Cash Account Select */}
         <div>
           <Select
-            label={isRu ? 'Касса / Расчетный счет *' : 'Kassa / Hisob raqam *'}
+            label={tr('kassaHisobRaqam')}
             value={selectedAccount?.id || ''}
             onChange={(val) => setSelectedAccountId(val)}
             disabled={!accountsLoaded || !currency || matchingAccounts.length === 0}
@@ -383,23 +361,19 @@ export function QuickPaymentModal({
           />
           {currency && accountsLoaded && matchingAccounts.length === 0 && (
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-error-700)', marginTop: 4 }}>
-              {isRu
-                ? `Нет кассы или счёта в валюте ${currency}`
-                : `${currency} valyutasida kassa yoki hisob mavjud emas`}
+              {tr('valyutasidaKassaYokiHisobMavjud', { currency: String(currency) })}
             </div>
           )}
           {selectedAccount && !isIncome && Number(selectedAccount.balance) < Number(amount || 0) && (
             <div style={{ fontSize: '11px', color: 'var(--color-error-700)', marginTop: 4 }}>
-              {isRu
-                ? `Внимание: остаток на счете (${formatCurrency(selectedAccount.balance, locale, selectedAccount.currency)}) меньше суммы выплаты!`
-                : `Diqqat: kassadagi qoldiq (${formatCurrency(selectedAccount.balance, locale, selectedAccount.currency)}) to'lov summasidan kam!`}
+              {tr('diqqatKassadagiQoldiqTolovSummasidan', { value: String(formatCurrency(selectedAccount.balance, locale, selectedAccount.currency)) })}
             </div>
           )}
         </div>
 
         {currency === 'USD' && (
           <MoneyInput
-            label={isRu ? 'Курс (1 USD = UZS) *' : 'Kurs (1 USD = UZS) *'}
+            label={tr('kurs1UsdUzs')}
             value={exchangeRate}
             onValueChange={setExchangeRate}
             decimals={4}
@@ -410,10 +384,10 @@ export function QuickPaymentModal({
         {/* Comment Input */}
         <div>
           <Input
-            label={isRu ? 'Комментарий к платежу' : "To'lov izohi"}
+            label={tr('tolovIzohi')}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder={isRu ? 'Например: Закрытие долга по счету...' : "Mas: Qarz so'ndirish..."}
+            placeholder={tr('masQarzSondirish')}
           />
         </div>
 

@@ -13,6 +13,7 @@ out/
 .env
 .env.local
 .env.*.local
+.env.*
 !.env.example
 
 # IDE
@@ -45,6 +46,28 @@ docker-compose.override.yml
 
 # Misc
 *.tsbuildinfo
+*.bak
+*.orig
+*.tmp
+
+# Local database dumps
+backend/backups/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
 
 .scratch/
 .superpowers/
+
+# Claude Code: personal settings
+.claude/settings.local.json
+
+# Screenshots under docs/: kept out of the repo so it does not grow with
+# every capture. Images already tracked stay tracked. docs/ has no diagrams
+# today; to add one, unignore it here (e.g. !docs/adr/diagram.png).
+docs/ux-redesign/_sweep/
+docs/**/*.jpg
+docs/**/*.jpeg
+docs/**/*.png
+docs/**/*.webp

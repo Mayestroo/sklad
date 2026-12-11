@@ -17,6 +17,7 @@ import { type Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OpeningBalancesService } from './opening-balances.service';
 import { OpeningBalancesImportService } from './opening-balances-import.service';
+import { IMPORT_UPLOAD_OPTIONS } from './import-upload';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -111,7 +112,7 @@ export class OpeningBalancesController {
   }
 
   @Post(':id/import-preview')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', IMPORT_UPLOAD_OPTIONS))
   @RequirePermissions('accounting:create')
   async importPreview(
     @CurrentTenant() tenantId: string,
@@ -126,7 +127,7 @@ export class OpeningBalancesController {
   }
 
   @Post(':id/import-commit')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', IMPORT_UPLOAD_OPTIONS))
   @RequirePermissions('accounting:create')
   async importCommit(
     @CurrentTenant() tenantId: string,

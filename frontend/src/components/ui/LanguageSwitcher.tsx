@@ -1,9 +1,10 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Globe } from 'lucide-react';
 
 export function LanguageSwitcher() {
+  const tr = useTranslations('screens.LanguageSwitcher');
   const locale = useLocale() as 'uz' | 'ru';
 
   const toggleLanguage = (newLocale: 'uz' | 'ru') => {
@@ -56,11 +57,11 @@ export function LanguageSwitcher() {
           padding: '4px 10px',
           borderRadius: 'var(--radius-full)',
           fontSize: 'var(--text-xs)',
-          fontWeight: locale === 'ru' ? 'var(--font-semibold)' : 'var(--font-medium)',
-          backgroundColor: locale === 'ru' ? 'var(--color-segmented-active-bg)' : 'transparent',
-          color: locale === 'ru' ? 'var(--color-primary-600)' : 'var(--color-text-secondary)',
-          border: locale === 'ru' ? '1px solid var(--color-segmented-active-border)' : '1px solid transparent',
-          boxShadow: locale === 'ru' ? 'var(--color-segmented-active-shadow)' : 'none',
+          fontWeight: tr('varFontMedium'),
+          backgroundColor: tr('transparent'),
+          color: tr('varColorTextSecondary'),
+          border: tr('n1pxSolidTransparent'),
+          boxShadow: tr('none'),
           cursor: 'pointer',
           transition: 'all var(--transition-fast)',
         }}

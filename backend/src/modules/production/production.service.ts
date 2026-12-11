@@ -46,6 +46,7 @@ import {
   refreshEstimatedCosts,
   restoreFinishedProductCost,
 } from './estimated-cost';
+import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
 
 const userSelect = { select: { id: true, firstName: true, lastName: true } };
 
@@ -1844,7 +1845,7 @@ export class ProductionService {
         where: { tenantId, id: document.productId },
         data: {
           costPrice: cost.unitCost,
-          costPriceCurrency: 'UZS',
+          costPriceCurrency: LEDGER_CURRENCY,
           costPriceExchangeRate: 1,
           ...(document.product.type === 'FINISHED_PRODUCT'
             ? { costSource: 'PRODUCTION_ACTUAL' as const }

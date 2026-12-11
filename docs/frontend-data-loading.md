@@ -45,6 +45,30 @@ if (accountsQuery.isPending) return <Loading />;
   `{ scope: 'platform' }` loads them with only a token and never sends the
   selected company as `X-Tenant-Id`.
 
+## Server-paged lists
+
+Document lists grow without bound, so their screens load one page at a time
+(sales invoices, purchase receipts, inventory documents, each column of the
+transfers board). Helpers live in `lib/paged-list.ts`, the controls in
+`components/ui/list/Pager.tsx`.
+
+```tsx
+const [pageState, setPageState] = useState({ filters: endpoint, page: 1 });
+const page = pageFor(pageState, endpoint); // new filters → page 1, no effect
+const query = useApiQuery<ListPage<Row>>(withPage(endpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
+const rows = query.data?.data ?? [];
+// <Pager total={query.data?.total ?? 0} page={page} limit={DOCUMENT_PAGE_SIZE}
+//        shown={rows.length} onPage={(next) => setPageState({ filters: endpoint, page: next })} />
+```
+
+- With `limit` the API answers `{ data, total, page, limit }`; without it, the
+  whole list as an array (pickers). `limit` is at most 200.
+- Every filter must go to the server: filtering or counting the rows of one
+  page in the browser shows wrong numbers. Counts over the whole list come
+  from the API (`total`, or e.g. `/inventory/documents/counts`); a count alone
+  is `withPage(endpoint, 1, 1)` and its `total`.
+- Column sorting in `DataTable` and the totals row cover the rows on the page.
+
 ## After a write
 
 ```ts

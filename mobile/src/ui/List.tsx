@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import { useRoute } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { onLargeTitleScroll } from './header-state';
+import { LargeTitle } from './LargeTitle';
 import { Icon, icons, type IconName } from './Icon';
 import { refreshControl } from './refresh';
 import { radius, type, useColors } from './theme';
@@ -25,8 +26,8 @@ export const KEYBOARD_GAP_WITH_TOOLBAR = 72;
  * Scrollable grouped screen. `contentInsetAdjustmentBehavior="automatic"`
  * lets the iOS large title collapse and content slide under the Liquid
  * Glass header and tab bar. On both platforms it scrolls the focused field
- * above the keyboard; on Android its scroll position collapses the large
- * title of `AndroidHeader`.
+ * above the keyboard; on Android the large title is its first row and its
+ * scroll offset fades in the small title of `AndroidHeader`.
  */
 export function GroupedScreen({
   children,
@@ -54,6 +55,7 @@ export function GroupedScreen({
       refreshControl={refreshControl(c, refreshing, onRefresh)}
       {...rest}
     >
+      <LargeTitle />
       {children}
     </KeyboardAwareScrollView>
   );

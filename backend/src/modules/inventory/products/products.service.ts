@@ -1,5 +1,5 @@
 import type { ListPageDto } from '../../../common/http/list-page.dto';
-import { pageSlice } from '../../../common/http/list-page';
+import { pageArgs } from '../../../common/http/list-page';
 import {
   BadRequestException,
   Injectable,
@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type { Prisma, ProductType } from '@prisma/client';
+import { Prisma, type ProductType } from '@prisma/client';
 import { asJson } from '../../../common/utils/json-column';
 import { PrismaService } from '../../../common/prisma';
 import { CreateProductDto, UpdateProductDto } from '../dto';
@@ -16,6 +16,7 @@ import { readCompanySettings } from '../../../common/utils/company-settings';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 import { unitOptionsFor } from '../../../../../shared/production/costing';
 import { refreshEstimatedCosts } from '../../production/estimated-cost';
+import { LEDGER_CURRENCY } from '../../../../../shared/constants/currency';
 
 const productInclude = {
   category: true,
@@ -104,10 +105,10 @@ export class ProductsService {
       );
     }
     // A zero cost carries no currency; the column default labels it.
-    const costPriceCurrency = dto.costPriceCurrency ?? 'UZS';
+    const costPriceCurrency = dto.costPriceCurrency ?? LEDGER_CURRENCY;
     const costPriceExchangeRateInput = Number(dto.costPriceExchangeRate);
     const costPriceExchangeRate =
-      costPriceCurrency === 'UZS'
+      costPriceCurrency === LEDGER_CURRENCY
         ? 1
         : Number(dto.costPrice ?? 0) === 0 &&
             (!Number.isFinite(costPriceExchangeRateInput) ||
@@ -149,7 +150,7 @@ export class ProductsService {
         // TZ 3.3: a finished product's cost comes from its recipe and
         // production, never typed in.
         costPrice: isFinished ? 0 : dto.costPrice || 0,
-        costPriceCurrency: isFinished ? 'UZS' : costPriceCurrency,
+        costPriceCurrency: isFinished ? LEDGER_CURRENCY : costPriceCurrency,
         costPriceExchangeRate: isFinished ? 1 : costPriceExchangeRate,
         isSemiFinished: isFinished && Boolean(dto.isSemiFinished),
         ...(units.length
@@ -195,7 +196,11 @@ export class ProductsService {
       where.type = types.length > 1 ? { in: types } : types[0];
     }
 
-    let products = await this.prisma.product.findMany({
+    if (search && search.trim()) {
+      where.id = { in: await this.findIdsMatching(tenantId, search.trim()) };
+    }
+
+    const products = await this.prisma.product.findMany({
       where,
       include: {
         category: true,
@@ -211,26 +216,9 @@ export class ProductsService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      ...pageArgs(page),
     });
-
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      products = products.filter((p) => {
-        const skuMatch = p.sku?.toLowerCase().includes(q);
-        const barcodeMatch = p.barcode?.toLowerCase().includes(q);
-        const nameObj =
-          typeof p.name === 'object' && p.name !== null
-            ? (p.name as Record<string, string>)
-            : {};
-        const uzMatch = nameObj.uz?.toLowerCase().includes(q);
-        const ruMatch = nameObj.ru?.toLowerCase().includes(q);
-        return skuMatch || barcodeMatch || uzMatch || ruMatch;
-      });
-    }
-
-    // Names are JSON, so search runs in memory; the page is cut after it.
-    products = pageSlice(products, page);
 
     // Compute total stock per product across warehouses
     return products.map((p) => {
@@ -245,6 +233,31 @@ export class ProductsService {
           Number(p.minStockAlert) > 0 && totalStock <= Number(p.minStockAlert),
       };
     });
+  }
+
+  /**
+   * Ids of the tenant's products whose SKU, barcode or Uzbek/Russian name
+   * contains the text, case-insensitively. Runs in SQL (names are a JSON
+   * column Prisma cannot filter case-insensitively), so the catalogue is no
+   * longer loaded into memory for every search and paging happens in the
+   * database. LIKE wildcards in the text match literally.
+   */
+  private async findIdsMatching(
+    tenantId: string,
+    text: string,
+  ): Promise<string[]> {
+    const pattern = `%${escapeLikePattern(text)}%`;
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT "id" FROM "products"
+      WHERE "tenant_id" = ${tenantId}
+        AND (
+          "sku" ILIKE ${pattern} ESCAPE '\\'
+          OR "barcode" ILIKE ${pattern} ESCAPE '\\'
+          OR "name" ->> 'uz' ILIKE ${pattern} ESCAPE '\\'
+          OR "name" ->> 'ru' ILIKE ${pattern} ESCAPE '\\'
+        )
+    `);
+    return rows.map((row) => row.id);
   }
 
   async findById(tenantId: string, id: string) {
@@ -396,7 +409,7 @@ export class ProductsService {
         ? Number(dto.costPriceExchangeRate)
         : Number(product.costPriceExchangeRate);
     const costPriceExchangeRate =
-      costPriceCurrency === 'UZS'
+      costPriceCurrency === LEDGER_CURRENCY
         ? 1
         : nextCostPrice === 0 &&
             (!Number.isFinite(costPriceExchangeRateInput) ||
@@ -500,7 +513,7 @@ export class ProductsService {
           ...(isFinished && product.type !== 'FINISHED_PRODUCT'
             ? {
                 costPrice: 0,
-                costPriceCurrency: 'UZS',
+                costPriceCurrency: LEDGER_CURRENCY,
                 costPriceExchangeRate: 1,
                 costSource: 'MANUAL' as const,
               }
@@ -665,4 +678,9 @@ export class ProductsService {
       message: 'Tovar muvaffaqiyatli o‘chirildi',
     };
   }
+}
+
+/** Escapes LIKE/ILIKE wildcards so user text matches literally. */
+export function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }

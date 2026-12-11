@@ -387,15 +387,19 @@ describe('Additional Expense then sales return (integration)', () => {
     // 9110 holds the sale only: the return and its cancel net out, and so
     // do the expense and its cancel.
     expect(await cogsSince()).toBe('30000.00');
+    // Cancelled by storno (ADR 0027): the original is REVERSED, a reversal
+    // entry sits next to it, and nothing is left posted.
+    const entries = await prisma.journalEntry.findMany({
+      where: {
+        tenantId,
+        sourceDocType: 'AdditionalExpense',
+        sourceDocId: expenseId,
+      },
+    });
+    expect(entries).toHaveLength(2);
     expect(
-      await prisma.journalEntry.count({
-        where: {
-          tenantId,
-          sourceDocType: 'AdditionalExpense',
-          sourceDocId: expenseId,
-        },
-      }),
-    ).toBe(0);
+      entries.filter((e) => e.status === 'POSTED' && !e.reversedOfId),
+    ).toEqual([]);
   });
 
   it('a draft return does not block the cancel, and a posted return of another sale does not either', async () => {

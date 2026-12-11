@@ -6,13 +6,12 @@ import { Card } from '@/components/ui/Card';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
-import { CURRENCY_OPTIONS } from '@/lib/utils';
+import { CURRENCY_OPTIONS, LEDGER_CURRENCY } from '@/lib/utils';
 import {
   UserDropdownItem,
 } from '@/hooks/useDocumentDropdowns';
 
 export interface OrderGeneralInfoProps {
-  locale: 'uz' | 'ru';
   isLocked: boolean;
   counterpartyId: string;
   onCounterpartyChange: (id: string) => void;
@@ -42,7 +41,6 @@ export interface OrderGeneralInfoProps {
 }
 
 export function OrderGeneralInfo({
-  locale,
   isLocked,
   counterpartyId,
   onCounterpartyChange,
@@ -70,52 +68,52 @@ export function OrderGeneralInfo({
   comment,
   onCommentChange,
 }: OrderGeneralInfoProps) {
-  const isRu = locale === 'ru';
+  const tr = useTranslations('screens.OrderGeneralInfo');
   const tIn = useTranslations('rd.inline');
 
   return (
     <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-        {isRu ? 'Основная информация' : 'Asosiy hujjat ma’lumotlari'}
+        {tr('asosiyHujjatMalumotlari')}
       </h3>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
         {/* Customer */}
         <div style={{ minWidth: '200px', flex: '2 1 220px' }}>
           <Select
-            label={isRu ? 'Клиент (Покупатель) *' : 'Mijoz (Xaridor) *'}
+            label={tr('mijozXaridor')}
             options={customerOptions}
             value={counterpartyId}
             onChange={onCounterpartyChange}
-            placeholder={isRu ? 'Выберите клиента' : 'Mijozni tanlang'}
+            placeholder={tr('mijozniTanlang')}
             disabled={isLocked}
             onCreateNew={!isLocked ? onQuickCustomerOpen : undefined}
-            createNewLabel={isRu ? 'Добавить клиента' : 'Yangi mijoz qo‘shish'}
+            createNewLabel={tr('yangiMijozQoshish')}
           />
         </div>
 
         {/* Warehouse: stock is reserved and shipped from here */}
         <div style={{ minWidth: '150px', flex: '1.5 1 170px' }}>
           <Select
-            label={isRu ? 'Склад отгрузки *' : 'Jo‘natish ombori *'}
+            label={tr('jonatishOmbori')}
             options={warehouseOptions}
             value={warehouseId}
             onChange={onWarehouseChange}
-            placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
+            placeholder={tr('omborniTanlang')}
             disabled={isLocked}
             onCreateNew={!isLocked ? onQuickWarehouseOpen : undefined}
-            createNewLabel={isRu ? 'Создать новый склад' : 'Yangi ombor qo‘shish'}
+            createNewLabel={tr('yangiOmborQoshish')}
           />
         </div>
 
         {/* Payment Condition */}
         <div style={{ minWidth: '160px', flex: '1.5 1 180px' }}>
           <Select
-            label={isRu ? 'Условие отгрузки / оплаты' : 'To‘lov / Jo‘natish sharti'}
+            label={tr('tolovJonatishSharti')}
             options={[
-              { value: 'PREPAID_100', label: isRu ? '100% Предоплата' : '100% Oldindan to‘lov' },
-              { value: 'PARTIAL', label: isRu ? 'Частичная предоплата (%)' : 'Qisman oldindan to‘lov (%)' },
-              { value: 'CREDIT', label: isRu ? 'В кредит (Без предоплаты)' : 'Nasiya / Kreditga' },
+              { value: 'PREPAID_100', label: tr('n100OldindanTolov') },
+              { value: 'PARTIAL', label: tr('qismanOldindanTolov') },
+              { value: 'CREDIT', label: tr('nasiyaKreditga') },
             ]}
             value={paymentCondition}
             onChange={(val) => onPaymentConditionChange(val as 'PREPAID_100' | 'PARTIAL' | 'CREDIT')}
@@ -127,7 +125,7 @@ export function OrderGeneralInfo({
         {paymentCondition === 'PARTIAL' && (
           <div style={{ minWidth: '120px', flex: '1 1 130px' }}>
             <Input
-              label={isRu ? 'Мин. % оплаты' : 'Min. to‘lov %'}
+              label={tr('minTolov')}
               type="number"
               min={1}
               max={100}
@@ -141,9 +139,9 @@ export function OrderGeneralInfo({
         {/* Responsible Seller */}
         <div style={{ minWidth: '160px', flex: '1.5 1 180px' }}>
           <Select
-            label={isRu ? 'Ответственный продавец' : 'Mas’ul sotuvchi'}
+            label={tr('masulSotuvchi')}
             options={[
-              { value: '', label: isRu ? '— Не назначен —' : '— Biriktirilmagan —' },
+              { value: '', label: tr('biriktirilmagan') },
               ...sellers.map((s) => ({ value: s.id, label: `${s.firstName} ${s.lastName}` })),
             ]}
             value={assignedSellerId}
@@ -155,7 +153,7 @@ export function OrderGeneralInfo({
         {/* Delivery Date */}
         <div style={{ minWidth: '140px', flex: '1 1 150px' }}>
           <DatePicker
-            label={isRu ? 'Требуемая дата доставки' : 'Yetkazish talab sanasi'}
+            label={tr('yetkazishTalabSanasi')}
             value={deliveryDate}
             onChange={onDeliveryDateChange}
             disabled={isLocked}
@@ -165,20 +163,20 @@ export function OrderGeneralInfo({
         {/* Currency */}
         <div style={{ minWidth: '90px', flex: '0.8 1 100px' }}>
           <Select
-            label={isRu ? 'Валюта *' : 'Valyuta *'}
+            label={tr('valyuta')}
             options={CURRENCY_OPTIONS}
             value={currency}
-            placeholder={isRu ? 'Валюта' : 'Valyuta'}
+            placeholder={tr('valyuta2')}
             onChange={onCurrencyChange}
             disabled={isLocked}
           />
         </div>
 
         {/* Exchange Rate (when currency is not UZS) */}
-        {currency && currency !== 'UZS' && (
+        {currency && currency !== LEDGER_CURRENCY && (
           <div style={{ minWidth: '110px', flex: '1 1 120px' }}>
             <MoneyInput
-              label={isRu ? 'Курс валюты' : 'Valyuta kursi'}
+              label={tr('valyutaKursi')}
               value={exchangeRate}
               onValueChange={(value) => onExchangeRateChange?.(value)}
               decimals={4}
@@ -195,10 +193,10 @@ export function OrderGeneralInfo({
         {/* Delivery Address */}
         <div style={{ minWidth: '220px', flex: '2 1 250px' }}>
           <Input
-            label={isRu ? 'Адрес доставки' : 'Yetkazish manzili'}
+            label={tr('yetkazishManzili')}
             value={deliveryAddress}
             onChange={(e) => onDeliveryAddressChange(e.target.value)}
-            placeholder={isRu ? 'Город, район, улица...' : 'Shahar, tuman, ko‘cha...'}
+            placeholder={tr('shaharTumanKocha')}
             disabled={isLocked}
           />
         </div>
@@ -206,10 +204,10 @@ export function OrderGeneralInfo({
         {/* Comment */}
         <div style={{ minWidth: '220px', flex: '2 1 250px' }}>
           <Input
-            label={isRu ? 'Примечание / Комментарий' : 'Izoh / Qayd'}
+            label={tr('izohQayd')}
             value={comment}
             onChange={(e) => onCommentChange(e.target.value)}
-            placeholder={isRu ? 'Дополнительные сведения...' : 'Qo‘shimcha ma’lumotlar...'}
+            placeholder={tr('qoshimchaMalumotlar')}
             disabled={isLocked}
           />
         </div>

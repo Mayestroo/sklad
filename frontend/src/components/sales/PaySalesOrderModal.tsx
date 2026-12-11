@@ -3,7 +3,7 @@
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { apiFetch } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -51,9 +51,9 @@ export function PaySalesOrderModal({
   order,
   onSuccess,
 }: PaySalesOrderModalProps) {
+  const tr = useTranslations('screens.PaySalesOrderModal');
   const { token, company } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
 
   const [cashAccountId, setCashAccountId] = useState<string>('');
   const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
@@ -130,9 +130,9 @@ export function PaySalesOrderModal({
     : cashAccountOptions[0]?.value || '';
 
   const methodOptions: SelectOption[] = [
-    { value: 'CASH', label: isRu ? 'Наличные (Касса)' : 'Naqd pul (Kassa)' },
-    { value: 'BANK_TRANSFER', label: isRu ? 'Банковский перевод (Р/С)' : 'Bank o‘tkazmasi (H/R)' },
-    { value: 'CARD', label: isRu ? 'Банковская карта (Терминал)' : 'Bank kartasi (Terminal)' },
+    { value: 'CASH', label: tr('naqdPulKassa') },
+    { value: 'BANK_TRANSFER', label: tr('bankOtkazmasiHR') },
+    { value: 'CARD', label: tr('bankKartasiTerminal') },
     { value: 'CLICK', label: 'Click' },
     { value: 'PAYME', label: 'Payme' },
   ];
@@ -140,15 +140,15 @@ export function PaySalesOrderModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || amount <= 0) {
-      setError(isRu ? 'Укажите сумму оплаты' : 'To‘lov summasini kiriting');
+      setError(tr('tolovSummasiniKiriting'));
       return;
     }
     if (!selectedCashAccountId) {
-      setError(isRu ? 'Выберите счет в валюте заказа' : 'Buyurtma valyutasidagi hisobni tanlang');
+      setError(tr('buyurtmaValyutasidagiHisobniTanlang'));
       return;
     }
     if (order.currency === 'USD' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
-      setError(isRu ? 'Укажите курс оплаты: UZS за 1 USD' : 'To‘lov kursini kiriting: 1 USD uchun UZS');
+      setError(tr('tolovKursiniKiriting1Usd'));
       return;
     }
 
@@ -179,7 +179,7 @@ export function PaySalesOrderModal({
       console.error(err);
       setError(err instanceof Error && err.message
         ? err.message
-        : isRu ? 'Ошибка при проведении оплаты' : 'To‘lovni amalga oshirishda xatolik yuz berdi');
+        : tr('tolovniAmalgaOshirishdaXatolikYuz'));
     } finally {
       setLoading(false);
     }
@@ -189,15 +189,15 @@ export function PaySalesOrderModal({
     <Modal icon={<Wallet size={20} />}
       isOpen={isOpen}
       onClose={handleClose}
-      title={isRu ? `Оплата заказа — ${order.orderNumber}` : `Buyurtma to‘lovi — ${order.orderNumber}`}
+      title={tr('buyurtmaTolovi', { orderNumber: String(order.orderNumber) })}
       footer={
         <>
           <Button data-dialog-cancel type="button" variant="secondary" onClick={onClose} disabled={loading}>
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button type="submit" form="pay-sales-order-modal-form" disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <CreditCard size={16} />
-            {loading ? (isRu ? 'Проведение...' : 'Bajarilmoqda...') : (isRu ? 'Принять оплату' : 'To‘lovni qabul qilish')}
+            {loading ? (tr('bajarilmoqda')) : (tr('tolovniQabulQilish'))}
           </Button>
         </>
       }
@@ -237,19 +237,19 @@ export function PaySalesOrderModal({
           }}
         >
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Сумма заказа' : 'Buyurtma summasi'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{tr('buyurtmaSummasi')}</div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: 2 }} className="tabular-nums">
               {formatCurrency(total, locale, order.currency)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Оплачено' : 'To‘langan'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{tr('tolangan')}</div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-success-700)', marginTop: 2 }} className="tabular-nums">
               {formatCurrency(paid, locale, order.currency)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{isRu ? 'Остаток' : 'Qoldiq'}</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{tr('qoldiq')}</div>
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--color-error-700)', marginTop: 2 }} className="tabular-nums">
               {formatCurrency(remaining, locale, order.currency)}
             </div>
@@ -261,31 +261,27 @@ export function PaySalesOrderModal({
           <div style={{ padding: '8px 12px', borderRadius: 'var(--radius-md)', backgroundColor: 'rgba(245, 158, 11, 0.1)', color: 'var(--color-warning-700)', fontSize: 'var(--text-xs)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Percent size={14} />
             <span>
-              {isRu
-                ? `Условие: Предоплата ${order.requiredPaymentPercent}%. Для отправки нужно еще: ${formatCurrency(minNeededForDispatch, locale, order.currency)}`
-                : `Shart: ${order.requiredPaymentPercent}% oldindan to‘lov. Jo‘natish uchun yana kerak: ${formatCurrency(minNeededForDispatch, locale, order.currency)}`}
+              {tr('shartOldindanTolovJonatishUchun', { requiredPaymentPercent: String(order.requiredPaymentPercent), value: String(formatCurrency(minNeededForDispatch, locale, order.currency)) })}
             </span>
           </div>
         )}
 
-        {/* Cash Desk Selector (1C Kassa) */}
+        {/* Cash account selector */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
             {method === 'CASH'
-              ? isRu ? 'Касса зачисления' : 'Kirim kassasi'
-              : isRu ? 'Банковский счёт зачисления' : 'Kirim bank hisobi'}
+              ? tr('kirimKassasi')
+              : tr('kirimBankHisobi')}
           </label>
           <Select
             options={cashAccountOptions}
             value={selectedCashAccountId}
             onChange={(val) => setCashAccountId(val)}
-            placeholder={isRu ? 'Выберите кассу' : 'Kassani tanlang'}
+            placeholder={tr('kassaniTanlang')}
           />
           {cashAccountOptions.length === 0 && (
             <div style={{ marginTop: 4, color: 'var(--color-error-700)', fontSize: 'var(--text-xs)' }}>
-              {isRu
-                ? 'Нет подходящей кассы или банковского счёта в валюте заказа'
-                : 'Buyurtma valyutasida mos kassa yoki bank hisobi topilmadi'}
+              {tr('buyurtmaValyutasidaMosKassaYoki')}
             </div>
           )}
         </div>
@@ -293,10 +289,10 @@ export function PaySalesOrderModal({
         {order.currency === 'USD' && (
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-              {isRu ? 'Курс оплаты (1 USD = UZS) *' : 'To‘lov kursi (1 USD = UZS) *'}
+              {tr('tolovKursi1UsdUzs')}
             </label>
             <MoneyInput
-              aria-label={isRu ? 'Курс оплаты' : 'To‘lov kursi'}
+              aria-label={tr('tolovKursi')}
               value={exchangeRate}
               onValueChange={setExchangeRate}
               decimals={4}
@@ -308,7 +304,7 @@ export function PaySalesOrderModal({
         {/* Payment Method */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-            {isRu ? 'Способ оплаты' : 'To‘lov usuli'}
+            {tr('tolovUsuli')}
           </label>
           <Select
             options={methodOptions}
@@ -321,7 +317,7 @@ export function PaySalesOrderModal({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <label style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-              {isRu ? 'Сумма к оплате *' : 'To‘lov summasi *'}
+              {tr('tolovSummasi')}
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               {minNeededForDispatch > 0 && minNeededForDispatch !== remaining && (
@@ -337,7 +333,7 @@ export function PaySalesOrderModal({
                     fontWeight: 600,
                   }}
                 >
-                  {isRu ? 'Минимум' : 'Minimal'} ({formatCurrency(minNeededForDispatch, locale, order.currency)})
+                  {tr('minimal')} ({formatCurrency(minNeededForDispatch, locale, order.currency)})
                 </button>
               )}
               {remaining > 0 && (
@@ -353,13 +349,13 @@ export function PaySalesOrderModal({
                     fontWeight: 600,
                   }}
                 >
-                  {isRu ? 'Вся сумма' : 'Barcha qoldiq'} ({formatCurrency(remaining, locale, order.currency)})
+                  {tr('barchaQoldiq')} ({formatCurrency(remaining, locale, order.currency)})
                 </button>
               )}
             </div>
           </div>
           <MoneyInput
-            aria-label={isRu ? 'Сумма оплаты' : 'To‘lov summasi'}
+            aria-label={tr('tolovSummasi2')}
             value={amount || ''}
             onValueChange={(value) => setPaymentAmount(Number(value) || 0)}
           />
@@ -368,10 +364,10 @@ export function PaySalesOrderModal({
         {/* Note */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-            {isRu ? 'Примечание / Комментарий' : 'Izoh / Qayd'}
+            {tr('izohQayd')}
           </label>
           <Input
-            placeholder={isRu ? 'Например: Аванс по заказу или чек №' : 'Masalan: Buyurtma bo‘yicha avans to‘lovi yoki chek raqami'}
+            placeholder={tr('masalanBuyurtmaBoyichaAvansTolovi')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -379,7 +375,7 @@ export function PaySalesOrderModal({
 
         {/* Required fields indicator */}
         <div style={{ display: 'flex', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', paddingTop: '4px' }}>
-          <span>* {isRu ? 'поля, обязательные для заполнения' : 'bilan belgilangan maydonlar to‘ldirilishi majburiy'}</span>
+          <span>* {tr('bilanBelgilanganMaydonlarToldirilishiMaj')}</span>
         </div>
       </form>
     </Modal>

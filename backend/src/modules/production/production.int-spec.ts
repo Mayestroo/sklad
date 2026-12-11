@@ -158,6 +158,8 @@ describe('Production module (integration, TZ scenarios A–N)', () => {
       )?.quantity ?? 0,
     );
   /** Journal lines of a production document as "Dt/Kt amount". */
+  // The document's live postings: a cancel keeps the original as REVERSED
+  // next to its storno (ADR 0027), so both drop out of this list.
   const journal = async (documentId: string) =>
     (
       await prisma.journalLine.findMany({
@@ -166,6 +168,8 @@ describe('Production module (integration, TZ scenarios A–N)', () => {
             tenantId,
             sourceDocType: 'ProductionDocument',
             sourceDocId: documentId,
+            status: 'POSTED',
+            reversedOfId: null,
           },
         },
         include: { debitAccount: true, creditAccount: true },
@@ -381,6 +385,20 @@ describe('Production module (integration, TZ scenarios A–N)', () => {
     expect(cancelled.cancelReason).toBe('Xato kiritilgan');
     expect(cancelled.outputBatch).toBeNull();
     expect(await journal(done.id)).toEqual([]);
+    // Each completed posting is kept, reversed, with exactly one storno.
+    const entries = await prisma.journalEntry.findMany({
+      where: {
+        tenantId,
+        sourceDocType: 'ProductionDocument',
+        sourceDocId: done.id,
+      },
+    });
+    const originals = entries.filter((e) => !e.reversedOfId);
+    expect(originals.length).toBeGreaterThan(0);
+    expect(originals.every((e) => e.status === 'REVERSED')).toBe(true);
+    expect(entries.filter((e) => e.reversedOfId)).toHaveLength(
+      originals.length,
+    );
     expect(await stock(un.id)).toBe(20);
     expect(await stock(product.id)).toBe(0);
     const batch = await prisma.productBatch.findFirstOrThrow({

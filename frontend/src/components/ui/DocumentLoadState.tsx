@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { FileQuestion } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { Card } from '@/components/ui/Card';
@@ -16,9 +16,9 @@ export interface DocumentLoadStateProps {
   missing?: boolean;
   /** Where "Back to the list" goes, and how it is called. */
   listHref: string;
-  listLabel: { uz: string; ru: string };
+  listLabel: string;
   /** "Sales document not found" etc. */
-  notFound: { uz: string; ru: string };
+  notFound: string;
 }
 
 /**
@@ -28,10 +28,10 @@ export interface DocumentLoadStateProps {
  * document is ready to render.
  */
 export function DocumentLoadState({ query, missing = false, listHref, listLabel, notFound }: DocumentLoadStateProps) {
-  const isRu = useLocale() === 'ru';
+  const tr = useTranslations('screens.DocumentLoadState');
   const back = (
     <Link href={listHref} style={buttonStyle('outline')}>
-      {isRu ? listLabel.ru : listLabel.uz}
+      {listLabel}
     </Link>
   );
 
@@ -40,8 +40,8 @@ export function DocumentLoadState({ query, missing = false, listHref, listLabel,
       <Card>
         <EmptyState
           icon={FileQuestion}
-          title={isRu ? notFound.ru : notFound.uz}
-          description={isRu ? 'Возможно, документ удалён или ссылка устарела.' : 'Ehtimol, hujjat o‘chirilgan yoki havola eskirgan.'}
+          title={notFound}
+          description={tr('ehtimolHujjatOchirilganYokiHavola')}
           action={back}
         />
       </Card>
@@ -60,7 +60,7 @@ export function DocumentLoadState({ query, missing = false, listHref, listLabel,
   if (query.isPending) {
     return (
       <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-        <span className="sr-only">{isRu ? 'Загрузка документа…' : 'Hujjat yuklanmoqda…'}</span>
+        <span className="sr-only">{tr('hujjatYuklanmoqda')}</span>
         <Skeleton height={28} width="40%" />
         <Card>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-4)' }}>

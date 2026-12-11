@@ -28,6 +28,9 @@
       "predictiveBackGestureEnabled": true,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
+      ],
+      "permissions": [
+        "android.permission.CAMERA"
       ]
     },
     "web": {
@@ -99,6 +102,17 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "d227fa64-d6a9-4255-a3b5-d5432b0df5bc"
+      }
+    },
+    "owner": "ma-est-ro"
   }
 }

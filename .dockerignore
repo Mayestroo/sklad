@@ -1,0 +1,40 @@
+# Build context is the repo root (backend and frontend both import shared/).
+# Keep secrets, local installs and build output out of the images.
+
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+
+.git
+.github
+.claude
+.agents
+.local
+.scratch
+.superpowers
+docs
+mobile
+*.md
+*.pdf
+*.flag
+frontend/e2e
+frontend/test-results
+frontend/playwright-report
+
+# Tests, dev images and tooling: never needed to build or run the images.
+backend/test
+backend/backups
+**/*.spec.ts
+**/*.int-spec.ts
+**/*.test.ts
+**/*.test.tsx
+**/Dockerfile*
+docker-compose*.yml
+skills-lock.json
+frontend/playwright-report

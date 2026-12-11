@@ -11,6 +11,8 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
+import { Pager } from '@/components/ui/list/Pager';
+import { DOCUMENT_PAGE_SIZE, withPage, type ListPage } from '@/lib/paged-list';
 import { formatDate, errorMessage } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -23,16 +25,24 @@ import { toast } from '@/context/ToastContext';
 import type { Warehouse as WarehouseRow } from '@shared/types';
 
 export default function StockTransfersPage() {
+  const tx = useTranslations('screens.inventoryTransfersPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
   const confirm = useConfirm();
 
-  const transfersQuery = useApiQuery<StockTransfer[]>('/inventory/transfers');
+  // Each board column is its own server-paged list: received transfers grow
+  // without bound, the open ones stay few.
+  const [columnPages, setColumnPages] = useState<Record<string, number>>({});
+  const columnEndpoint = (status: string) =>
+    withPage(`/inventory/transfers?status=${status}`, columnPages[status] ?? 1, DOCUMENT_PAGE_SIZE);
+  const draftQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('DRAFT'), { keepPrevious: true });
+  const transitQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('IN_TRANSIT'), { keepPrevious: true });
+  const receivedQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('RECEIVED'), { keepPrevious: true });
+  const columnQueries: Record<string, typeof draftQuery> = { DRAFT: draftQuery, IN_TRANSIT: transitQuery, RECEIVED: receivedQuery };
   const warehousesQuery = useApiQuery<WarehouseRow[]>('/tenants/warehouses');
   const productsQuery = useApiQuery<Product[]>('/inventory/products');
-  const pageQueries = [transfersQuery, warehousesQuery, productsQuery];
-  const transfers = transfersQuery.data ?? [];
+  const pageQueries = [draftQuery, transitQuery, receivedQuery, warehousesQuery, productsQuery];
+  const transferTotal = [draftQuery, transitQuery, receivedQuery].reduce((sum, q) => sum + (q.data?.total ?? 0), 0);
   const warehouses = warehousesQuery.data ?? [];
   const products = productsQuery.data ?? [];
   const loading = pageQueries.some((q) => q.isPending);
@@ -67,7 +77,7 @@ export default function StockTransfersPage() {
       setDeleteConfirmTransfer(null);
       fetchTransfers();
     } catch (err) {
-      setDeleteError(errorMessage(err) || (isRu ? 'Ошибка удаления перемещения' : "O'chirishda xatolik"));
+      setDeleteError(errorMessage(err) || (tx('ochirishdaXatolik')));
     } finally {
       setDeleteLoading(false);
     }
@@ -91,15 +101,15 @@ export default function StockTransfersPage() {
     e.preventDefault();
     if (!token || !company) return;
     if (!sourceWarehouseId || !targetWarehouseId) {
-      toast.warning(isRu ? 'Выберите склады' : 'Omborlarni tanlang');
+      toast.warning(tx('omborlarniTanlang'));
       return;
     }
     if (sourceWarehouseId === targetWarehouseId) {
-      toast.warning(isRu ? 'Исходный и целевой склады не могут совпадать' : 'Chiquvchi va kiruvchi ombor bir xil bo\'lishi mumkin emas');
+      toast.warning(tx('chiquvchiVaKiruvchiOmborBir'));
       return;
     }
     if (items.length === 0) {
-      toast.warning(isRu ? 'Добавьте хотя бы один товар' : 'Kamida bitta tovar qo\'shing');
+      toast.warning(tx('kamidaBittaTovarQoshing'));
       return;
     }
 
@@ -120,10 +130,10 @@ export default function StockTransfersPage() {
       setModalOpen(false);
       setItems([]);
       setComment('');
-      toast.success(isRu ? 'Перемещение успешно создано' : 'O‘tkazma muvaffaqiyatli yaratildi');
+      toast.success(tx('otkazmaMuvaffaqiyatliYaratildi'));
       fetchTransfers();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка создания перевода' : 'O‘tkazmani yaratishda xatolik'));
+      toast.error(errorMessage(err) || (tx('otkazmaniYaratishdaXatolik')));
     } finally {
       setCreateLoading(false);
     }
@@ -132,11 +142,11 @@ export default function StockTransfersPage() {
   const handleShip = async (id: string) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Отправка перемещения' : 'O‘tkazmani jo‘natish',
-      description: isRu ? 'Подтверждаете отправку товаров со склада? Статус изменится на "В пути / IN_TRANSIT".' : 'Tovarlarni chiquvchi ombordan jo\'natishni (Ship) tasdiqlaysizmi? Status "Yo\'lda / IN_TRANSIT" ga o\'tadi.',
+      title: tx('otkazmaniJonatish'),
+      description: tx('tovarlarniChiquvchiOmbordanJonatishniShi'),
       variant: 'info',
-      confirmText: isRu ? 'Отправить' : 'Jo‘natish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('jonatish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!ok) return;
 
@@ -147,21 +157,21 @@ export default function StockTransfersPage() {
         locale,
         method: 'POST',
       });
-      toast.success(isRu ? 'Товары успешно отправлены' : 'Tovarlar jo‘natildi');
+      toast.success(tx('tovarlarJonatildi'));
       fetchTransfers();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка отправки' : 'O‘tkazmani jo‘natishda xatolik'));
+      toast.error(errorMessage(err) || (tx('otkazmaniJonatishdaXatolik')));
     }
   };
 
   const handleReceive = async (id: string) => {
     if (!token || !company) return;
     const ok = await confirm({
-      title: isRu ? 'Приёмка перемещения' : 'O‘tkazmani qabul qilish',
-      description: isRu ? 'Подтверждаете приёмку товаров на склад назначения?' : 'Tovarlarni kiruvchi omborga qabul qilishni (Receive) tasdiqlaysizmi? Tovar qoldiqlariga qo\'shiladi.',
+      title: tx('otkazmaniQabulQilish'),
+      description: tx('tovarlarniKiruvchiOmborgaQabulQilishni'),
       variant: 'info',
-      confirmText: isRu ? 'Принять' : 'Qabul qilish',
-      cancelText: isRu ? 'Отмена' : 'Bekor qilish',
+      confirmText: tx('qabulQilish'),
+      cancelText: tx('bekorQilish'),
     });
     if (!ok) return;
 
@@ -172,10 +182,10 @@ export default function StockTransfersPage() {
         locale,
         method: 'POST',
       });
-      toast.success(isRu ? 'Товары успешно приняты на склад' : 'Tovarlar omborga qabul qilindi');
+      toast.success(tx('tovarlarOmborgaQabulQilindi'));
       fetchTransfers();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка приёмки' : 'O‘tkazmani qabul qilishda xatolik'));
+      toast.error(errorMessage(err) || (tx('otkazmaniQabulQilishdaXatolik')));
     }
   };
 
@@ -202,11 +212,11 @@ export default function StockTransfersPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Перемещение товаров' : 'Omborlararo ko‘chirish'}
+        title={tx('omborlararoKochirish')}
         subtitle={tt('subtitle')}
         actions={
           <Button variant="primary" onClick={() => setModalOpen(true)}>
-            <Plus size={16} aria-hidden /> {isRu ? 'Создать перемещение' : 'Yangi o‘tkazma'}
+            <Plus size={16} aria-hidden /> {tx('yangiOtkazma')}
           </Button>
         }
       />
@@ -219,24 +229,27 @@ export default function StockTransfersPage() {
         />
       ) : loading ? (
         <SkeletonRows rows={4} columns={3} />
-      ) : transfers.length === 0 ? (
+      ) : transferTotal === 0 ? (
         <div className="rd-table-card">
           <EmptyState
             icon={ArrowRightLeft}
-            title={isRu ? 'Перемещения отсутствуют' : 'Hozircha omborlararo ko‘chirishlar mavjud emas'}
+            title={tx('hozirchaOmborlararoKochirishlarMavjudEma')}
             description={tt('emptyHint')}
-            action={<Button onClick={() => setModalOpen(true)}><Plus size={16} aria-hidden /> {isRu ? 'Создать перемещение' : 'Yangi o‘tkazma'}</Button>}
+            action={<Button onClick={() => setModalOpen(true)}><Plus size={16} aria-hidden /> {tx('yangiOtkazma')}</Button>}
           />
         </div>
       ) : (
         /* Workflow board: created → on the way → received; the next step is on each card */
         <div className="tr-board">
           {columnsDef.map((col) => {
-            const list = transfers.filter((t) => t.status === col.status);
+            const columnQuery = columnQueries[col.status];
+            const list = columnQuery.data?.data ?? [];
+            const columnTotal = columnQuery.data?.total ?? 0;
+            const columnPage = columnPages[col.status] ?? 1;
             return (
               <section key={col.status} className={`tr-col rd-tone-${col.tone}`} aria-labelledby={`tr-${col.status}`}>
                 <header>
-                  <h2 id={`tr-${col.status}`}>{col.title} <span className="rd-chip-count">{list.length}</span></h2>
+                  <h2 id={`tr-${col.status}`}>{col.title} <span className="rd-chip-count">{columnTotal}</span></h2>
                   <p>{col.hint}</p>
                 </header>
                 {list.length === 0 ? (
@@ -268,8 +281,8 @@ export default function StockTransfersPage() {
                                   setDeleteConfirmTransfer(tr);
                                   setDeleteError(null);
                                 }}
-                                aria-label={isRu ? 'Удалить перемещение' : "O'chirish"}
-                                title={isRu ? 'Удалить перемещение' : "O'chirish"}
+                                aria-label={tx('ochirish')}
+                                title={tx('ochirish')}
                               >
                                 <Trash2 size={15} aria-hidden />
                               </Button>
@@ -280,12 +293,20 @@ export default function StockTransfersPage() {
                               <CheckCircle size={14} aria-hidden /> {tt('receive')}
                             </Button>
                           )}
-                          {tr.status === 'RECEIVED' && <span className="rd-sub" style={{ color: 'var(--color-success-700)', marginTop: 0 }}>✓ {isRu ? 'Завершено' : 'Yakunlandi'}</span>}
+                          {tr.status === 'RECEIVED' && <span className="rd-sub" style={{ color: 'var(--color-success-700)', marginTop: 0 }}>✓ {tx('yakunlandi')}</span>}
                         </div>
                       </li>
                     ))}
                   </ul>
                 )}
+                <Pager
+                  total={columnTotal}
+                  page={columnPage}
+                  limit={DOCUMENT_PAGE_SIZE}
+                  shown={list.length}
+                  loading={columnQuery.isFetching}
+                  onPage={(next) => setColumnPages((pages) => ({ ...pages, [col.status]: next }))}
+                />
               </section>
             );
           })}
@@ -293,11 +314,11 @@ export default function StockTransfersPage() {
       )}
 
       {/* New Transfer Modal */}
-      <Modal icon={<ArrowLeftRight size={20} />} description={isRu ? 'Товары переходят с одного склада на другой' : 'Tovarlar bir ombordan boshqasiga o‘tkaziladi'} isOpen={modalOpen} onClose={() => setModalOpen(false)} title={isRu ? 'Новое перемещение между складами' : 'Yangi omborlararo o‘tkazma'}
+      <Modal icon={<ArrowLeftRight size={20} />} description={tx('tovarlarBirOmbordanBoshqasigaOtkaziladi')} isOpen={modalOpen} onClose={() => setModalOpen(false)} title={tx('yangiOmborlararoOtkazma')}
       footer={
         <>
-          <Button data-dialog-cancel type="button" variant="outline" onClick={() => setModalOpen(false)}>{isRu ? 'Отмена' : 'Bekor qilish'}</Button>
-          <Button type="submit" form="page-form" variant="primary" disabled={createLoading}>{createLoading ? (isRu ? 'Создание...' : 'Yaratilmoqda...') : isRu ? 'Создать перемещение' : 'O‘tkazma yaratish'}</Button>
+          <Button data-dialog-cancel type="button" variant="outline" onClick={() => setModalOpen(false)}>{tx('bekorQilish')}</Button>
+          <Button type="submit" form="page-form" variant="primary" disabled={createLoading}>{createLoading ? (tx('yaratilmoqda')) : tx('otkazmaYaratish')}</Button>
         </>
       }
       onSubmitShortcut={() => (document.getElementById('page-form') as HTMLFormElement | null)?.requestSubmit()}
@@ -305,11 +326,11 @@ export default function StockTransfersPage() {
         <form id="page-form" onSubmit={handleCreateTransfer} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gap: 'var(--space-2)', alignItems: 'end' }}>
             <Select
-              label={isRu ? 'Склад отправитель *' : 'Chiquvchi ombor *'}
+              label={tx('chiquvchiOmbor')}
               options={warehouseOptions}
               value={sourceWarehouseId}
               onChange={(val) => setSourceWarehouseId(val)}
-              placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
+              placeholder={tx('omborniTanlang')}
             />
             <Button
               type="button"
@@ -325,17 +346,17 @@ export default function StockTransfersPage() {
             </Button>
 
             <Select
-              label={isRu ? 'Склад получатель *' : 'Kiruvchi ombor *'}
+              label={tx('kiruvchiOmbor')}
               options={warehouseOptions}
               value={targetWarehouseId}
               onChange={(val) => setTargetWarehouseId(val)}
-              placeholder={isRu ? 'Выберите склад' : 'Omborni tanlang'}
+              placeholder={tx('omborniTanlang')}
             />
           </div>
 
           <div>
             <h3 className="dlg-section" style={{ marginBottom: 'var(--space-3)' }}>
-              {isRu ? 'Перемещаемые товары' : 'Ko‘chiriladigan tovarlar'}
+              {tx('kochiriladiganTovarlar')}
               {items.length > 0 && <span style={{ marginLeft: 6, color: 'var(--color-text-secondary)', fontWeight: 'var(--font-normal)' }}>{items.length}</span>}
             </h3>
             <div
@@ -352,17 +373,17 @@ export default function StockTransfersPage() {
                 options={productOptions}
                 value={selectedProductId}
                 onChange={(val) => setSelectedProductId(val)}
-                placeholder={isRu ? 'Выберите товар' : 'Mahsulotni tanlang'}
+                placeholder={tx('mahsulotniTanlang')}
                 style={{ flex: 1 }}
               />
               <QuantityInput
                 unit={products.find((p) => p.id === selectedProductId)?.unitOfMeasure}
                 value={quantity || ''}
                 onValueChange={(value) => setQuantity(Number(value) || 0)}
-                aria-label={isRu ? 'Количество' : 'Miqdor'}
+                aria-label={tx('miqdor')}
                 style={{ width: '140px' }}
               />
-              <Button type="button" variant="outline" onClick={handleAddItem}>{isRu ? 'Добавить' : 'Qo‘shish'}</Button>
+              <Button type="button" variant="outline" onClick={handleAddItem}>{tx('qoshish')}</Button>
             </div>
             {selectedProductId && sourceWarehouseId && (
               <div className="rd-sub" style={{ marginBottom: 'var(--space-3)' }}>
@@ -374,7 +395,7 @@ export default function StockTransfersPage() {
 
             {items.length === 0 && (
               <p style={{ margin: 0, padding: '12px', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', textAlign: 'center' }}>
-                {isRu ? 'Товары ещё не добавлены: выберите товар и количество, затем «Добавить».' : 'Hali tovar qo‘shilmagan: mahsulot va miqdorni tanlab, «Qo‘shish»ni bosing.'}
+                {tx('haliTovarQoshilmaganMahsulotVa')}
               </p>
             )}
             {items.length > 0 && (
@@ -394,7 +415,7 @@ export default function StockTransfersPage() {
             )}
           </div>
 
-          <Input label={isRu ? 'Комментарий' : 'Izoh'} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Input label={tx('izoh')} value={comment} onChange={(e) => setComment(e.target.value)} />
       </form>
     </Modal>
 
@@ -403,17 +424,17 @@ export default function StockTransfersPage() {
         <Modal icon={<Trash2 size={20} />} tone="error"
           isOpen={Boolean(deleteConfirmTransfer)}
           onClose={() => setDeleteConfirmTransfer(null)}
-          title={isRu ? 'Удалить перемещение?' : "O'tkazmani o'chirish?"}
+          title={tx('otkazmaniOchirish')}
           footer={
             <>
               <Button data-dialog-cancel variant="secondary" onClick={() => setDeleteConfirmTransfer(null)} disabled={deleteLoading}>
-                {isRu ? 'Отмена' : 'Bekor qilish'}
+                {tx('bekorQilish')}
               </Button>
               <Button variant="danger"
                 onClick={handleDeleteTransfer}
                 disabled={deleteLoading}
               >
-                {deleteLoading ? (isRu ? 'Удаление...' : 'O‘chirilmoqda...') : (isRu ? 'Да, удалить' : 'Ha, o‘chirish')}
+                {deleteLoading ? (tx('ochirilmoqda')) : (tx('haOchirish'))}
               </Button>
             </>
           }
@@ -426,9 +447,7 @@ export default function StockTransfersPage() {
             )}
 
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              {isRu
-                ? `Вы уверены, что хотите удалить перемещение ${deleteConfirmTransfer.transferNumber}?`
-                : `Haqiqatan ham ${deleteConfirmTransfer.transferNumber} raqamli qoralama o'tkazmani o'chirmoqchimisiz?`}
+              {tx('haqiqatanHamRaqamliQoralamaOtkazmani', { transferNumber: String(deleteConfirmTransfer.transferNumber) })}
             </p>
           </div>
         </Modal>

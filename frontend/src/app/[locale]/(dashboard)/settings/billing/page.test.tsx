@@ -6,16 +6,13 @@ const apiFetch = vi.fn();
 vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 const auth = { token: 'tok', company: { id: 'tenant-1' } };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({
-  useLocale: () => 'uz',
-  useTranslations: () => (key: string) => key,
-}));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/context/ToastContext', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import BillingSettingsPage from './page';
 
 const plans = [
-  { id: 'STARTER', name: { uz: 'Boshlang‘ich tarif', ru: 'Стартовый' }, priceMonthly: 100000, priceYearly: 1000000, features: [] },
+  { id: 'STARTER', name: { uz: 'Boshlang‘ich tarif', ru: 'Стартовый' }, currency: 'UZS', priceMonthly: 100000, priceYearly: 1000000, features: [] },
 ];
 const status = { plan: 'STARTER', status: 'TRIAL', daysRemaining: 9, nextBillingAt: null };
 const history = [{ id: 'p1', paymentNumber: 'PAY-0001', amount: 100000, status: 'PAID', method: 'CLICK', createdAt: '2026-11-01' }];

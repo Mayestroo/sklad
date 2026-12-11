@@ -16,6 +16,7 @@ import { ErrorState, Loading, money, PillButton, StatusPill } from '@/ui/Bits';
 import { icons } from '@/ui/Icon';
 import { GroupedScreen, Row, Section } from '@/ui/List';
 import { type, useColors } from '@/ui/theme';
+import { LEDGER_CURRENCY } from '@shared/constants/currency';
 
 type Action = 'post' | 'unpost' | 'delete';
 
@@ -94,7 +95,7 @@ export default function PurchaseDetail() {
           onPress={r.counterparty && can('sales:view') ? () => router.push(`/more/counterparty/${r.counterpartyId}`) : undefined}
         />
         <Row title={t('sales.warehouse')} value={localized(r.warehouse?.name, locale) || '—'} />
-        {r.currency !== 'UZS' ? (
+        {r.currency !== LEDGER_CURRENCY ? (
           <Row title={t('sales.currency')} value={`1 ${r.currency} = ${formatQuantity(r.exchangeRate)} UZS`} />
         ) : null}
         {r.contractNumber ? <Row title={t('purchases.contract')} value={r.contractNumber} /> : null}

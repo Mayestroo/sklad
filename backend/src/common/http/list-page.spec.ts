@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ListPageDto } from './list-page.dto';
-import { pageArgs, pageSlice } from './list-page';
+import { findListPage, pageArgs, pageSlice } from './list-page';
 
 describe('ListPageDto paging', () => {
   it('returns the whole list when no limit is asked (existing callers)', () => {
@@ -32,5 +32,38 @@ describe('ListPageDto paging', () => {
         validateSync(plainToInstance(ListPageDto, bad)).length,
       ).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('findListPage', () => {
+  it('returns the plain array and never counts when no limit is asked', async () => {
+    const find = jest.fn().mockResolvedValue(['a', 'b']);
+    const count = jest.fn();
+
+    await expect(findListPage(undefined, find, count)).resolves.toEqual([
+      'a',
+      'b',
+    ]);
+    expect(find).toHaveBeenCalledWith({});
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it('returns one page with the total of the whole filtered list', async () => {
+    const find = jest.fn().mockResolvedValue(['c']);
+    const count = jest.fn().mockResolvedValue(41);
+
+    await expect(
+      findListPage({ page: 3, limit: 20 }, find, count),
+    ).resolves.toEqual({ data: ['c'], total: 41, page: 3, limit: 20 });
+    expect(find).toHaveBeenCalledWith({ skip: 40, take: 20 });
+  });
+
+  it('defaults to the first page', async () => {
+    const result = await findListPage(
+      { limit: 10 },
+      jest.fn().mockResolvedValue([]),
+      jest.fn().mockResolvedValue(0),
+    );
+    expect(result).toEqual({ data: [], total: 0, page: 1, limit: 10 });
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { buildCounterpartyPayload } from '@/lib/counterparty-form';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { errorMessage } from '@/lib/utils';
+import { useSyncOnChange } from '@/lib/useSyncOnChange';
 
 /** The fields of a counterparty this drawer edits (callers pass list rows of several shapes). */
 /** The saved counterparty handed back to the caller (the API returns more). */
@@ -59,8 +60,8 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
   folders = [],
   onSuccess,
 }) => {
+  const tr = useTranslations('screens.CreateCounterpartyDrawer');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const { token, company } = useAuth();
   const isEdit = Boolean(counterpartyToEdit);
 
@@ -79,7 +80,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  React.useEffect(() => {
+  useSyncOnChange([isOpen, counterpartyToEdit, defaultType, defaultFolderId], () => {
     if (isOpen) {
       if (counterpartyToEdit) {
         setName(counterpartyToEdit.name || '');
@@ -109,13 +110,13 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         setError(null);
       }
     }
-  }, [isOpen, counterpartyToEdit, defaultType, defaultFolderId]);
+  });
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     if (!name.trim()) {
-      setError(isRu ? 'Введите наименование контрагента' : 'Kontragent nomini kiriting');
+      setError(tr('kontragentNominiKiriting'));
       return;
     }
 
@@ -150,7 +151,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
       if (onSuccess) onSuccess(res);
       onClose();
     } catch (err) {
-      setError(errorMessage(err) || (isRu ? 'Ошибка сохранения' : 'Saqlashda xatolik yuz berdi'));
+      setError(errorMessage(err) || (tr('saqlashdaXatolikYuzBerdi')));
     } finally {
       setLoading(false);
     }
@@ -172,13 +173,13 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
   };
 
   const typeOptions = [
-    { value: 'CUSTOMER', label: isRu ? 'Покупатель (Клиент)' : 'Xaridor (Mijoz)' },
-    { value: 'SUPPLIER', label: isRu ? 'Поставщик' : 'Yetkazib beruvchi' },
-    { value: 'BOTH', label: isRu ? 'Поставщик и Покупатель' : 'Hamkor (Ikkisi ham)' },
+    { value: 'CUSTOMER', label: tr('xaridorMijoz') },
+    { value: 'SUPPLIER', label: tr('yetkazibBeruvchi') },
+    { value: 'BOTH', label: tr('hamkorIkkisiHam') },
   ];
 
   const folderOptions = [
-    { value: '', label: isRu ? 'Без папки (Общие)' : 'Papkasiz (Umumiy)' },
+    { value: '', label: tr('papkasizUmumiy') },
     ...folders.map((f) => ({ value: f.id, label: f.name })),
   ];
 
@@ -191,25 +192,15 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
       }}
       title={
         isEdit
-          ? isRu
-            ? 'Редактировать контрагента'
-            : 'Kontragentni tahrirlash'
+          ? tr('kontragentniTahrirlash')
           : defaultType === 'SUPPLIER'
-          ? isRu
-            ? 'Новый поставщик'
-            : 'Yangi yetkazib beruvchi'
-          : isRu
-          ? 'Новый контрагент'
-          : 'Yangi kontragent'
+          ? tr('yangiYetkazibBeruvchi')
+          : tr('yangiKontragent')
       }
       description={
         isEdit
-          ? isRu
-            ? 'Изменение реквизитов, контактных данных и настроек'
-            : 'Rekvizitlar, aloqa ma’lumotlari va sozlamalarni tahrirlash'
-          : isRu
-          ? 'Заполните реквизиты, контактные данные и банковские счета'
-          : 'Rekvizitlar, aloqa ma’lumotlari va bank hisoblarini kiriting'
+          ? tr('rekvizitlarAloqaMalumotlariVaSozlamalarn')
+          : tr('rekvizitlarAloqaMalumotlariVaBank')
       }
       icon={<UserPlus size={20} />}
       size="md"
@@ -225,7 +216,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
             }}
             disabled={loading}
           >
-            {isRu ? 'Отмена' : 'Bekor qilish'}
+            {tr('bekorQilish')}
           </Button>
           <Button
             type="button"
@@ -235,11 +226,11 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             {loading ? (
-              isRu ? 'Сохранение...' : 'Saqlanmoqda...'
+              tr('saqlanmoqda')
             ) : (
               <>
                 <CheckCircle2 size={16} />
-                {isRu ? 'Сохранить' : 'Saqlash'}
+                {tr('saqlash')}
               </>
             )}
           </Button>
@@ -270,7 +261,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Тип контрагента *' : 'Kontragent turi *'}
+              {tr('kontragentTuri')}
             </label>
             <Select
               options={typeOptions}
@@ -282,7 +273,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
           {folders.length > 0 && (
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                {isRu ? 'Папка / Группа' : 'Papka / Guruh'}
+                {tr('papkaGuruh')}
               </label>
               <Select
                 options={folderOptions}
@@ -296,12 +287,12 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         {/* Name */}
         <div>
           <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-            {isRu ? 'Наименование / Ф.И.О *' : 'Nomi / F.I.Sh *'}
+            {tr('nomiFISh')}
           </label>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={isRu ? 'ООО «Grand Trade» или Иван Иванов' : '«Grand Trade» MCHJ yoki Alisher Zokirov'}
+            placeholder={tr('grandTradeMchjYokiAlisher')}
             autoFocus
           />
         </div>
@@ -310,7 +301,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'ИНН (STIR)' : 'STIR (INN)'}
+              {tr('stirInn')}
             </label>
             <Input
               value={inn}
@@ -322,7 +313,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Телефон' : 'Telefon raqami'}
+              {tr('telefonRaqami')}
             </label>
             <Input
               value={phone}
@@ -336,7 +327,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Email' : 'Elektron pochta'}
+              {tr('elektronPochta')}
             </label>
             <Input
               type="email"
@@ -348,12 +339,12 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
 
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-              {isRu ? 'Юридический адрес' : 'Yuridik manzil'}
+              {tr('yuridikManzil')}
             </label>
             <Input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder={isRu ? 'г. Ташкент, ул. Навои, 10' : 'Toshkent sh., Navoiy ko‘chasi, 10'}
+              placeholder={tr('toshkentShNavoiyKochasi10')}
             />
           </div>
         </div>
@@ -361,13 +352,13 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         {/* Pricing & Loyalty Discounts */}
         <div style={{ borderTop: '1px solid var(--color-border-light)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-1)' }}>
           <h3 className="dlg-section" style={{ marginBottom: 'var(--space-3)', borderTop: 'none', paddingTop: 0 }}>
-            {isRu ? 'Цены и скидки' : 'Narxlar va chegirmalar'}
+            {tr('narxlarVaChegirmalar')}
           </h3>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 'var(--space-3)' }}>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                {isRu ? 'Постоянная скидка (%)' : 'Doimiy chegirma (%)'}
+                {tr('doimiyChegirma')}
               </label>
               <Input
                 type="number"
@@ -384,13 +375,13 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
         {/* Bank Details Section */}
         <div style={{ borderTop: '1px solid var(--color-border-light)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-1)' }}>
           <h3 className="dlg-section" style={{ marginBottom: 'var(--space-3)', borderTop: 'none', paddingTop: 0 }}>
-            {isRu ? 'Банковские реквизиты' : 'Bank rekvizitlari'}
+            {tr('bankRekvizitlari')}
           </h3>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                {isRu ? 'Наименование банка' : 'Bank nomi'}
+                {tr('bankNomi')}
               </label>
               <Input
                 value={bankName}
@@ -402,7 +393,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 'var(--space-3)' }}>
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                  {isRu ? 'Расчётный счёт (р/с)' : 'Hisob-kitob raqami (h/r)'}
+                  {tr('hisobKitobRaqamiHR')}
                 </label>
                 <Input
                   value={bankAccount}
@@ -414,7 +405,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
 
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                  {isRu ? 'МФО (MFO)' : 'MFO'}
+                  {tr('mfo')}
                 </label>
                 <Input
                   value={mfo}
@@ -429,7 +420,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
 
         {/* Required fields indicator */}
         <div style={{ display: 'flex', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', paddingTop: '8px', borderTop: '1px solid var(--color-border-light)' }}>
-          <span>* {isRu ? 'поля, обязательные для заполнения' : 'bilan belgilangan maydonlar to‘ldirilishi majburiy'}</span>
+          <span>* {tr('bilanBelgilanganMaydonlarToldirilishiMaj')}</span>
         </div>
       </form>
     </Drawer>

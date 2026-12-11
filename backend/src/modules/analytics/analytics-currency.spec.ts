@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma';
 import { AnalyticsService } from './analytics.service';
 import { analyticsRangeStart } from './analytics-range';
 
@@ -8,7 +9,9 @@ import { analyticsRangeStart } from './analytics-range';
  * at a rate of 1), only posted documents count, the selected period is
  * applied, and a ratio that cannot be computed is null, not a default.
  */
-function prismaWith(overrides: Record<string, unknown> = {}): any {
+type MockModel = { findMany: jest.Mock };
+
+function prismaWith(overrides: Record<string, MockModel> = {}) {
   return {
     salesInvoice: { findMany: jest.fn().mockResolvedValue([]) },
     salesInvoiceItem: { findMany: jest.fn().mockResolvedValue([]) },
@@ -51,11 +54,9 @@ describe('analytics currency handling', () => {
         findMany: jest.fn().mockResolvedValue([uzsItem, usdItem]),
       },
     });
-    const result = await new AnalyticsService(prisma).getTopProducts(
-      't-1',
-      10,
-      'month',
-    );
+    const result = await new AnalyticsService(
+      prisma as unknown as PrismaService,
+    ).getTopProducts('t-1', 10, 'month');
 
     expect(
       result.map((p) => [p.productId, p.totalRevenue, p.currency]),
@@ -74,9 +75,9 @@ describe('analytics currency handling', () => {
         findMany: jest.fn().mockResolvedValue([uzsItem, usdItem]),
       },
     });
-    const [only] = await new AnalyticsService(prisma).getCategoryBreakdown(
-      't-1',
-    );
+    const [only] = await new AnalyticsService(
+      prisma as unknown as PrismaService,
+    ).getCategoryBreakdown('t-1');
     expect(only).toMatchObject({
       revenue: 1_800_000,
       percentage: 100,
@@ -95,7 +96,9 @@ describe('analytics currency handling', () => {
       },
     });
     await expect(
-      new AnalyticsService(prisma).getTopProducts('t-1'),
+      new AnalyticsService(prisma as unknown as PrismaService).getTopProducts(
+        't-1',
+      ),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -125,7 +128,7 @@ describe('analytics currency handling', () => {
     const prisma = prismaWith({
       salesInvoice: { findMany: jest.fn().mockResolvedValue(invoices) },
     });
-    const service = new AnalyticsService(prisma);
+    const service = new AnalyticsService(prisma as unknown as PrismaService);
 
     const [client] = await service.getTopClients('t-1');
     expect(client).toMatchObject({
@@ -155,7 +158,9 @@ describe('analytics currency handling', () => {
         ]),
       },
     });
-    const kpi = await new AnalyticsService(prisma).getKpiSummary('t-1');
+    const kpi = await new AnalyticsService(
+      prisma as unknown as PrismaService,
+    ).getKpiSummary('t-1');
     expect(kpi.inventoryValuation).toBe(33_000);
   });
 
@@ -172,7 +177,9 @@ describe('analytics currency handling', () => {
         ]),
       },
     });
-    const ratios = await new AnalyticsService(prisma).getFinancialRatios('t-1');
+    const ratios = await new AnalyticsService(
+      prisma as unknown as PrismaService,
+    ).getFinancialRatios('t-1');
     expect(ratios).toEqual({
       currency: 'UZS',
       workingCapital: null, // a USD debt has no rate here

@@ -1,8 +1,9 @@
+import { PrismaService } from '../../common/prisma';
 import { AnalyticsService } from './analytics.service';
 
 describe('AnalyticsService', () => {
   it('uses per-currency settlement projections and reports advances separately', async () => {
-    const prisma: any = {
+    const prisma = {
       salesInvoice: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
@@ -28,7 +29,7 @@ describe('AnalyticsService', () => {
       purchaseReceipt: { findFirst: jest.fn().mockResolvedValue(null) },
       company: { findUnique: jest.fn().mockResolvedValue(null) },
     };
-    const service = new AnalyticsService(prisma);
+    const service = new AnalyticsService(prisma as unknown as PrismaService);
 
     const result = await service.getKpiSummary('tenant-1');
 

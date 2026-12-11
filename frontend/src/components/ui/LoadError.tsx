@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 
 /** A failed page load, with the API's message and a retry button. */
@@ -13,7 +13,7 @@ export function LoadError({
   onRetry: () => void;
   retrying?: boolean;
 }) {
-  const isRu = useLocale() === 'ru';
+  const tr = useTranslations('screens.LoadError');
   return (
     <div
       role="alert"
@@ -28,11 +28,11 @@ export function LoadError({
       }}
     >
       <div>
-        {isRu ? 'Не удалось загрузить данные' : 'Ma’lumotlarni yuklab bo‘lmadi'}
+        {tr('malumotlarniYuklabBolmadi')}
         {error?.message ? `: ${error.message}` : ''}
       </div>
       <Button variant="secondary" size="sm" onClick={onRetry} disabled={retrying}>
-        {isRu ? 'Повторить' : 'Qayta urinish'}
+        {tr('qaytaUrinish')}
       </Button>
     </div>
   );

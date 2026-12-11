@@ -23,6 +23,7 @@ export const DEAL_STAGES: DealStageSlug[] = [
   DealStageSlug.LOST,
 ];
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
+import { type SupportedCurrency } from '../../../../../shared/constants/currency';
 
 /** ADR 0022: a nonzero deal amount without a currency is refused. */
 function assertDealCurrency(
@@ -139,7 +140,7 @@ export class CrmService {
       DealStageSlug.WON,
       DealStageSlug.LOST,
     ];
-    const kanban: Record<string, any[]> = {};
+    const kanban: Record<string, typeof deals> = {};
 
     stages.forEach((stage) => {
       kanban[stage] = deals.filter(
@@ -179,7 +180,7 @@ export class CrmService {
     dto: {
       title?: string;
       amount?: number;
-      currency?: 'USD' | 'UZS';
+      currency?: SupportedCurrency;
       counterpartyId?: string;
       stage?: DealStageSlug;
       assignedUserId?: string | null;

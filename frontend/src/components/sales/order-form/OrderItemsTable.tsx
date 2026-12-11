@@ -9,6 +9,7 @@ import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { formatCurrency } from '@/lib/utils';
 import { Plus, Trash2 } from 'lucide-react';
 import { ProductDropdownItem } from '@/hooks/useDocumentDropdowns';
+import { useTranslations } from 'next-intl';
 
 export interface OrderItemRow {
   productId: string;
@@ -48,47 +49,47 @@ export function OrderItemsTable({
   onAddItem,
   onRemoveItem,
 }: OrderItemsTableProps) {
-  const isRu = locale === 'ru';
+  const tx = useTranslations('screens.OrderItemsTable');
 
   return (
     <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
         <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}>
-          {isRu ? 'Товары в заказе' : 'Buyurtmadagi tovarlar'} ({items.length})
+          {tx('buyurtmadagiTovarlar')} ({items.length})
         </h3>
       </div>
 
-      <div role="region" tabIndex={0} aria-label={isRu ? 'Строки документа' : 'Hujjat qatorlari'} style={{ overflowX: 'auto', minHeight: '280px', paddingBottom: '40px' }}>
+      <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '280px', paddingBottom: '40px' }}>
         <table className="doc-lines" style={{ width: '100%', minWidth: '780px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', width: '40px' }}>#</th>
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', minWidth: '240px' }}>
-                {isRu ? 'Товар / Номенклатура' : 'Tovar / Mahsulot'}
+                {tx('tovarMahsulot')}
               </th>
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '130px' }}>
-                {isRu ? 'Заказано' : 'Buyurtma miqdori'}
+                {tx('buyurtmaMiqdori')}
               </th>
               {orderStatus !== 'NEW' && (
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '120px' }}>
-                  {isRu ? 'Готово (Пр-во)' : 'Tayyorlandi'}
+                  {tx('tayyorlandi')}
                 </th>
               )}
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '160px' }}>
-                {isRu ? 'Цена за ед.' : 'Birlik narxi'}
+                {tx('birlikNarxi')}
               </th>
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '100px' }}>
-                {isRu ? 'Скидка %' : 'Skidka %'}
+                {tx('skidka')}
               </th>
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '110px' }}>
-                {isRu ? 'НДС %' : 'QQS %'}
+                {tx('qqs')}
               </th>
               <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '160px' }}>
-                {isRu ? 'Итого' : 'Jami summa'}
+                {tx('jamiSumma')}
               </th>
               {!isLocked && (
                 <th scope="col" style={{ padding: '10px 12px', textAlign: 'center', width: '50px' }}>
-                  <span className="sr-only">{isRu ? 'Действия' : 'Amallar'}</span>
+                  <span className="sr-only">{tx('amallar')}</span>
                 </th>
               )}
             </tr>
@@ -111,7 +112,7 @@ export function OrderItemsTable({
                       options={productOptions}
                       value={item.productId}
                       onChange={(val) => onItemChange(idx, 'productId', val)}
-                      placeholder={isRu ? 'Выберите товар...' : 'Tovarni tanlang...'}
+                      placeholder={tx('tovarniTanlang')}
                       disabled={isLocked}
                     />
                   </td>
@@ -123,7 +124,7 @@ export function OrderItemsTable({
                       value={item.quantity}
                       onValueChange={(value) => onItemChange(idx, 'quantity', Number(value) || 0)}
                       disabled={isLocked}
-                      aria-label={`${isRu ? 'Количество для строки' : 'Miqdor'} ${idx + 1}`}
+                      aria-label={`${tx('miqdor')} ${idx + 1}`}
                     />
                   </td>
 
@@ -145,10 +146,10 @@ export function OrderItemsTable({
                       min={0}
                       decimals={3}
                       style={!isPriceOverrideAllowed ? { backgroundColor: 'var(--color-bg-secondary)', cursor: 'not-allowed' } : undefined}
-                      aria-label={`${isRu ? 'Цена за единицу для строки' : 'Birlik narxi'} ${idx + 1}`}
+                      aria-label={`${tx('birlikNarxi2')} ${idx + 1}`}
                       title={
                         !isPriceOverrideAllowed
-                          ? (isRu ? 'Ручное изменение цены запрещено настройками' : "Narxni qo'lda o'zgartirish taqiqlangan")
+                          ? (tx('narxniQoldaOzgartirishTaqiqlangan'))
                           : undefined
                       }
                     />
@@ -163,7 +164,7 @@ export function OrderItemsTable({
                       min={0}
                       max={100}
                       decimals={2}
-                      aria-label={`${isRu ? 'Скидка для строки' : 'Chegirma %'} ${idx + 1}`}
+                      aria-label={`${tx('chegirma')} ${idx + 1}`}
                     />
                   </td>
 
@@ -175,7 +176,7 @@ export function OrderItemsTable({
                       value={item.vatRate}
                       onChange={(event) => onItemChange(idx, 'vatRate', event.target.value)}
                       disabled={isLocked}
-                      aria-label={`${isRu ? 'Ставка НДС' : 'QQS stavkasi'} ${idx + 1}`}
+                      aria-label={`${tx('qqsStavkasi')} ${idx + 1}`}
                       style={{ width: 78, height: 36, padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-bg-input)', color: 'var(--color-text-primary)', textAlign: 'right' }}
                     />
                   </td>
@@ -193,8 +194,8 @@ export function OrderItemsTable({
                         size="sm"
                         onClick={() => onRemoveItem(idx)}
                         style={{ color: 'var(--color-text-tertiary)', padding: '4px' }}
-                        title={isRu ? 'Удалить строку' : "Qatorni o'chirish"}
-                        aria-label={`${isRu ? 'Удалить строку' : "Qatorni o'chirish"} ${idx + 1}`}
+                        title={tx('qatorniOchirish')}
+                        aria-label={`${tx('qatorniOchirish')} ${idx + 1}`}
                       >
                         <Trash2 size={16} />
                       </Button>
@@ -215,9 +216,9 @@ export function OrderItemsTable({
             size="sm"
             onClick={onAddItem}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-            aria-label={isRu ? 'Добавить новую позицию' : "Yangi qator qo'shish"}
+            aria-label={tx('yangiQatorQoshish')}
           >
-            <Plus size={16} /> {isRu ? 'Добавить позицию' : "Qator qo'shish"}
+            <Plus size={16} /> {tx('qatorQoshish')}
           </Button>
         </div>
       )}

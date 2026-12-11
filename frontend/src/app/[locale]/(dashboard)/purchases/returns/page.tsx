@@ -36,8 +36,8 @@ import { localIsoDate } from '@/lib/date-range';
 const FILTER_DEFAULTS = { status: '', period: '' };
 
 export default function ReturnsPage() {
+  const tr = useTranslations('screens.purchasesReturnsPage');
   const locale = useLocale() as 'uz' | 'ru';
-  const isRu = locale === 'ru';
   const tIn = useTranslations('rd.inline');
   const { token, company } = useAuth();
   const confirm = useConfirm();
@@ -84,7 +84,7 @@ export default function ReturnsPage() {
       setDeleteConfirmReturn(null);
       fetchReturns();
     } catch (err) {
-      setDeleteError(errorMessage(err) || (isRu ? 'Ошибка удаления возврата' : "Qaytarishni o'chirishda xatolik"));
+      setDeleteError(errorMessage(err) || (tr('qaytarishniOchirishdaXatolik')));
     } finally {
       setDeleteLoading(false);
     }
@@ -111,10 +111,10 @@ export default function ReturnsPage() {
         locale,
         method: 'POST',
       });
-      toast.success(isRu ? 'Возврат успешно утвержден' : 'Qaytarish muvaffaqiyatli tasdiqlandi');
+      toast.success(tr('qaytarishMuvaffaqiyatliTasdiqlandi'));
       fetchReturns();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при утверждении возврата' : 'Tasdiqlashda xatolik'));
+      toast.error(errorMessage(err) || (tr('tasdiqlashdaXatolik')));
     } finally {
       setActionLoadingId(null);
     }
@@ -123,13 +123,11 @@ export default function ReturnsPage() {
   // Cancel a return
   const handleCancel = async (id: string) => {
     const confirmed = await confirm({
-      title: isRu ? 'Отмена возврата' : 'Qaytarishni bekor qilish',
-      description: isRu
-        ? 'Вы действительно хотите отменить этот возврат?'
-        : 'Ushbu qaytarish hujjatini bekor qilishni tasdiqlaysizmi?',
+      title: tr('qaytarishniBekorQilish'),
+      description: tr('ushbuQaytarishHujjatiniBekorQilishni'),
       variant: 'warning',
-      confirmText: isRu ? 'Да' : 'Ha',
-      cancelText: isRu ? 'Нет' : 'Yo‘q',
+      confirmText: tr('ha'),
+      cancelText: tr('yoq'),
     });
     if (!confirmed) return;
 
@@ -141,10 +139,10 @@ export default function ReturnsPage() {
         locale,
         method: 'POST',
       });
-      toast.success(isRu ? 'Возврат успешно отменен' : 'Qaytarish muvaffaqiyatli bekor qilindi');
+      toast.success(tr('qaytarishMuvaffaqiyatliBekorQilindi'));
       fetchReturns();
     } catch (err) {
-      toast.error(errorMessage(err) || (isRu ? 'Ошибка при отмене возврата' : 'Bekor qilishda xatolik'));
+      toast.error(errorMessage(err) || (tr('bekorQilishdaXatolik')));
     } finally {
       setActionLoadingId(null);
     }
@@ -164,15 +162,15 @@ export default function ReturnsPage() {
   const handleExportCsv = () => {
     if (returns.length === 0) return;
     const headers = [
-      isRu ? 'Номер' : 'Raqami',
-      isRu ? 'Номер акта' : 'Akt raqami',
-      isRu ? 'Дата' : 'Sana',
-      isRu ? 'Поставщик' : 'Yetkazib beruvchi',
-      isRu ? 'Документ закупки' : 'Xarid hujjati',
-      isRu ? 'Склад' : 'Ombor',
-      isRu ? 'Причина' : 'Sababi',
-      isRu ? 'Сумма' : 'Summa',
-      isRu ? 'Статус' : 'Status',
+      tr('raqami'),
+      tr('aktRaqami'),
+      tr('sana'),
+      tr('yetkazibBeruvchi'),
+      tr('xaridHujjati'),
+      tr('ombor'),
+      tr('sababi'),
+      tr('summa'),
+      tr('status'),
     ];
 
     const rows = returns.map((r) => [
@@ -206,7 +204,7 @@ export default function ReturnsPage() {
   // Share by number of returns; amounts stay per currency (ADR 0023).
   const reasonBreakdown: Record<string, { count: number; rows: typeof returns }> = {};
   returns.forEach((r) => {
-    const key = r.reason || (isRu ? 'Другое / Не указано' : 'Boshqa / Ko‘rsatilmadi');
+    const key = r.reason || (tr('boshqaKorsatilmadi'));
     if (!reasonBreakdown[key]) {
       reasonBreakdown[key] = { count: 0, rows: [] };
     }
@@ -214,20 +212,6 @@ export default function ReturnsPage() {
     reasonBreakdown[key].rows.push(r);
   });
 
-  const renderStatusBadge = (status: string) => {
-    switch (status) {
-      case 'DRAFT':
-        return <Badge variant="neutral">{isRu ? 'Черновик' : 'Qoralama'}</Badge>;
-      case 'UNDER_REVIEW':
-        return <Badge variant="warning">{isRu ? 'На проверке' : 'Tekshiruvda'}</Badge>;
-      case 'POSTED':
-        return <Badge variant="success">{isRu ? 'Проведено' : 'Tasdiqlangan'}</Badge>;
-      case 'CANCELLED':
-        return <Badge variant="error">{isRu ? 'Отменено' : 'Bekor qilingan'}</Badge>;
-      default:
-        return <Badge variant="neutral">{status}</Badge>;
-    }
-  };
 
   const tl = useTranslations('rd.list');
   const td = useTranslations('rd.doc');
@@ -247,7 +231,7 @@ export default function ReturnsPage() {
   const columns: Column<PurchaseReturn>[] = [
     {
       key: 'number',
-      label: isRu ? '№ / Дата' : '№ / Sana',
+      label: tr('noSana'),
       primary: true,
       locked: true,
       sortValue: (r) => r.returnDate,
@@ -285,7 +269,7 @@ export default function ReturnsPage() {
     { key: 'reason', label: tp('reason'), render: (r) => <span style={{ color: 'var(--color-text-secondary)', display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }}>{r.reason || '—'}</span> },
     {
       key: 'actions',
-      label: isRu ? 'Действия' : 'Amallar',
+      label: tr('amallar'),
       locked: true,
       render: (r) => (
         <div className="rd-row-actions">
@@ -299,7 +283,7 @@ export default function ReturnsPage() {
             actions={[
               { label: tl('open'), onSelect: () => openReturn(r) },
               { label: tp('actSlip'), onSelect: () => setSelectedReturnForAct(r) },
-              { label: isRu ? 'Отменить' : 'Bekor qilish', onSelect: () => void handleCancel(r.id), danger: true, hidden: r.status === 'CANCELLED' },
+              { label: tr('bekorQilish'), onSelect: () => void handleCancel(r.id), danger: true, hidden: r.status === 'CANCELLED' },
               { label: tl('delete'), onSelect: () => { setDeleteConfirmReturn(r); setDeleteError(null); }, danger: true, hidden: r.status === 'POSTED' },
             ]}
           />
@@ -317,11 +301,11 @@ export default function ReturnsPage() {
   return (
     <div className="rd-page">
       <PageHeader
-        title={isRu ? 'Возврат поставщикам' : 'Ta’minotchiga qaytarish'}
+        title={tr('taminotchigaQaytarish')}
         subtitle={tp('subtitle')}
         actions={
           <Link href="/purchases/returns/new" style={buttonStyle('primary')}>
-            <Plus size={16} aria-hidden /> {isRu ? 'Новый возврат' : 'Yangi qaytarish'}
+            <Plus size={16} aria-hidden /> {tr('yangiQaytarish')}
           </Link>
         }
       />
@@ -338,8 +322,8 @@ export default function ReturnsPage() {
           name="view"
           label={tp('view')}
           options={[
-            { value: 'LIST', label: isRu ? 'Документы' : 'Hujjatlar' },
-            { value: 'ANALYTICS', label: isRu ? 'Аналитика причин' : 'Sabablar tahlili' },
+            { value: 'LIST', label: tr('hujjatlar') },
+            { value: 'ANALYTICS', label: tr('sabablarTahlili') },
           ]}
           value={activeTab}
           onChange={(v) => setActiveTab((v || 'LIST') as 'LIST' | 'ANALYTICS')}
@@ -376,7 +360,7 @@ export default function ReturnsPage() {
                 anyFilter ? (
                   <EmptyState icon={RotateCcw} title={tl('nothingFound')} description={tl('nothingFoundHint')} action={<Button variant="secondary" onClick={clearAll}>{tl('clearFilters')}</Button>} />
                 ) : (
-                  <EmptyState icon={RotateCcw} title={tp('none')} description={tp('noneHint')} action={<Link href="/purchases/returns/new" style={buttonStyle('primary')}><Plus size={16} aria-hidden /> {isRu ? 'Новый возврат' : 'Yangi qaytarish'}</Link>} />
+                  <EmptyState icon={RotateCcw} title={tp('none')} description={tp('noneHint')} action={<Link href="/purchases/returns/new" style={buttonStyle('primary')}><Plus size={16} aria-hidden /> {tr('yangiQaytarish')}</Link>} />
                 )
               }
             />
@@ -387,7 +371,7 @@ export default function ReturnsPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <Card style={{ padding: 'var(--space-6)' }}>
             <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '16px' }}>
-              {isRu ? 'Распределение возвратов по причинам' : 'Qaytarish sabablari bo‘yicha taqsimot'}
+              {tr('qaytarishSabablariBoyichaTaqsimot')}
             </h3>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -403,7 +387,7 @@ export default function ReturnsPage() {
                             .map((t) => formatCurrency(t.amount, locale, t.currency))
                             .join(' · ')}
                         </strong>{' '}
-                        ({data.count} {isRu ? 'операций' : 'ta'})
+                        ({data.count} {tr('ta')})
                       </span>
                     </div>
                     <div style={{ width: '100%', height: '8px', backgroundColor: 'var(--color-bg-subtle)', borderRadius: '4px', overflow: 'hidden' }}>
@@ -437,15 +421,15 @@ export default function ReturnsPage() {
       <Modal icon={<Trash2 size={20} />} tone="error"
         isOpen={Boolean(deleteConfirmReturn)}
         onClose={() => { if (!deleteLoading) setDeleteConfirmReturn(null); }}
-        title={isRu ? 'Удалить документ возврата?' : 'Qaytarish hujjatini o‘chirish?'}
+        title={tr('qaytarishHujjatiniOchirish')}
         size="sm"
         footer={
           <>
             <Button data-dialog-cancel type="button" variant="secondary" onClick={() => setDeleteConfirmReturn(null)} disabled={deleteLoading}>
-              {isRu ? 'Отмена' : 'Bekor qilish'}
+              {tr('bekorQilish2')}
             </Button>
-            <Button type="button" variant="danger" onClick={handleDeleteReturn} loading={deleteLoading} loadingText={isRu ? 'Удаление…' : 'O‘chirilmoqda…'}>
-              {isRu ? 'Да, удалить' : 'Ha, o‘chirish'}
+            <Button type="button" variant="danger" onClick={handleDeleteReturn} loading={deleteLoading} loadingText={tr('ochirilmoqda')}>
+              {tr('haOchirish')}
             </Button>
           </>
         }
@@ -456,7 +440,7 @@ export default function ReturnsPage() {
           </div>
         )}
         <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-          {deleteConfirmReturn && (isRu ? `Возврат № ${deleteConfirmReturn.returnNumber} будет удалён. Это действие нельзя отменить.` : `№ ${deleteConfirmReturn.returnNumber} qaytarish hujjati o‘chiriladi. Bu amalni qaytarib bo‘lmaydi.`)}
+          {deleteConfirmReturn && (tr('noQaytarishHujjatiOchiriladiBu', { returnNumber: String(deleteConfirmReturn.returnNumber) }))}
         </p>
       </Modal>
     </div>

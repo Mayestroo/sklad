@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useMemo, useLayoutEffect, useId, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { ChevronDown, Check, Search, X, Plus } from 'lucide-react';
 import {
   getInitialActiveOptionIndex,
@@ -57,18 +57,11 @@ export function Select({
   onCreateNew,
   createNewLabel,
 }: CustomSelectProps) {
-  let locale = 'uz';
-  try {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    locale = useLocale();
-  } catch {
-    // fallback
-  }
-  const isRu = locale === 'ru';
+  const tr = useTranslations('screens.Select');
 
-  const effectivePlaceholder = placeholder ?? (isRu ? 'Выберите...' : 'Tanlang...');
-  const effectiveSearchPlaceholder = searchPlaceholder ?? (isRu ? 'Поиск...' : 'Qidirish...');
-  const effectiveNoOptionsText = noOptionsText ?? (isRu ? 'Результаты не найдены' : 'Natija topilmadi');
+  const effectivePlaceholder = placeholder ?? (tr('tanlang'));
+  const effectiveSearchPlaceholder = searchPlaceholder ?? (tr('qidirish'));
+  const effectiveNoOptionsText = noOptionsText ?? (tr('natijaTopilmadi'));
 
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -417,7 +410,7 @@ export function Select({
                 }}
               />
               {searchQuery && (
-                <button aria-label={isRu ? 'Очистить' : 'Tozalash'} title={isRu ? 'Очистить' : 'Tozalash'}
+                <button aria-label={tr('tozalash')} title={tr('tozalash')}
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
@@ -578,9 +571,7 @@ export function Select({
                 <span>
                   {createNewLabel
                     ? createNewLabel.replace(/^\+\s*/, '')
-                    : isRu
-                    ? 'Создать новое'
-                    : 'Yangi qo‘shish'}
+                    : tr('yangiQoshish')}
                 </span>
               </button>
             </div>

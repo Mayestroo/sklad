@@ -10,7 +10,7 @@ const auth: { token: string; company: { id: string; settings: unknown }; hasPerm
   hasPermission: () => true,
 };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('next-intl', () => ({ useLocale: () => 'uz', useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => async () => true }));
 vi.mock('@/context/ToastContext', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
