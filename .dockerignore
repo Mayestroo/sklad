@@ -26,3 +26,15 @@ mobile
 frontend/e2e
 frontend/test-results
 frontend/playwright-report
+
+# Tests, dev images and tooling: never needed to build or run the images.
+backend/test
+backend/backups
+**/*.spec.ts
+**/*.int-spec.ts
+**/*.test.ts
+**/*.test.tsx
+**/Dockerfile*
+docker-compose*.yml
+skills-lock.json
+frontend/playwright-report

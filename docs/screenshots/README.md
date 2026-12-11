@@ -1,5 +1,10 @@
 # Visual check, round 2 (2026-11-13)
 
+> **Images removed from the repository (2026-12-11).** The screenshots this
+> page refers to are kept in git history; browse them at commit
+> [`4a64a4d`](https://github.com/Mayestroo/sklad/tree/4a64a4da0cad519ee1646f0e44e16b1a3967fe9a/docs/screenshots). New captures land in this folder but are
+> git-ignored (`docs/**/*.jpg`, `docs/**/*.png`).
+
 Taken with headless Microsoft Edge driven over the DevTools protocol (no
 browser extension), 1440×1000, logged in as the seeded demo admin.
 

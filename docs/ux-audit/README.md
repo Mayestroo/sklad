@@ -1,5 +1,10 @@
 # UX audit — Sklad frontend (2026-11-21)
 
+> **Images removed from the repository (2026-12-11).** The screenshots this
+> page refers to are kept in git history; browse them at commit
+> [`4a64a4d`](https://github.com/Mayestroo/sklad/tree/4a64a4da0cad519ee1646f0e44e16b1a3967fe9a/docs/ux-audit). New captures land in this folder but are
+> git-ignored (`docs/**/*.jpg`, `docs/**/*.png`).
+
 Baseline: commit `a4811d3`, local app with demo data (8 products, 5 counterparties, posted receipts and sales).
 Screenshots: `screens/before/<route>-<locale>-<width>.jpg` (1440, 1280, 390 px; uz and ru), raw data in
 `screens/before/report.json` (load time, horizontal overflow, console errors, axe WCAG 2 A/AA results at 1440 px).
