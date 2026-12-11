@@ -13,6 +13,7 @@ out/
 .env
 .env.local
 .env.*.local
+.env.*
 !.env.example
 
 # IDE
@@ -45,6 +46,16 @@ docker-compose.override.yml
 
 # Misc
 *.tsbuildinfo
+*.bak
+*.orig
+*.tmp
+
+# Local database dumps (backend/scripts/backup-db.ps1)
+backend/backups/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
 
 .scratch/
 .superpowers/
