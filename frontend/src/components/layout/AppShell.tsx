@@ -10,6 +10,7 @@ import { ImpersonationBanner } from './ImpersonationBanner';
 import { GoToPalette } from './GoToPalette';
 import { ShortcutsHelp, isTypingTarget } from './ShortcutsHelp';
 import LoginPage from '@/app/[locale]/(auth)/login/page';
+import { LandingPage } from '@/components/landing/LandingPage';
 
 interface AppShellProps {
   children: ReactNode;
@@ -47,10 +48,12 @@ export function AppShell({ children }: AppShellProps) {
   }, [navOpen]);
 
   const isAuthPage = pathname?.includes('/login') || pathname?.includes('/register');
+  const isLandingPage = pathname === '/welcome' || /^\/(uz|ru)\/welcome$/.test(pathname ?? '');
+  const isRootPage = pathname === '/' || /^\/(uz|ru)\/?$/.test(pathname ?? '');
   const isAdminPage = pathname?.includes('/admin');
 
-  // If on login or register route, render children without sidebar/header
-  if (isAuthPage) {
+  // Login, register and the public product page render without sidebar/header
+  if (isAuthPage || isLandingPage) {
     return <>{children}</>;
   }
 
@@ -75,9 +78,9 @@ export function AppShell({ children }: AppShellProps) {
     );
   }
 
-  // If unauthenticated, display full-screen standalone Login page
+  // Unauthenticated: the home address shows the product page, any other the login page
   if (!isAuthenticated) {
-    return <LoginPage />;
+    return isRootPage ? <LandingPage /> : <LoginPage />;
   }
 
   // If on superadmin page, render dedicated superadmin layout without tenant sidebar

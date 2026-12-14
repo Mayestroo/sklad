@@ -4264,5 +4264,226 @@
       "description": "Bu manzilda sahifa yo‘q. Havola eskirgan yoki manzil xato yozilgan bo‘lishi mumkin.",
       "home": "Bosh sahifaga"
     }
+  },
+  "landing": {
+    "brand": "Sklad",
+    "skip": "Asosiy mazmunga o‘tish",
+    "navLabel": "Sahifa bo‘limlari",
+    "nav": {
+      "segments": "Kimlar uchun",
+      "modules": "Imkoniyatlar",
+      "pricing": "Tariflar",
+      "faq": "Savol-javob"
+    },
+    "cta": {
+      "tryFree": "Bepul sinab ko‘rish",
+      "start": "Bepul boshlash",
+      "explore": "Imkoniyatlarni ko‘rish",
+      "login": "Kirish",
+      "register": "Ro‘yxatdan o‘tish"
+    },
+    "hero": {
+      "eyebrow": "Ombor · Savdo · Moliya · Buxgalteriya",
+      "title": "Savdo, ombor va moliyani bitta tizimda boshqaring",
+      "subtitle": "Kirim, sotuv va to‘lovlarni kiriting — Sklad tannarxni FIFO bo‘yicha hisoblaydi, qoldiqlarni yangilaydi, kontragentlar bilan hisob-kitobni va buxgalteriya provodkalarini o‘zi tuzadi.",
+      "note": "14 kun bepul. Bank kartasi talab qilinmaydi."
+    },
+    "preview": {
+      "sales": "Sotuvlar",
+      "stock": "Qoldiq",
+      "cash": "Kassa",
+      "receipt": "Kirim hujjati",
+      "invoice": "Hisob-faktura",
+      "payment": "To‘lov",
+      "posted": "O‘tkazildi"
+    },
+    "facts": {
+      "label": "Sklad haqida qisqacha",
+      "trial": {
+        "value": "14 kun",
+        "label": "bepul sinov muddati"
+      },
+      "languages": {
+        "value": "UZ / RU",
+        "label": "o‘zbek va rus tillarida"
+      },
+      "currencies": {
+        "value": "UZS · USD",
+        "label": "ko‘p valyutali hisob"
+      },
+      "standards": {
+        "value": "BHMS",
+        "label": "milliy standart bo‘yicha buxgalteriya"
+      }
+    },
+    "segments": {
+      "title": "Sklad kimlar uchun?",
+      "subtitle": "Tovar, pul va hujjatlar bilan ishlaydigan har qanday biznes uchun",
+      "retail": {
+        "title": "Chakana savdo",
+        "text": "Do‘konlar va savdo nuqtalari: tez sotuv, shtrix-kod, qoldiqni real vaqtda ko‘rish."
+      },
+      "wholesale": {
+        "title": "Ulgurji savdo",
+        "text": "Distributorlar: buyurtmalar, narx ro‘yxatlari va mijozlar qarzi nazorati."
+      },
+      "production": {
+        "title": "Ishlab chiqarish",
+        "text": "Retseptlar bo‘yicha xomashyo sarfi va tayyor mahsulot tannarxi."
+      },
+      "services": {
+        "title": "Xizmatlar",
+        "text": "Xizmat ko‘rsatish dalolatnomalari, to‘lovlar va mijozlar bilan hisob-kitob."
+      }
+    },
+    "pains": {
+      "title": "Biznesingizni nima sekinlashtiryapti?",
+      "subtitle": "Ko‘pchilik shu muammolarga duch keladi — Sklad ularni bir joyda hal qiladi",
+      "excel": {
+        "title": "Excel va qo‘lda hisob",
+        "text": "Jadvallar bir-biriga mos kelmaydi, xatoni topish uchun soatlab vaqt ketadi.",
+        "fix": "Hujjat bir marta kiritiladi — qolganini tizim o‘zi hisoblaydi"
+      },
+      "stock": {
+        "title": "Qoldiq mos kelmaydi",
+        "text": "Hisobdagi va ombordagi tovar farq qiladi, kamomad sababi noma’lum.",
+        "fix": "Partiyalar, inventarizatsiya va har bir harakat tarixi"
+      },
+      "cost": {
+        "title": "Haqiqiy foyda noma’lum",
+        "text": "Tovarning yo‘l, bojxona xarajatlari bilan tannarxi hisoblanmaydi.",
+        "fix": "FIFO tannarx va qo‘shimcha xarajatlarni tannarxga taqsimlash"
+      },
+      "debts": {
+        "title": "Qarzdorlik nazoratsiz",
+        "text": "Kim qancha qarzligi va kimga qancha to‘lash kerakligi aniq emas.",
+        "fix": "Har bir kontragent bo‘yicha valyutalar kesimida hisob-kitob"
+      }
+    },
+    "modules": {
+      "title": "Biznes jarayonlari bitta platformada",
+      "subtitle": "Modullar bir-biri bilan bog‘langan: bitta hujjat ombor, pul va buxgalteriyani birdan yangilaydi",
+      "inventory": {
+        "title": "Ombor",
+        "text": "Bir nechta ombor va filiallarda tovar hisobi.",
+        "p1": "FIFO partiyalar va tannarx",
+        "p2": "Inventarizatsiya va ko‘chirish",
+        "p3": "Shtrix-kod va o‘lchov birliklari"
+      },
+      "sales": {
+        "title": "Savdo",
+        "text": "Buyurtmadan to‘lovgacha butun sotuv jarayoni.",
+        "p1": "Buyurtmalar va hisob-fakturalar",
+        "p2": "Qaytarishlar va narx ro‘yxatlari",
+        "p3": "CRM: mijozlar va bitimlar"
+      },
+      "purchases": {
+        "title": "Xaridlar",
+        "text": "Ta’minotchilardan tovar kirimi va xarajatlar.",
+        "p1": "Kirim hujjatlari",
+        "p2": "Yo‘l va bojxona xarajatlari tannarxga",
+        "p3": "Ta’minotchiga qaytarish"
+      },
+      "finance": {
+        "title": "Moliya",
+        "text": "Kassalar, bank hisoblari va pul oqimi.",
+        "p1": "Har bir valyuta uchun alohida kassa",
+        "p2": "Kirim va chiqim to‘lovlari",
+        "p3": "Kontragentlar bilan hisob-kitob"
+      },
+      "accounting": {
+        "title": "Buxgalteriya",
+        "text": "Provodkalar hujjatlardan avtomatik tuziladi.",
+        "p1": "BHMS hisoblar rejasi, ikki yozuvli hisob",
+        "p2": "Balans (1-shakl) va moliyaviy natijalar (2-shakl)",
+        "p3": "Asosiy vositalar va amortizatsiya"
+      },
+      "production": {
+        "title": "Ishlab chiqarish",
+        "text": "Xomashyodan tayyor mahsulotgacha.",
+        "p1": "Retseptlar (spetsifikatsiyalar)",
+        "p2": "Xomashyoni avtomatik hisobdan chiqarish",
+        "p3": "Tayyor mahsulot tannarxi"
+      }
+    },
+    "steps": {
+      "title": "Sklad bilan qanday boshlash mumkin?",
+      "subtitle": "Bir kunda ishga tushirish mumkin",
+      "register": {
+        "title": "Ro‘yxatdan o‘ting",
+        "text": "Kompaniya, asosiy filial va ombor avtomatik yaratiladi."
+      },
+      "setup": {
+        "title": "Sozlang",
+        "text": "Tovarlar, kassalar va kontragentlarni qo‘shing yoki Excel’dan import qiling."
+      },
+      "documents": {
+        "title": "Boshlang‘ich qoldiqlarni kiriting",
+        "text": "Ombor qoldig‘i, kassadagi pul va qarzlarni bir marta kiriting."
+      },
+      "reports": {
+        "title": "Ishlang va tahlil qiling",
+        "text": "Sotuv, kirim va to‘lovlarni kiriting — hisobotlar darhol tayyor."
+      }
+    },
+    "ctaMid": {
+      "title": "Biznesingizni bugunoq avtomatlashtiring",
+      "text": "14 kun davomida barcha imkoniyatlardan bepul foydalaning."
+    },
+    "pricing": {
+      "title": "Tariflar",
+      "subtitle": "Barcha tariflarda 14 kunlik bepul sinov muddati bor",
+      "periodLabel": "To‘lov davri",
+      "monthly": "Oylik",
+      "yearly": "Yillik",
+      "yearlyBadge": "2 oy bepul",
+      "popular": "Eng ommabop",
+      "perMonth": "/ oy",
+      "perYear": "/ yil",
+      "saving": "Tejash: {amount}",
+      "trial": "14 kun bepul sinov",
+      "choose": "Boshlash"
+    },
+    "faq": {
+      "title": "Ko‘p beriladigan savollar",
+      "subtitle": "Javob topilmasa, ro‘yxatdan o‘tib tizimni o‘zingiz sinab ko‘ring",
+      "who": {
+        "q": "Sklad qanday bizneslar uchun mos?",
+        "a": "Chakana va ulgurji savdo, distributsiya, ishlab chiqarish va xizmat ko‘rsatish korxonalari uchun — tovar, pul va kontragentlar bilan ishlaydigan har qanday biznes uchun."
+      },
+      "trial": {
+        "q": "Bepul sinov muddati qanday ishlaydi?",
+        "a": "Ro‘yxatdan o‘tgach, 14 kun davomida tizimdan to‘liq foydalanasiz. Bank kartasi talab qilinmaydi; muddat tugagach, mos tarifni tanlaysiz."
+      },
+      "migrate": {
+        "q": "Mavjud ma’lumotlarni ko‘chirsa bo‘ladimi?",
+        "a": "Ha. Tovarlar, ombor qoldiqlari, kassadagi pul va kontragentlar qarzlarini boshlang‘ich qoldiqlar bo‘limi orqali, jumladan Excel fayldan kiritish mumkin."
+      },
+      "currency": {
+        "q": "Dollarda ham ishlasa bo‘ladimi?",
+        "a": "Ha. Hujjatlar so‘m, dollar va boshqa valyutalarda kiritiladi. Kassalar va qarzlar har bir valyuta bo‘yicha alohida yuritiladi, hisobotlarda valyutalar aralashtirilmaydi."
+      },
+      "accounting": {
+        "q": "Buxgalteriyani alohida yuritish kerakmi?",
+        "a": "Yo‘q. Kirim, sotuv va to‘lov hujjatlaridan BHMS hisoblar rejasi bo‘yicha provodkalar avtomatik tuziladi. Balans va moliyaviy natijalar hisobotini istalgan sanaga olish mumkin."
+      },
+      "security": {
+        "q": "Ma’lumotlarim xavfsizmi?",
+        "a": "Har bir kompaniyaning ma’lumotlari alohida saqlanadi. Xodimlarga faqat kerakli bo‘limlarga ruxsat beriladi, muhim amallar audit jurnalida qayd etiladi."
+      }
+    },
+    "ctaFinal": {
+      "title": "Bugun boshlashga tayyormisiz?",
+      "text": "Ro‘yxatdan o‘ting va bir necha daqiqada ilk hujjatingizni kiriting."
+    },
+    "footer": {
+      "about": "Ombor, savdo, moliya va buxgalteriya hisobini bitta tizimda yuritish uchun platforma.",
+      "product": "Mahsulot",
+      "account": "Hisob",
+      "language": "Til",
+      "languageText": "O‘zbekcha va ruscha",
+      "copyright": "Sklad © {year}",
+      "country": "O‘zbekiston"
+    }
   }
 }
