@@ -24,7 +24,7 @@ import { ColumnChooser, FilterBar, periodRange, useFilterState, type FilterDef }
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
 import { DataTable, type Column, type SortState } from '@/components/ui/list/DataTable';
 import { Pager } from '@/components/ui/list/Pager';
-import { DOCUMENT_PAGE_SIZE, pageFor, withPage, type ListPage } from '@/lib/paged-list';
+import { DOCUMENT_PAGE_SIZE, listPageOf, pageFor, withPage, type PagedOrArray } from '@/lib/paged-list';
 import { Facts, PaidProgress, PreviewHead, SectionTitle } from '@/components/ui/list/Preview';
 import { CreditCard, Plus, RotateCcw, ShoppingCart, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { SalesInvoice, SalesSummaryStats } from '@shared/types';
@@ -102,15 +102,17 @@ export default function SalesPage() {
   // Paged on the server: a page number belongs to the filters it was chosen for.
   const [pageState, setPageState] = useState({ filters: invoicesEndpoint, page: 1 });
   const page = pageFor(pageState, invoicesEndpoint);
-  const invoicesQuery = useApiQuery<ListPage<InvoiceRow>>(withPage(invoicesEndpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
-  const invoices = useMemo(() => invoicesQuery.data?.data ?? [], [invoicesQuery.data]);
-  const invoiceTotal = invoicesQuery.data?.total ?? 0;
+  const invoicesQuery = useApiQuery<PagedOrArray<InvoiceRow>>(withPage(invoicesEndpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
+  const { rows: invoices, total: invoiceTotal } = useMemo(
+    () => listPageOf(invoicesQuery.data, page, DOCUMENT_PAGE_SIZE),
+    [invoicesQuery.data, page],
+  );
   // Summary tiles and dropdown lists are optional: a failure leaves them empty.
   const statsQuery = useApiQuery<SalesSummaryStats>('/sales/summary');
   const stats = statsQuery.data ?? null;
   // Only the count is needed: one row and the total.
-  const draftsQuery = useApiQuery<ListPage<InvoiceRow>>(withPage('/sales/invoices?status=DRAFT', 1, 1));
-  const draftCount = draftsQuery.data?.total ?? 0;
+  const draftsQuery = useApiQuery<PagedOrArray<InvoiceRow>>(withPage('/sales/invoices?status=DRAFT', 1, 1));
+  const draftCount = listPageOf(draftsQuery.data, 1, 1).total;
   const counterpartiesQuery = useApiQuery<ListResponse<CounterpartyItem>>('/sales/counterparties');
   const warehousesQuery = useApiQuery<ListResponse<WarehouseItem>>('/tenants/warehouses');
   const counterparties = useMemo(() => (counterpartiesQuery.data ? listOf(counterpartiesQuery.data) : []), [counterpartiesQuery.data]);

@@ -14,6 +14,34 @@ export interface ListPage<T> {
   limit: number;
 }
 
+export type PagedOrArray<T> = ListPage<T> | T[];
+
+/**
+ * Unwraps a server-paged list (`{ data, total }`) or a plain array (e.g. an
+ * unpaginated/legacy API response) into `{ rows, total }`.
+ */
+export function listPageOf<T>(
+  res: PagedOrArray<T> | null | undefined,
+  page = 1,
+  limit = DOCUMENT_PAGE_SIZE,
+): { rows: T[]; total: number } {
+  if (!res) return { rows: [], total: 0 };
+  if (Array.isArray(res)) {
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.max(1, limit);
+    const start = (safePage - 1) * safeLimit;
+    return {
+      rows: res.slice(start, start + safeLimit),
+      total: res.length,
+    };
+  }
+  const rows = Array.isArray(res.data) ? res.data : [];
+  return {
+    rows,
+    total: typeof res.total === 'number' ? res.total : rows.length,
+  };
+}
+
 /** The endpoint with `page` and `limit` added to its query string. */
 export function withPage(endpoint: string, page: number, limit: number): string {
   const [path, query = ''] = endpoint.split('?');

@@ -12,7 +12,7 @@ import { apiFetch } from '@/lib/api';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
 import { Pager } from '@/components/ui/list/Pager';
-import { DOCUMENT_PAGE_SIZE, withPage, type ListPage } from '@/lib/paged-list';
+import { DOCUMENT_PAGE_SIZE, listPageOf, withPage, type PagedOrArray } from '@/lib/paged-list';
 import { formatDate, errorMessage } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -35,14 +35,17 @@ export default function StockTransfersPage() {
   const [columnPages, setColumnPages] = useState<Record<string, number>>({});
   const columnEndpoint = (status: string) =>
     withPage(`/inventory/transfers?status=${status}`, columnPages[status] ?? 1, DOCUMENT_PAGE_SIZE);
-  const draftQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('DRAFT'), { keepPrevious: true });
-  const transitQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('IN_TRANSIT'), { keepPrevious: true });
-  const receivedQuery = useApiQuery<ListPage<StockTransfer>>(columnEndpoint('RECEIVED'), { keepPrevious: true });
+  const draftQuery = useApiQuery<PagedOrArray<StockTransfer>>(columnEndpoint('DRAFT'), { keepPrevious: true });
+  const transitQuery = useApiQuery<PagedOrArray<StockTransfer>>(columnEndpoint('IN_TRANSIT'), { keepPrevious: true });
+  const receivedQuery = useApiQuery<PagedOrArray<StockTransfer>>(columnEndpoint('RECEIVED'), { keepPrevious: true });
   const columnQueries: Record<string, typeof draftQuery> = { DRAFT: draftQuery, IN_TRANSIT: transitQuery, RECEIVED: receivedQuery };
   const warehousesQuery = useApiQuery<WarehouseRow[]>('/tenants/warehouses');
   const productsQuery = useApiQuery<Product[]>('/inventory/products');
   const pageQueries = [draftQuery, transitQuery, receivedQuery, warehousesQuery, productsQuery];
-  const transferTotal = [draftQuery, transitQuery, receivedQuery].reduce((sum, q) => sum + (q.data?.total ?? 0), 0);
+  const transferTotal = [draftQuery, transitQuery, receivedQuery].reduce(
+    (sum, q, i) => sum + listPageOf(q.data, columnPages[['DRAFT', 'IN_TRANSIT', 'RECEIVED'][i]] ?? 1, DOCUMENT_PAGE_SIZE).total,
+    0,
+  );
   const warehouses = warehousesQuery.data ?? [];
   const products = productsQuery.data ?? [];
   const loading = pageQueries.some((q) => q.isPending);
@@ -243,9 +246,8 @@ export default function StockTransfersPage() {
         <div className="tr-board">
           {columnsDef.map((col) => {
             const columnQuery = columnQueries[col.status];
-            const list = columnQuery.data?.data ?? [];
-            const columnTotal = columnQuery.data?.total ?? 0;
             const columnPage = columnPages[col.status] ?? 1;
+            const { rows: list, total: columnTotal } = listPageOf(columnQuery.data, columnPage, DOCUMENT_PAGE_SIZE);
             return (
               <section key={col.status} className={`tr-col rd-tone-${col.tone}`} aria-labelledby={`tr-${col.status}`}>
                 <header>
