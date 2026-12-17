@@ -20,7 +20,7 @@ import { usePersistentState } from '@/lib/usePersistentState';
 import { FilterBar, SegmentedFilter, useFilterState } from '@/components/ui/filters';
 import { DataTable, type Column, type SortState } from '@/components/ui/list/DataTable';
 import { Pager } from '@/components/ui/list/Pager';
-import { DOCUMENT_PAGE_SIZE, pageFor, withPage, type ListPage } from '@/lib/paged-list';
+import { DOCUMENT_PAGE_SIZE, listPageOf, pageFor, withPage, type PagedOrArray } from '@/lib/paged-list';
 import {
   FileText,
   PackagePlus,
@@ -50,13 +50,12 @@ export default function InventoryDocumentsPage() {
   const documentsEndpoint = typeFilter ? `/inventory/documents?type=${encodeURIComponent(typeFilter)}` : '/inventory/documents';
   const [pageState, setPageState] = useState({ filters: documentsEndpoint, page: 1 });
   const page = pageFor(pageState, documentsEndpoint);
-  const documentsQuery = useApiQuery<ListPage<InventoryDocument>>(withPage(documentsEndpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
+  const documentsQuery = useApiQuery<PagedOrArray<InventoryDocument>>(withPage(documentsEndpoint, page, DOCUMENT_PAGE_SIZE), { keepPrevious: true });
   const countsQuery = useApiQuery<Record<string, number>>('/inventory/documents/counts');
   const productsQuery = useApiQuery<Product[]>('/inventory/products');
   const warehousesQuery = useApiQuery<Warehouse[]>('/tenants/warehouses');
   const pageQueries = [documentsQuery, countsQuery, productsQuery, warehousesQuery];
-  const documents = documentsQuery.data?.data ?? [];
-  const documentTotal = documentsQuery.data?.total ?? 0;
+  const { rows: documents, total: documentTotal } = listPageOf(documentsQuery.data, page, DOCUMENT_PAGE_SIZE);
   const products = productsQuery.data ?? [];
   const warehouses = warehousesQuery.data ?? [];
   const loading = pageQueries.some((q) => q.isPending);

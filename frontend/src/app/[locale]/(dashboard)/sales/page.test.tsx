@@ -106,4 +106,17 @@ describe('Sales invoices page', () => {
     expect(await screen.findByText('PAGE-2')).toBeTruthy();
     expect(invoiceCalls()).toContain('/sales/invoices?page=2&limit=50');
   });
+
+  it('still renders rows and draft count when the API returns a plain array', async () => {
+    apiFetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint.startsWith('/sales/invoices?status=DRAFT')) return [invoice('INV-D1'), invoice('INV-D2')];
+      if (endpoint.startsWith('/sales/invoices')) return [invoice('INV-ARRAY-1')];
+      if (endpoint === '/sales/summary') return { monthlySalesTotal: 0 };
+      return [];
+    });
+    renderPage(<SalesPage />);
+
+    expect(await screen.findByText('INV-ARRAY-1')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+  });
 });

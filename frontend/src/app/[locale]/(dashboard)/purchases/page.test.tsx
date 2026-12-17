@@ -105,4 +105,17 @@ describe('Purchases page', () => {
     expect(await screen.findByText('PAGE-2')).toBeTruthy();
     expect(receiptCalls()).toContain('/purchases/receipts?page=2&limit=50');
   });
+
+  it('still renders rows and draft count when the API returns a plain array', async () => {
+    apiFetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint.startsWith('/purchases/receipts?status=DRAFT')) return [receipt('PR-D1'), receipt('PR-D2')];
+      if (endpoint.startsWith('/purchases/receipts')) return [receipt('PR-ARRAY-1')];
+      if (endpoint === '/purchases/summary') return { monthlyPurchasesTotal: 0, monthlyPurchasesCount: 0 };
+      return [];
+    });
+    renderPage(<PurchasesPage />);
+
+    expect(await screen.findByText('PR-ARRAY-1')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+  });
 });

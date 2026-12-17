@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOCUMENT_PAGE_SIZE, pageFor, pageInfo, withPage } from './paged-list.ts';
+import { DOCUMENT_PAGE_SIZE, listPageOf, pageFor, pageInfo, withPage } from './paged-list.ts';
 
 test('withPage adds page and limit and keeps the filters', () => {
   assert.equal(withPage('/sales/invoices', 1, 50), '/sales/invoices?page=1&limit=50');
@@ -25,4 +25,16 @@ test('pageInfo numbers the rows shown and the pages', () => {
 test('pageFor goes back to page 1 when the filters change', () => {
   assert.equal(pageFor({ filters: 'status=POSTED', page: 4 }, 'status=POSTED'), 4);
   assert.equal(pageFor({ filters: 'status=POSTED', page: 4 }, 'status=DRAFT'), 1);
+});
+
+test('listPageOf unwraps both paged responses and plain arrays', () => {
+  assert.deepEqual(listPageOf(undefined), { rows: [], total: 0 });
+  assert.deepEqual(listPageOf({ data: ['a', 'b'], total: 12, page: 1, limit: 2 }), {
+    rows: ['a', 'b'],
+    total: 12,
+  });
+  assert.deepEqual(listPageOf(['a', 'b', 'c', 'd', 'e'], 2, 2), {
+    rows: ['c', 'd'],
+    total: 5,
+  });
 });
