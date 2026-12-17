@@ -388,8 +388,9 @@ export default function CounterpartiesPage() {
   const tl = useTranslations('rd.list');
   const tc = useTranslations('rd.cp');
   const [cpHidden, setCpHidden] = usePersistentState<string[]>('cp.hidden', ['inn', 'folder']);
-  const [cpSort, setCpSort] = usePersistentState<SortState | null>('cp.sort', { key: 'balance', dir: 'desc' });
-  const absBalance = (c: Counterparty) => (c.balancesByCurrency || []).reduce((m, b) => Math.max(m, Math.abs(Number(b.netBalance) || 0)), 0);
+  const [cpSort, setCpSort] = usePersistentState<SortState | null>('cp.sort', { key: 'receivable', dir: 'desc' });
+  const maxCustomerDebt = (c: Counterparty) => (c.balancesByCurrency || []).reduce((m, b) => Math.max(m, Number(b.customerDebt) || 0), 0);
+  const maxSupplierDebt = (c: Counterparty) => (c.balancesByCurrency || []).reduce((m, b) => Math.max(m, Number(b.supplierDebt) || 0), 0);
   const cpColumns: Column<Counterparty>[] = [
     {
       key: 'name',
@@ -407,22 +408,59 @@ export default function CounterpartiesPage() {
     { key: 'folder', label: tx('papka'), sortValue: (c) => c.folder?.name ?? '', render: (c) => c.folder?.name ?? '—' },
     { key: 'inn', label: tx('stirInn'), sortValue: (c) => c.inn ?? '', render: (c) => <span className="tabular-nums">{c.inn || '—'}</span> },
     {
-      key: 'balance',
-      label: tx('qarzBalansi'),
+      key: 'receivable',
+      label: tx('bizgaQarz'),
       numeric: true,
-      sortValue: absBalance,
+      sortValue: maxCustomerDebt,
       render: (c) => {
-        const balances = (c.balancesByCurrency || []).filter((b) => Number(b.netBalance) !== 0);
-        if (balances.length === 0) return <span style={{ color: 'var(--color-text-tertiary)' }}>{tx('hisobYopiq')}</span>;
+        const rows = (c.balancesByCurrency || []).filter((b) => Number(b.customerDebt) !== 0);
+        if (rows.length === 0) return <span style={{ color: 'var(--color-text-tertiary)' }}>—</span>;
         return (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
-            {balances.map((b) => {
-              const net = Number(b.netBalance) || 0;
+            {rows.map((b) => {
+              const debt = Number(b.customerDebt) || 0;
               return (
-                <span key={b.currency} style={{ whiteSpace: 'nowrap' }}>
-                  <span className="rd-sub" style={{ marginRight: 6 }}>{net > 0 ? (tx('bizgaQarz')) : tx('bizningQarz')}</span>
-                  <strong className="tabular-nums" style={{ color: net > 0 ? 'var(--color-success-700)' : 'var(--color-error-700)' }}>{formatCurrency(Math.abs(net), locale, b.currency)}</strong>
-                </span>
+                <strong
+                  key={b.currency}
+                  className="tabular-nums"
+                  style={{
+                    whiteSpace: 'nowrap',
+                    color: debt > 0 ? 'var(--color-success-700)' : 'var(--color-info-700)',
+                  }}
+                >
+                  {debt < 0 ? tx('avans') : ''}
+                  {formatCurrency(Math.abs(debt), locale, b.currency)}
+                </strong>
+              );
+            })}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'payable',
+      label: tx('bizQarz'),
+      numeric: true,
+      sortValue: maxSupplierDebt,
+      render: (c) => {
+        const rows = (c.balancesByCurrency || []).filter((b) => Number(b.supplierDebt) !== 0);
+        if (rows.length === 0) return <span style={{ color: 'var(--color-text-tertiary)' }}>—</span>;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+            {rows.map((b) => {
+              const debt = Number(b.supplierDebt) || 0;
+              return (
+                <strong
+                  key={b.currency}
+                  className="tabular-nums"
+                  style={{
+                    whiteSpace: 'nowrap',
+                    color: debt > 0 ? 'var(--color-error-700)' : 'var(--color-info-700)',
+                  }}
+                >
+                  {debt < 0 ? tx('avans') : ''}
+                  {formatCurrency(Math.abs(debt), locale, b.currency)}
+                </strong>
               );
             })}
           </div>
@@ -957,8 +995,8 @@ export default function CounterpartiesPage() {
                     ? detailItem.balancesByCurrency?.map((balance) => (
                         <div key={balance.currency} style={{ fontSize: 'var(--text-xs)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                           <strong>{balance.currency} · {tx('net')} {formatCurrency(balance.netBalance, locale, balance.currency)}</strong>
-                          <span style={{ color: 'var(--color-success-700)' }}>{tx('mijoz')}: {formatCurrency(balance.customerDebt, locale, balance.currency)}</span>
-                          <span style={{ color: 'var(--color-error-700)' }}>{tx('taminotchi')}: {formatCurrency(balance.supplierDebt, locale, balance.currency)}</span>
+                          <span style={{ color: 'var(--color-success-700)' }}>{tx('bizgaQarz')}: {formatCurrency(balance.customerDebt, locale, balance.currency)}</span>
+                          <span style={{ color: 'var(--color-error-700)' }}>{tx('bizQarz')}: {formatCurrency(balance.supplierDebt, locale, balance.currency)}</span>
                         </div>
                       ))
                     : <span style={{ color: 'var(--color-text-secondary)' }}>—</span>}

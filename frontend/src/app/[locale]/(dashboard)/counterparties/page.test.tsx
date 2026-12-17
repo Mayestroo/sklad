@@ -88,4 +88,34 @@ describe('Counterparties page', () => {
     expect(await screen.findByText('Mijoz MChJ')).toBeTruthy();
     await waitFor(() => expect(callsTo(LIST)).toBe(2));
   });
+
+  it('shows separate Bizga qarz and Biz qarz columns instead of combined Qarz balansi', async () => {
+    apiFetch.mockImplementation((url: string) => {
+      if (url === '/sales/counterparties/summary') {
+        return Promise.resolve({
+          total_customers: 1, total_suppliers: 1,
+          receivables: { count: 1, total_amount: 100 }, payables: { count: 1, total_amount: 40 },
+        });
+      }
+      if (url === '/sales/counterparties/folders') {
+        return Promise.resolve({ folders: [], unassignedCount: 0, totalCount: 1 });
+      }
+      if (url === LIST) {
+        return Promise.resolve([{
+          ...counterparty('Dual Partner'),
+          type: 'BOTH',
+          balancesByCurrency: [{ currency: 'USD', customerDebt: 100, supplierDebt: 40, netBalance: 60 }],
+        }]);
+      }
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    renderPage(<CounterpartiesPage />);
+
+    expect(await screen.findByText('Dual Partner')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /Bizga qarz/i })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /Biz qarz/i })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: /Qarz balansi/i })).toBeNull();
+    expect(screen.getByText(/100.*USD/)).toBeTruthy();
+    expect(screen.getByText(/40.*USD/)).toBeTruthy();
+  });
 });

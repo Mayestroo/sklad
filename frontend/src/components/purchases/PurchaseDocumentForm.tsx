@@ -1015,20 +1015,36 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             {(() => {
               const selectedSupplier = counterparties.find((c) => c.id === counterpartyId);
               if (!selectedSupplier) return null;
-              const debt = Number(selectedSupplier.balancesByCurrency?.find((balance) => balance.currency === currency)?.supplierDebt || 0);
+              const balance = selectedSupplier.balancesByCurrency?.find((item) => item.currency === currency);
+              const payable = Number(balance?.supplierDebt || 0);
+              const receivable = Number(balance?.customerDebt || 0);
+              const showReceivable = selectedSupplier.type === 'BOTH' || receivable !== 0;
               return (
-                <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)' }}>
-                  <span style={{ color: 'var(--color-text-tertiary)' }}>
-                    {tx('qarzBalansi')}
+                <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>{tx('bizQarz')}</span>
+                    <span
+                      style={{
+                        fontWeight: 600,
+                        color: payable > 0 ? 'var(--color-error-700)' : payable < 0 ? 'var(--color-info-700)' : 'var(--color-text-secondary)',
+                      }}
+                    >
+                      {currency ? `${payable < 0 ? tx('avans') : ''}${formatCurrency(Math.abs(payable), locale, currency)}` : '—'}
+                    </span>
                   </span>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color: debt > 0 ? 'var(--color-error-700)' : debt < 0 ? 'var(--color-success-700)' : 'var(--color-text-secondary)',
-                    }}
-                  >
-                    {currency ? formatCurrency(debt, locale, currency) : '—'}
-                  </span>
+                  {showReceivable && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span style={{ color: 'var(--color-text-tertiary)' }}>{tx('bizgaQarz')}</span>
+                      <span
+                        style={{
+                          fontWeight: 600,
+                          color: receivable > 0 ? 'var(--color-success-700)' : receivable < 0 ? 'var(--color-info-700)' : 'var(--color-text-secondary)',
+                        }}
+                      >
+                        {currency ? `${receivable < 0 ? tx('avans') : ''}${formatCurrency(Math.abs(receivable), locale, currency)}` : '—'}
+                      </span>
+                    </span>
+                  )}
                 </div>
               );
             })()}
