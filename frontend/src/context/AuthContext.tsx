@@ -41,6 +41,9 @@ interface AuthCompany {
       allowSellerPriceOverride?: boolean;
       defaultCurrency?: string;
     };
+    purchases?: {
+      allowWarehouseCreateProductsOnImport?: boolean;
+    };
     [key: string]: unknown;
   };
 }

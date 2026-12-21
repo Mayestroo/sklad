@@ -385,6 +385,10 @@ model Company {
   openingBalanceLines    OpeningBalanceLine[]
   fixedAssets            FixedAsset[]
   openingBalanceImportSessions OpeningBalanceImportSession[]
+  supplierProductCodes         SupplierProductCode[]
+  purchaseImportTemplates      PurchaseImportTemplate[]
+  purchaseImportSessions       PurchaseImportSession[]
+  purchaseImportFiles          PurchaseImportFile[]
 
   @@map("companies")
 }
@@ -791,6 +795,8 @@ model Product {
   description    Json?
   sku            String
   barcode        String?
+  supplierCode   String?       @map("supplier_code")
+  attributes     Json?
   unitOfMeasure  UnitOfMeasure @default(piece) @map("unit_of_measure")
   costPrice      Decimal       @default(0) @db.Decimal(15, 2) @map("cost_price")
   costPriceCurrency String      @default("UZS") @map("cost_price_currency")
@@ -832,10 +838,13 @@ model Product {
   stockReservations      StockReservation[]
   serviceActItems        ServiceActItem[]
   units                  ProductUnit[]
+  supplierProductCodes   SupplierProductCode[]
+  purchaseImportRows     PurchaseImportRow[]
 
   @@unique([tenantId, sku])
   @@index([tenantId])
   @@index([tenantId, barcode])
+  @@index([tenantId, supplierCode])
     openingBalanceLines OpeningBalanceLine[]
 
   @@map("products")
@@ -1023,6 +1032,9 @@ model Counterparty {
   settlementEntries  CounterpartySettlementEntry[]
   settlementAllocations SettlementAllocation[]
   balances            CounterpartyBalance[]
+  supplierProductCodes    SupplierProductCode[]
+  purchaseImportTemplates PurchaseImportTemplate[]
+  purchaseImportSessions  PurchaseImportSession[]
 
   @@index([tenantId])
   @@index([tenantId, folderId])
@@ -1905,6 +1917,11 @@ model PurchaseReceipt {
   gtdNumber               String?           @map("gtd_number")
   gtdDate                 DateTime?         @map("gtd_date")
   customsPost             String?           @map("customs_post")
+  supplierDocNumber       String?           @map("supplier_doc_number")
+  supplierDocDate         DateTime?         @map("supplier_doc_date")
+  paymentDueDate          DateTime?         @map("payment_due_date")
+  sourceFileName          String?           @map("source_file_name")
+  sourceFileHash          String?           @map("source_file_hash")
 
   createdById             String?           @map("created_by_id")
   postedById              String?           @map("posted_by_id")
@@ -1922,11 +1939,14 @@ model PurchaseReceipt {
   returns                 PurchaseReturn[]
   batches                 ProductBatch[]
   additionalExpenses      AdditionalExpense[]
+  sourceFile              PurchaseImportFile?
+  importSession           PurchaseImportSession?
 
   @@unique([tenantId, docNumber])
   @@index([tenantId])
   @@index([tenantId, counterpartyId])
   @@index([tenantId, status])
+  @@index([tenantId, sourceFileHash])
   @@map("purchase_receipts")
 }
 
@@ -2459,4 +2479,154 @@ model PendingRegistration {
   @@index([email])
   @@index([expiresAt])
   @@map("pending_registrations")
+}
+
+// ============================================
+// PURCHASE EXCEL IMPORT (TZ v1.0)
+// ============================================
+
+/// Saved mapping between a supplier's internal article code and our Product.
+model SupplierProductCode {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  supplierId   String   @map("supplier_id")
+  supplierCode String   @map("supplier_code")
+  productId    String   @map("product_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  company  Company      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Counterparty @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  product  Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, supplierId, supplierCode])
+  @@index([tenantId, productId])
+  @@map("supplier_product_codes")
+}
+
+/// Reusable column mapping & naming template per supplier (a supplier can have multiple file formats).
+model PurchaseImportTemplate {
+  id                 String   @id @default(uuid())
+  tenantId           String   @map("tenant_id")
+  supplierId         String   @map("supplier_id")
+  name               String
+  headerRow          Int      @default(1) @map("header_row")
+  sheetName          String?  @map("sheet_name")
+  columnMap          Json     @map("column_map")
+  nameTemplate       Json     @map("name_template")
+  extraLabels        Json?    @map("extra_labels")
+  currency           String?
+  vatIncluded        Boolean  @default(false) @map("vat_included")
+  defaultUnit        String?  @map("default_unit")
+  defaultProductType String?  @map("default_product_type")
+  categoryId         String?  @map("category_id")
+  synonyms           Json?
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  company  Company                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Counterparty            @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  sessions PurchaseImportSession[]
+
+  @@index([tenantId, supplierId])
+  @@map("purchase_import_templates")
+}
+
+/// Staging header for an uploaded Excel/CSV file before confirmation.
+model PurchaseImportSession {
+  id                String    @id @default(uuid())
+  tenantId          String    @map("tenant_id")
+  userId            String?   @map("user_id")
+  supplierId        String?   @map("supplier_id")
+  warehouseId       String?   @map("warehouse_id")
+  templateId        String?   @map("template_id")
+  receiptId         String?   @unique @map("receipt_id")
+  splitGroupId      String?   @map("split_group_id")
+  status            String    @default("MAPPING")
+  progress          Int       @default(100)
+  fileName          String    @map("file_name")
+  fileHash          String    @map("file_hash")
+  fileMime          String    @map("file_mime")
+  fileSize          Int       @map("file_size")
+  fileData          Bytes?    @map("file_data")
+  sheets            Json      @default("[]")
+  sheetName         String?   @map("sheet_name")
+  headerRow         Int       @default(1) @map("header_row")
+  headers           Json      @default("[]")
+  sampleRows        Json      @default("[]") @map("sample_rows")
+  columnMap         Json      @default("{}") @map("column_map")
+  nameTemplate      Json      @default("[\"name\",\"color\",\"size\",\"variant\"]") @map("name_template")
+  extraLabels       Json      @default("{}") @map("extra_labels")
+  settings          Json      @default("{}")
+  supplierDocNumber String?   @map("supplier_doc_number")
+  supplierDocDate   DateTime? @map("supplier_doc_date")
+  fileTotalAmount   Decimal?  @db.Decimal(15, 2) @map("file_total_amount")
+  detectedCurrencies Json     @default("[]") @map("detected_currencies")
+  totalRows         Int       @default(0) @map("total_rows")
+  matchedCount      Int       @default(0) @map("matched_count")
+  newCount          Int       @default(0) @map("new_count")
+  ambiguousCount    Int       @default(0) @map("ambiguous_count")
+  errorCount        Int       @default(0) @map("error_count")
+  excludedCount     Int       @default(0) @map("excluded_count")
+  resultJson        Json?     @map("result_json")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  company  Company                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Counterparty?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  template PurchaseImportTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  receipt  PurchaseReceipt?        @relation(fields: [receiptId], references: [id], onDelete: SetNull)
+  rows     PurchaseImportRow[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, fileHash])
+  @@index([tenantId, createdAt])
+  @@map("purchase_import_sessions")
+}
+
+/// Individual staging row parsed from the supplier file.
+model PurchaseImportRow {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  sessionId      String   @map("session_id")
+  rowNo          Int      @map("row_no")
+  rawJson        Json     @map("raw_json")
+  parsedJson     Json     @map("parsed_json")
+  displayName    String   @default("") @map("display_name")
+  normalizedName String   @default("") @map("normalized_name")
+  matchStatus    String   @default("NEW") @map("match_status")
+  productId      String?  @map("product_id")
+  candidates     Json     @default("[]")
+  errors         Json     @default("[]")
+  warnings       Json     @default("[]")
+  excluded       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  session PurchaseImportSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  product Product?              @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, rowNo])
+  @@index([tenantId, sessionId, matchStatus])
+  @@map("purchase_import_rows")
+}
+
+/// Original uploaded supplier file attached to a confirmed PurchaseReceipt.
+/// Kept in its own table so list queries on purchase_receipts never pull blobs.
+model PurchaseImportFile {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  receiptId String   @unique @map("receipt_id")
+  fileName  String   @map("file_name")
+  fileHash  String   @map("file_hash")
+  mimeType  String   @map("mime_type")
+  sizeBytes Int      @map("size_bytes")
+  content   Bytes
+  createdAt DateTime @default(now()) @map("created_at")
+
+  company Company         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  receipt PurchaseReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, fileHash])
+  @@map("purchase_import_files")
 }

@@ -2,15 +2,20 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useAuth } from '@/context/AuthContext';
+import { apiFetch } from '@/lib/api';
+import { toast } from '@/context/ToastContext';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { DOCUMENT_STATUS_LABELS, statusLabel } from '@/lib/constants/statuses';
-import { PurchaseReceipt, PurchaseReturn } from '@shared/types';
+import { PurchaseReceipt, PurchaseReturn, type ImportTemplateDto } from '@shared/types';
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
-import { Truck } from 'lucide-react';
+import { Pencil, Trash2, Truck } from 'lucide-react';
 
 interface SupplierProfileData {
   supplier: {
@@ -60,12 +65,22 @@ export function SupplierProfileDrawer({
 }: SupplierProfileDrawerProps) {
   const tx = useTranslations('screens.SupplierProfileDrawer');
   const locale = useLocale() as 'uz' | 'ru';
+  const { token, company } = useAuth();
 
   // Keyed by supplier: another supplier never shows the previous profile.
   const profileQuery = useApiQuery<SupplierProfileData>(supplierId ? `/purchases/suppliers/${supplierId}` : null);
+  const templatesQuery = useApiQuery<ImportTemplateDto[]>(
+    supplierId ? `/imports/templates?supplierId=${encodeURIComponent(supplierId)}` : null,
+  );
+  const templates = Array.isArray(templatesQuery.data) ? templatesQuery.data : [];
   const data = profileQuery.data ?? null;
   const loading = profileQuery.isPending;
-  const [activeTab, setActiveTab] = useState<'info' | 'receipts' | 'payments' | 'returns'>('info');
+  const [activeTab, setActiveTab] = useState<'info' | 'receipts' | 'payments' | 'returns' | 'templates'>('info');
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
+  const [tplName, setTplName] = useState('');
+  const [tplHeaderRow, setTplHeaderRow] = useState('1');
+  const [tplSheetName, setTplSheetName] = useState('');
+  const [savingTpl, setSavingTpl] = useState(false);
 
   if (!supplierId) return null;
 
@@ -200,6 +215,26 @@ export function SupplierProfileDrawer({
               >
                 {tx('qaytarishlar')} ({data.returns.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('templates')}
+                style={{
+                  padding: '10px 18px',
+                  fontWeight: activeTab === 'templates' ? 'var(--font-bold)' : 'var(--font-medium)',
+                  color: activeTab === 'templates' ? 'var(--color-primary-600)' : 'var(--color-text-secondary)',
+                  borderTop: 'none',
+                  borderLeft: 'none',
+                  borderRight: 'none',
+                  borderBottom: activeTab === 'templates' ? '2px solid var(--color-primary-600)' : '2px solid transparent',
+                  background: 'none',
+                  cursor: 'pointer',
+                  fontSize: 'var(--text-sm)',
+                  whiteSpace: 'nowrap',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {tx('importShablonlari')} ({templates.length})
+              </button>
             </div>
 
             {/* Tab Contents */}
@@ -325,6 +360,147 @@ export function SupplierProfileDrawer({
                 )}
               </div>
             )}
+            {activeTab === 'templates' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                {templates.length === 0 ? (
+                  <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-tertiary)' }}>
+                    {tx('importShablonlariYoq')}
+                  </div>
+                ) : (
+                  templates.map((tpl) => {
+                    const isEditing = editingTplId === tpl.id;
+                    return (
+                      <div
+                        key={tpl.id}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                          padding: '12px 16px',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          background: 'var(--color-bg-tertiary)',
+                        }}
+                      >
+                        {isEditing ? (
+                          <>
+                            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10 }}>
+                              <Input
+                                label={tx('shablonNomi')}
+                                value={tplName}
+                                onChange={(e) => setTplName(e.target.value)}
+                              />
+                              <Input
+                                label={tx('sarlavhaQatori')}
+                                type="number"
+                                min={1}
+                                value={tplHeaderRow}
+                                onChange={(e) => setTplHeaderRow(e.target.value)}
+                              />
+                              <Input
+                                label={tx('varaqNomi')}
+                                value={tplSheetName}
+                                onChange={(e) => setTplSheetName(e.target.value)}
+                              />
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingTplId(null)}
+                              >
+                                {tx('bekorQilish')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                loading={savingTpl}
+                                onClick={async () => {
+                                  if (!token || !company || !tplName.trim()) return;
+                                  setSavingTpl(true);
+                                  try {
+                                    await apiFetch(`/imports/templates/${tpl.id}`, {
+                                      method: 'PATCH',
+                                      token,
+                                      tenantId: company.id,
+                                      locale,
+                                      body: JSON.stringify({
+                                        name: tplName.trim(),
+                                        headerRow: Math.max(1, Number(tplHeaderRow) || 1),
+                                        sheetName: tplSheetName.trim() || null,
+                                      }),
+                                    });
+                                    toast.success(tx('shablonSaqlandi'));
+                                    setEditingTplId(null);
+                                    void templatesQuery.refetch();
+                                  } catch {
+                                    toast.error(tx('shablonSaqlashdaXato'));
+                                  } finally {
+                                    setSavingTpl(false);
+                                  }
+                                }}
+                              >
+                                {tx('saqlash')}
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div>
+                              <div style={{ fontWeight: 'var(--font-bold)', fontSize: 'var(--text-sm)' }}>
+                                {tpl.name}
+                              </div>
+                              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                                {tx('sarlavhaQatori')}: {tpl.headerRow}
+                                {tpl.currency ? ` · ${tpl.currency}` : ''}
+                                {tpl.sheetName ? ` · ${tpl.sheetName}` : ''}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={tx('tahrirlash')}
+                                onClick={() => {
+                                  setEditingTplId(tpl.id);
+                                  setTplName(tpl.name);
+                                  setTplHeaderRow(String(tpl.headerRow));
+                                  setTplSheetName(tpl.sheetName ?? '');
+                                }}
+                              >
+                                <Pencil size={15} aria-hidden />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={tx('ochirish')}
+                                onClick={async () => {
+                                  if (!token || !company) return;
+                                  try {
+                                    await apiFetch(`/imports/templates/${tpl.id}`, {
+                                      method: 'DELETE',
+                                      token,
+                                      tenantId: company.id,
+                                      locale,
+                                    });
+                                    toast.success(tx('shablonOchirildi'));
+                                    void templatesQuery.refetch();
+                                  } catch {
+                                    toast.error(tx('shablonOchirishdaXato'));
+                                  }
+                                }}
+                              >
+                                <Trash2 size={15} aria-hidden />
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
           </>
         )}
       </div>

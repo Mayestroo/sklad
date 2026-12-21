@@ -290,6 +290,11 @@ export class TenantsService {
         estimatedCostMethod: 'LAST',
         ...(settings.production || {}),
       },
+      purchases: {
+        allowWarehouseCreateProductsOnImport: true,
+        ...((settings as { purchases?: Record<string, unknown> }).purchases ||
+          {}),
+      },
     };
   }
 
@@ -329,6 +334,10 @@ export class TenantsService {
       production: {
         ...current.production,
         ...(dto.production || {}),
+      },
+      purchases: {
+        ...current.purchases,
+        ...(dto.purchases || {}),
       },
     };
 

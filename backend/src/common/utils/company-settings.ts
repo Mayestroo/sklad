@@ -11,6 +11,10 @@ export interface CompanySettings {
     /** TZ 8.3: catalog cost from the last receipt (default) or the average. */
     estimatedCostMethod?: 'LAST' | 'AVERAGE';
   };
+  purchases?: {
+    /** TZ §14: whether warehouse managers may create new products on Excel import. */
+    allowWarehouseCreateProductsOnImport?: boolean;
+  };
   dashboard?: {
     /** Days before unpaid customer invoice is flagged as overdue (TZ 5). */
     overdueCustomerDays?: number;
