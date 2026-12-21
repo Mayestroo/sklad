@@ -149,9 +149,14 @@ export default function AnalyticsPage() {
           title={tx('hisobotlar')}
           subtitle={tx('tanlanganDavrUchunTushumFoyda')}
           actions={
-            <Button variant="outline" onClick={() => window.print()} className="no-print">
-              <Printer size={16} aria-hidden /> {tx('chopEtish')}
-            </Button>
+            <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }} className="no-print">
+              <Link href="/accounting/reports" className="dash-money-btn">
+                {locale === 'ru' ? 'Бухгалтерские отчёты' : 'Buxgalteriya hisobotlari'} <ArrowRight size={14} aria-hidden />
+              </Link>
+              <Button variant="outline" onClick={() => window.print()}>
+                <Printer size={16} aria-hidden /> {tx('chopEtish')}
+              </Button>
+            </div>
           }
         />
       </div>

@@ -11,6 +11,14 @@ export interface CompanySettings {
     /** TZ 8.3: catalog cost from the last receipt (default) or the average. */
     estimatedCostMethod?: 'LAST' | 'AVERAGE';
   };
+  dashboard?: {
+    /** Days before unpaid customer invoice is flagged as overdue (TZ 5). */
+    overdueCustomerDays?: number;
+    /** Days before unpaid supplier receipt is flagged as due soon (TZ 5). */
+    upcomingSupplierDays?: number;
+    /** Optional tooltip "Taxminan X UZS (kurs: sana)" (TZ 3.4). */
+    showUzsEquivalentTooltip?: boolean;
+  };
 }
 
 /** Reads `Company.settings`; a missing or null value reads as no settings. */

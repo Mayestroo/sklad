@@ -1,15 +1,53 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query, UseGuards } from '@nestjs/common';
+import type { DashboardSettings } from '../../../../shared/types/dashboard';
 import { DashboardService } from './dashboard.service';
+import { DashboardSummaryService } from './dashboard-summary.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import type { AuthenticatedUser } from '../../common/auth/request-context';
 
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/dashboard')
 export class DashboardController {
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly summaryService: DashboardSummaryService,
+  ) {}
+
+  @Get('summary')
+  @RequirePermissions('dashboard:view')
+  getSummary(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('fresh') fresh?: string,
+  ) {
+    return this.summaryService.getSummary(tenantId, user, {
+      from,
+      to,
+      fresh: Boolean(fresh && fresh !== '0' && fresh !== 'false'),
+    });
+  }
+
+  @Get('settings')
+  @RequirePermissions('dashboard:view')
+  getSettings(@CurrentTenant() tenantId: string) {
+    return this.summaryService.getSettings(tenantId);
+  }
+
+  @Put('settings')
+  @RequirePermissions('settings:edit')
+  updateSettings(
+    @CurrentTenant() tenantId: string,
+    @Body() body: Partial<DashboardSettings>,
+  ) {
+    return this.summaryService.updateSettings(tenantId, body);
+  }
 
   @Get()
   @RequirePermissions('analytics:view')

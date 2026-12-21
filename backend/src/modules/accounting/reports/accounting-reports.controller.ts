@@ -50,6 +50,16 @@ export class AccountingReportsController {
     return this.reportsService.getTrialBalance(tenantId, q.from, q.to);
   }
 
+  /** «Valyuta bo'yicha» summary sharing the exact same aggregates as Bosh sahifa (TZ 3.1, 3.4, 15). */
+  @Get('reports/by-currency')
+  @RequirePermissions('accounting:view')
+  getCurrencySummary(
+    @CurrentTenant() tenantId: string,
+    @Query() q: PeriodQueryDto,
+  ) {
+    return this.reportsService.getCurrencySummary(tenantId, q.from, q.to);
+  }
+
   @Get('reports/statements')
   @RequirePermissions('accounting:view')
   getStatements(@CurrentTenant() tenantId: string, @Query() q: PeriodQueryDto) {

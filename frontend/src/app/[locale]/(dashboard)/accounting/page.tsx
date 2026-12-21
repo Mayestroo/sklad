@@ -20,6 +20,7 @@ import { AccountingShell, useAccountingView } from '@/components/accounting/Acco
 import { formatRange } from '@/lib/date-range';
 import type { ReportDoc } from '@/lib/accounting-export';
 import { ExportButtons, MovementList, StatusBanner, accountLabel, useLedgerMoney } from '@/components/accounting/AccountingParts';
+import { ByCurrencyPanel } from '@/components/accounting/ByCurrencyPanel';
 import type { AccountType, AccountingSummary, JournalEntryPage, SummaryCard, TrialBalanceItem, TrialBalanceReport } from '@shared/types';
 
 type CardKey = keyof AccountingSummary['cards'];
@@ -87,6 +88,7 @@ function SimpleOverview() {
           <SummaryCardView key={key} cardKey={key} summary={summary} onOpen={() => setOpenCard(key)} />
         ))}
       </section>
+      <ByCurrencyPanel periodQuery={periodQuery} />
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
           <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-semibold)' }}>{t('recent.title')}</h2>

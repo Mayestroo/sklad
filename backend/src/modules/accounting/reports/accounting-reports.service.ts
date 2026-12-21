@@ -4,6 +4,12 @@ import { PrismaService } from '../../../common/prisma';
 import { asJson } from '../../../common/utils/json-column';
 import { AccountsService, presentAccount } from '../accounts/accounts.service';
 import {
+  aggregateDebtsByCurrency,
+  aggregateMoneyByCurrency,
+  aggregateProfitByCurrency,
+  resolveCurrencyPeriod,
+} from '../../../common/finance/currency-aggregates';
+import {
   dayAfter,
   JOURNAL_ENTRY_INCLUDE,
   parseDay,
@@ -467,6 +473,30 @@ export class AccountingReportsService {
       closing: round2(opening + inflow - outflow),
       inflowBy: lines(inflowBy),
       outflowBy: lines(outflowBy),
+    };
+  }
+
+  /**
+   * «Valyuta bo'yicha» summary (TZ 3.1, 3.4, 15): reads the exact same shared
+   * aggregates as Bosh sahifa so Pul, Foyda and Qarzlar always match per currency.
+   */
+  async getCurrencySummary(tenantId: string, from?: string, to?: string) {
+    const period = resolveCurrencyPeriod(from, to);
+    const [money, profit, debts] = await Promise.all([
+      aggregateMoneyByCurrency(this.prisma, tenantId, period),
+      aggregateProfitByCurrency(this.prisma, tenantId, period),
+      aggregateDebtsByCurrency(this.prisma, tenantId, true, true),
+    ]);
+    return {
+      period: {
+        from: period.fromIso,
+        to: period.toIso,
+        prevFrom: period.prevFromIso,
+        prevTo: period.prevToIso,
+      },
+      money,
+      profit,
+      debts,
     };
   }
 

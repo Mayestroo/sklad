@@ -56,6 +56,10 @@ export class PaymentsService {
       );
     }
 
+    let appliedCurrency = dto.currency;
+    let appliedAmount = Number(dto.amount);
+    let effectiveRateInput = dto.exchangeRate;
+
     if (dto.invoiceId) {
       const invoice = await this.prisma.salesInvoice.findFirst({
         where: {
@@ -65,14 +69,30 @@ export class PaymentsService {
           status: 'POSTED',
         },
       });
-      if (!invoice || invoice.currency !== dto.currency) {
-        throw new BadRequestException(
-          "Sotuv hujjati topilmadi yoki to'lov valyutasi mos emas",
-        );
+      if (!invoice) {
+        throw new BadRequestException('Sotuv hujjati topilmadi');
+      }
+      appliedCurrency = invoice.currency;
+      if (invoice.currency !== dto.currency) {
+        // TZ v1.2 Section 3.4 & 15: cross-currency payment closes debt in the
+        // document's native currency using the payment exchange rate (or invoice rate).
+        const rateCandidate = Number(dto.exchangeRate ?? invoice.exchangeRate);
+        if (!Number.isFinite(rateCandidate) || rateCandidate <= 0) {
+          throw new BadRequestException(
+            `Boshqa valyutada to‘lov qilish uchun kurs kiritilishi shart (${dto.currency} → ${invoice.currency})`,
+          );
+        }
+        effectiveRateInput = rateCandidate;
+        appliedAmount =
+          Math.round(
+            (dto.currency === 'USD'
+              ? Number(dto.amount) * rateCandidate
+              : Number(dto.amount) / rateCandidate) * 100,
+          ) / 100;
       }
       if (
-        Number(invoice.paidAmount) + Number(dto.amount) >
-        Number(invoice.totalAmount)
+        Number(invoice.paidAmount) + appliedAmount >
+        Number(invoice.totalAmount) + 0.01
       ) {
         throw new BadRequestException(
           "To'lov sotuv hujjatining qolgan qarzidan oshishi mumkin emas",
@@ -102,9 +122,13 @@ export class PaymentsService {
       }
     }
 
+    // For a UZS cash payment closing a foreign-currency invoice, the cash
+    // transaction's own UZS rate stays 1 while Payment stores the cross-rate.
     const exchangeRate = requireExchangeRateForCurrency(
       dto.currency,
-      dto.exchangeRate,
+      dto.currency === 'UZS' && appliedCurrency !== 'UZS'
+        ? undefined
+        : effectiveRateInput,
     );
 
     const paymentNumber = await this.generatePaymentNumber(tenantId);
@@ -146,6 +170,9 @@ export class PaymentsService {
           paymentNumber,
           method: dto.method,
           amount: dto.amount,
+          currency: dto.currency,
+          exchangeRate: effectiveRateInput ?? exchangeRate,
+          appliedAmount,
           comment: dto.comment,
         },
         include: {
@@ -182,9 +209,9 @@ export class PaymentsService {
       await this.settlementService.recordMovement(tx, {
         tenantId,
         counterpartyId: dto.counterpartyId,
-        currency: dto.currency,
+        currency: appliedCurrency,
         side: CounterpartySettlementSide.CUSTOMER,
-        amount: -Number(dto.amount),
+        amount: -appliedAmount,
         entryType: 'FINANCE_SETTLEMENT',
         effectiveAt: new Date(),
         sourceDocType: 'FinanceTransaction',
@@ -200,7 +227,7 @@ export class PaymentsService {
           financeTransactionId: financeTransaction.id,
           targetType: SettlementAllocationTarget.SALES_INVOICE,
           targetId: dto.invoiceId,
-          amount: Number(dto.amount),
+          amount: appliedAmount,
           idempotencyKey: `FinanceTransaction:${financeTransaction.id}:SalesInvoice:${dto.invoiceId}`,
         });
         const invoice = await tx.salesInvoice.findFirst({
@@ -212,10 +239,11 @@ export class PaymentsService {
         });
 
         if (invoice) {
-          const newPaidAmount = Number(invoice.paidAmount) + dto.amount;
+          const newPaidAmount =
+            Math.round((Number(invoice.paidAmount) + appliedAmount) * 100) / 100;
           const totalAmount = Number(invoice.totalAmount);
           const newPaymentStatus: SalesPaymentStatus =
-            newPaidAmount >= totalAmount ? 'PAID' : 'PARTIALLY_PAID';
+            newPaidAmount >= totalAmount - 0.01 ? 'PAID' : 'PARTIALLY_PAID';
 
           await tx.salesInvoice.update({
             where: { tenantId, id: dto.invoiceId },
