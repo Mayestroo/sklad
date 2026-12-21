@@ -358,6 +358,8 @@ model Company {
   subscriptionPayments SubscriptionPayment[]
   supportTickets       SupportTicket[]
   cashAccounts         CashAccount[]
+  exchangeRates        ExchangeRate[]
+  currencyExchanges    CurrencyExchange[]
   transactionTypes     TransactionType[]
   financeTransactions  FinanceTransaction[]
   purchaseReceipts     PurchaseReceipt[]
@@ -1622,6 +1624,12 @@ model Payment {
   paymentNumber  String        @map("payment_number")
   method         PaymentMethod @default(BANK_TRANSFER)
   amount         Decimal       @db.Decimal(15, 2)
+  /// Payment currency (TZ 9); null on legacy rows = cash account currency.
+  currency       String?
+  /// Exchange rate used when payment currency differs from document currency.
+  exchangeRate   Decimal?      @db.Decimal(15, 4) @map("exchange_rate")
+  /// Amount applied to close debt in the source document's currency.
+  appliedAmount  Decimal?      @db.Decimal(15, 2) @map("applied_amount")
   paymentDate    DateTime      @default(now()) @map("payment_date")
   comment        String?
   createdAt      DateTime      @default(now()) @map("created_at")
@@ -1735,6 +1743,8 @@ model CashAccount {
   company            Company              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   transactions       FinanceTransaction[] @relation("TxAccount")
   transfersTo        FinanceTransaction[] @relation("TxTransferTo")
+  exchangesFrom      CurrencyExchange[]   @relation("ExchangeFromAccount")
+  exchangesTo        CurrencyExchange[]   @relation("ExchangeToAccount")
   additionalExpenses AdditionalExpense[]
   payments           Payment[]
 
@@ -1805,6 +1815,64 @@ model FinanceTransaction {
   @@index([tenantId, direction])
   @@index([tenantId, transactionDate])
   @@map("finance_transactions")
+}
+
+enum ExchangeRateSource {
+  CBU
+  BANK
+  MANUAL
+}
+
+/// Daily currency exchange rates (CBU automatic + tenant manual/bank overrides, TZ 3.4 & 9).
+model ExchangeRate {
+  id        String             @id @default(uuid())
+  tenantId  String?            @map("tenant_id")
+  currency  String
+  date      DateTime           @db.Date
+  rate      Decimal            @db.Decimal(15, 4)
+  source    ExchangeRateSource @default(CBU)
+  createdAt DateTime           @default(now()) @map("created_at")
+
+  company Company? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, currency, date, source])
+  @@index([currency, date])
+  @@map("exchange_rates")
+}
+
+/// Dedicated currency exchange document ("Konvertatsiya", TZ 9 & 14).
+/// Debits destination account and credits source account atomically in one transaction.
+model CurrencyExchange {
+  id                String             @id @default(uuid())
+  tenantId          String             @map("tenant_id")
+  docNumber         String             @map("doc_number")
+  date              DateTime           @default(now())
+  fromAccountId     String             @map("from_account_id")
+  fromAmount        Decimal            @db.Decimal(15, 2) @map("from_amount")
+  toAccountId       String             @map("to_account_id")
+  toAmount          Decimal            @db.Decimal(15, 2) @map("to_amount")
+  rate              Decimal            @db.Decimal(15, 4)
+  rateSource        ExchangeRateSource @default(CBU) @map("rate_source")
+  feeAmount         Decimal?           @db.Decimal(15, 2) @map("fee_amount")
+  feeCurrency       String?            @map("fee_currency")
+  comment           String?
+  responsibleUserId String?            @map("responsible_user_id")
+  status            TransactionStatus  @default(POSTED)
+  reversedOfId      String?            @unique @map("reversed_of_id")
+  createdById       String?            @map("created_by_id")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  company     Company            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromAccount CashAccount        @relation("ExchangeFromAccount", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccount   CashAccount        @relation("ExchangeToAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
+  reversedOf  CurrencyExchange?  @relation("CurrencyExchangeStorno", fields: [reversedOfId], references: [id], onDelete: NoAction)
+  reversal    CurrencyExchange?  @relation("CurrencyExchangeStorno")
+
+  @@unique([tenantId, docNumber])
+  @@index([tenantId, date])
+  @@index([tenantId, status])
+  @@map("currency_exchanges")
 }
 
 // ============================================
@@ -1965,6 +2033,10 @@ model ProductBatch {
   remainingQty  Decimal          @db.Decimal(15, 3) @map("remaining_qty")
   purchasePrice Decimal          @db.Decimal(17, 4) @map("purchase_price")
   landedCost    Decimal          @db.Decimal(17, 4) @map("landed_cost")
+  /// Original batch unit cost in its purchase currency (TZ 9).
+  unitCostOrig  Decimal?         @db.Decimal(17, 4) @map("unit_cost_orig")
+  costCurrency  String?          @map("cost_currency")
+  unitCostUzs   Decimal?         @db.Decimal(17, 4) @map("unit_cost_uzs")
   createdAt     DateTime         @default(now()) @map("created_at")
 
   company       Company          @relation(fields: [tenantId], references: [id], onDelete: Cascade)

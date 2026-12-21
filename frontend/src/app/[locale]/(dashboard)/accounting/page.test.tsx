@@ -51,6 +51,17 @@ const tb = {
 function route(endpoint: string) {
   if (endpoint.startsWith('/accounting/summary')) return Promise.resolve(summary);
   if (endpoint.startsWith('/accounting/trial-balance')) return Promise.resolve(tb);
+  if (endpoint.startsWith('/accounting/reports/by-currency')) {
+    return Promise.resolve({
+      period: { from: '2026-12-01', to: '2026-12-17' },
+      money: { accounts: [], totalsByCurrency: [], emptyAccountCount: 0 },
+      profit: { byCurrency: [] },
+      debts: {
+        receivable: { byCurrency: [], count: 0, allowed: true },
+        payable: { byCurrency: [], count: 0, allowed: true },
+      },
+    });
+  }
   return Promise.resolve({ items: [], total: 0, page: 1, pageSize: 5 });
 }
 
@@ -126,7 +137,11 @@ describe('Accounting overview page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Qayta urinish' }));
 
     expect(await screen.findByText('banner.ok')).toBeTruthy();
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        apiFetch.mock.calls.filter(([u]) => String(u).startsWith('/accounting/summary')),
+      ).toHaveLength(2),
+    );
   });
 
   it('shows the first-visit intro until it is dismissed', async () => {

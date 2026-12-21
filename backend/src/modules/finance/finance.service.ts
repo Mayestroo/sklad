@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma';
 import {
@@ -36,6 +37,7 @@ import {
   requireExchangeRateForCurrency,
 } from '../../common/utils/transaction-exchange-rate';
 import { AccountsService } from '../accounting/accounts/accounts.service';
+import { DashboardCacheService } from '../dashboard/dashboard-cache.service';
 import type {
   FinanceAccountFlow,
   FinanceSummaryByAccount,
@@ -88,6 +90,7 @@ export class FinanceService {
     private readonly settlementAllocationService: SettlementAllocationService,
     private readonly journalService: JournalService,
     private readonly accountsService: AccountsService,
+    @Optional() private readonly dashboardCache?: DashboardCacheService,
   ) {}
 
   // ─── Accounts ────────────────────────────────────────────────
@@ -2732,7 +2735,7 @@ export class FinanceService {
   // ─── Delete Transaction (Soft-delete fallback) ────────────────
 
   async deleteTransaction(tenantId: string, id: string, deletedById?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.financeTransaction.findFirst({
         where: { id, tenantId, isDeleted: false },
         include: { account: true, transferToAccount: true },
@@ -2761,6 +2764,8 @@ export class FinanceService {
         isDeleted: true,
       };
     });
+    this.dashboardCache?.invalidate(tenantId);
+    return result;
   }
 
   async restoreTransaction(tenantId: string, id: string) {
@@ -2769,10 +2774,12 @@ export class FinanceService {
     });
     if (!existing) throw new NotFoundException('Transaction not found');
 
-    return this.prisma.financeTransaction.update({
-      where: { tenantId, id },
+    const restored = await this.prisma.financeTransaction.update({
+      where: { id, tenantId },
       data: { isDeleted: false },
     });
+    this.dashboardCache?.invalidate(tenantId);
+    return restored;
   }
 
   // ─── Journal backfill ─────────────────────────────────────────

@@ -8,11 +8,12 @@ const read = (path: string) =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
 describe('financeQuickAction (B13)', () => {
-  test('accepts only the three drawer modes', () => {
+  test('accepts the four drawer modes', () => {
     assert.equal(financeQuickAction('expense'), 'expense');
     assert.equal(financeQuickAction('income'), 'income');
     assert.equal(financeQuickAction('transfer'), 'transfer');
-    for (const value of [null, undefined, '', 'EXPENSE', 'exchange', 'x']) {
+    assert.equal(financeQuickAction('exchange'), 'exchange');
+    for (const value of [null, undefined, '', 'EXPENSE', 'x']) {
       assert.equal(financeQuickAction(value), null);
     }
   });

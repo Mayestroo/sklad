@@ -32,6 +32,7 @@ import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
+import { CurrencyExchangeTab } from '@/components/finance/CurrencyExchangeTab';
 import { toast } from '@/context/ToastContext';
 import type {
   CashAccount,
@@ -127,9 +128,9 @@ export default function FinancePage() {
   const tfin = useTranslations('rd.finance');
   const { token, company } = useAuth();
 
-  // Active Tab: dashboard | journal | income | expense | transfers | debts | deleted
+  // Active Tab: dashboard | journal | income | expense | transfers | exchange | debts | deleted
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'journal' | 'income' | 'expense' | 'transfers' | 'debts' | 'deleted'
+    'dashboard' | 'journal' | 'income' | 'expense' | 'transfers' | 'exchange' | 'debts' | 'deleted'
   >('dashboard');
 
   // Debts sub-tab: receivables | payables
@@ -422,6 +423,7 @@ export default function FinancePage() {
         {[
           { id: 'dashboard', label: tfin('overview') },
           { id: 'journal', label: tfin('operations') },
+          { id: 'exchange', label: tfin('exchangeTab') },
           { id: 'debts', label: tMsg('qarzdorlikNazorati') },
           { id: 'deleted', label: tMsg('savat') },
         ].map((tab) => {
@@ -674,6 +676,11 @@ export default function FinancePage() {
             </div>
           )}
         </Card>
+      )}
+
+      {/* ─── Tab Content: Currency Exchanges (Konvertatsiya, TZ 14) ── */}
+      {activeTab === 'exchange' && (
+        <CurrencyExchangeTab accounts={accounts} />
       )}
 
       {/* ─── Tab Content 3: Debts Center (Qarzdorlik Nazorati) ────────── */}

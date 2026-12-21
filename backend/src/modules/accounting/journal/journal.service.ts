@@ -5,6 +5,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { AuditService } from '../../audit/audit.service';
+import { DashboardCacheService } from '../../dashboard/dashboard-cache.service';
 import { PrismaService } from '../../../common/prisma';
 import { AccountsService } from '../accounts/accounts.service';
 import {
@@ -177,6 +178,7 @@ export class JournalService {
     private readonly accountsService: AccountsService,
     // Optional so scripts and specs can build the service without it.
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly dashboardCache?: DashboardCacheService,
   ) {}
 
   /**
@@ -265,7 +267,7 @@ export class JournalService {
       entryDate,
     );
 
-    return db.journalEntry.create({
+    const created = await db.journalEntry.create({
       data: {
         tenantId,
         entryNumber,
@@ -296,6 +298,8 @@ export class JournalService {
         },
       },
     });
+    this.dashboardCache?.invalidate(tenantId);
+    return created;
   }
 
   /**
@@ -395,6 +399,7 @@ export class JournalService {
         },
       },
     });
+    this.dashboardCache?.invalidate(tenantId);
   }
 
   /**

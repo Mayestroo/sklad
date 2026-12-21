@@ -210,6 +210,54 @@ describe('PaymentsService settlement ledger integration', () => {
     );
   });
 
+  it('closes a USD invoice debt in USD when paid in UZS with an explicit exchange rate (TZ 3.4 & 15)', async () => {
+    prisma.cashAccount.findFirst.mockResolvedValue({
+      id: 'cash-uzs',
+      tenantId: 'tenant-1',
+      accountType: CashAccountType.UZS_CASH,
+      currency: 'UZS',
+      isActive: true,
+    });
+
+    await service.registerPayment(
+      'tenant-1',
+      {
+        counterpartyId: 'cp-1',
+        invoiceId: 'invoice-1',
+        method: 'CASH',
+        amount: 1_280_000,
+        currency: 'UZS',
+        exchangeRate: 12_800,
+        cashAccountId: 'cash-uzs',
+      },
+      'user-1',
+    );
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: 1_280_000,
+          currency: 'UZS',
+          exchangeRate: 12_800,
+          appliedAmount: 100,
+        }),
+      }),
+    );
+    expect(settlementService.recordMovement).toHaveBeenCalledWith(
+      prisma,
+      expect.objectContaining({
+        currency: 'USD',
+        amount: -100,
+      }),
+    );
+    expect(allocationService.recordAllocation).toHaveBeenCalledWith(
+      prisma,
+      expect.objectContaining({
+        amount: 100,
+      }),
+    );
+  });
+
   it('requires a real same-currency cash or bank account for a sales payment', async () => {
     prisma.cashAccount.findFirst.mockResolvedValue(null);
 

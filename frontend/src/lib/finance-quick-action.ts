@@ -7,7 +7,7 @@
  * (`/finance?new=expense`) instead of the purchase "additional expenses"
  * screen, which is landed cost and would put selling costs into inventory.
  */
-export type FinanceQuickAction = 'income' | 'expense' | 'transfer';
+export type FinanceQuickAction = 'income' | 'expense' | 'transfer' | 'exchange';
 
 export const SALES_EXPENSE_HREF = '/finance?new=expense';
 
@@ -15,7 +15,10 @@ export const SALES_EXPENSE_HREF = '/finance?new=expense';
 export function financeQuickAction(
   value: string | null | undefined,
 ): FinanceQuickAction | null {
-  return value === 'income' || value === 'expense' || value === 'transfer'
+  return value === 'income' ||
+    value === 'expense' ||
+    value === 'transfer' ||
+    value === 'exchange'
     ? value
     : null;
 }

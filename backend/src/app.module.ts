@@ -21,6 +21,7 @@ import { SuperAdminModule } from './modules/super-admin/super-admin.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { FinanceModule } from './modules/finance/finance.module';
+import { DashboardCacheModule } from './modules/dashboard/dashboard-cache.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { PurchasesModule } from './modules/purchases/purchases.module';
 import { ServicesModule } from './modules/services/services.module';
@@ -44,6 +45,7 @@ import { ProductionModule } from './modules/production/production.module';
     PrismaModule,
     AuditModule,
     NotificationsModule,
+    DashboardCacheModule,
 
     // Feature modules
     HealthModule,

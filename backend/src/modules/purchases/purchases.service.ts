@@ -762,6 +762,9 @@ export class PurchasesService {
             remainingQty: item.quantity,
             purchasePrice: purchasePriceInBase,
             landedCost: landedCostInBase,
+            unitCostOrig: Math.round(Number(item.landedCost) * 10000) / 10000,
+            costCurrency: receipt.currency,
+            unitCostUzs: landedCostInBase,
           },
         });
 

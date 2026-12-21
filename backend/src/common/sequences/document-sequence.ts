@@ -110,6 +110,13 @@ const SERIES = {
     table: 'payments',
     column: 'payment_number',
   },
+  CURRENCY_EXCHANGE: {
+    prefix: 'EX',
+    yearly: true,
+    pad: 4,
+    table: 'currency_exchanges',
+    column: 'doc_number',
+  },
   STOCK_TRANSFER: {
     prefix: 'TR',
     yearly: false,

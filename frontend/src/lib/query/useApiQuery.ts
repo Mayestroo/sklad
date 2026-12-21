@@ -43,6 +43,8 @@ export interface UseApiQueryOptions {
    * tells the page the numbers are the old ones.
    */
   keepPrevious?: boolean;
+  /** Optional polling interval in ms (e.g. 60_000 for silent dashboard refresh). */
+  refetchInterval?: number | false;
 }
 
 /** Options for a document loaded once per visit into an edit form. */
@@ -78,6 +80,7 @@ export function useApiQuery<T>(
     ...(options.staleTime !== undefined ? { staleTime: options.staleTime } : {}),
     ...(options.gcTime !== undefined ? { gcTime: options.gcTime } : {}),
     ...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
+    ...(options.refetchInterval !== undefined ? { refetchInterval: options.refetchInterval } : {}),
   });
 }
 

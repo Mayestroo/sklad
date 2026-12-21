@@ -139,3 +139,41 @@ export interface TransactionJournal {
   limit: number;
   data: FinanceTransaction[];
 }
+
+// ─── Currency Exchange & Exchange Rates (TZ v1.2 section 14) ─────
+
+export type ExchangeRateSource = 'CBU' | 'BANK' | 'MANUAL';
+
+export interface ExchangeRateRecord {
+  id: string;
+  tenantId: string | null;
+  currency: string;
+  date: string;
+  rate: number;
+  source: ExchangeRateSource;
+  createdAt: string;
+}
+
+export interface CurrencyExchangeRecord {
+  id: string;
+  tenantId: string;
+  docNumber: string;
+  date: string;
+  fromAccountId: string;
+  fromAmount: number;
+  toAccountId: string;
+  toAmount: number;
+  rate: number;
+  rateSource: ExchangeRateSource;
+  feeAmount: number | null;
+  feeCurrency: string | null;
+  comment: string | null;
+  responsibleUserId: string | null;
+  responsibleName?: string | null;
+  status: TransactionStatus;
+  reversedOfId: string | null;
+  createdById: string | null;
+  createdAt: string;
+  fromAccount?: Pick<CashAccount, 'id' | 'name' | 'currency' | 'accountType'>;
+  toAccount?: Pick<CashAccount, 'id' | 'name' | 'currency' | 'accountType'>;
+}
