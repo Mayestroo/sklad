@@ -144,6 +144,9 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const isEditRequested = searchParams?.get('edit') === 'true';
   const tf = useTranslations('rd.docForm');
   const [showDiscVatPref, setShowDiscVatPref] = usePersistentState<boolean>('docForm.showDiscVat', false);
+  const [showInitialVat, setShowInitialVat] = useState<boolean>(() =>
+    Boolean(initialData?.items?.some((i) => Number(i.vatRate) > 0))
+  );
 
   const isPriceOverrideAllowed =
     hasPermission('sales:override_price') ||
@@ -262,6 +265,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const [currentInvoiceData, setCurrentInvoiceData] = useState<SalesInvoice | null>(initialData || null);
 
   const isReadOnly = docStatus === 'POSTED' || docStatus === 'CANCELLED';
+  const showDiscVat = showDiscVatPref || showInitialVat || items.some((i) => Number(i.discount) > 0);
   /** Set on the first save/post attempt: missing required fields are then marked next to the field. */
   const [attempted, setAttempted] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -354,7 +358,8 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       const lineRaw = item.quantity * item.unitPrice;
       const discountVal = (lineRaw * item.discount) / 100;
       const afterDiscount = lineRaw - discountVal;
-      const vatVal = (afterDiscount * Number(item.vatRate || 0)) / 100;
+      const effectiveVatRate = showDiscVat ? Number(item.vatRate || 0) : 0;
+      const vatVal = (afterDiscount * effectiveVatRate) / 100;
 
       subtotal += lineRaw;
       totalDiscount += discountVal;
@@ -399,7 +404,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       belowCostCount,
       insufficientStockCount,
     };
-  }, [items, products, currentInvoiceData, warehouseStockMap, isReadOnly, additionalChargeAmount, additionalChargeVatRate, currency, exchangeRate]);
+  }, [items, products, currentInvoiceData, warehouseStockMap, isReadOnly, showDiscVat, additionalChargeAmount, additionalChargeVatRate, currency, exchangeRate]);
 
   const getProductPriceInDocumentCurrency = (
     pId: string,
@@ -485,7 +490,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         const cp = counterparties.find((c) => c.id === counterpartyId);
         const custDiscount = Number(cp?.discountPercent || 0);
         updated[index].unitPrice = unitPrice ?? 0;
-        updated[index].vatRate = Number(selectedProduct?.vatRate ?? 0);
+        updated[index].vatRate = showDiscVat ? Number(selectedProduct?.vatRate ?? 0) : 0;
         if (custDiscount > 0 && (!updated[index].discount || updated[index].discount === 0)) {
           updated[index].discount = custDiscount;
         }
@@ -506,7 +511,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         quantity: 1,
         unitPrice,
         discount: custDiscount > 0 ? custDiscount : 0,
-        vatRate: Number(products.find((product) => product.id === productId)?.vatRate ?? 0),
+        vatRate: showDiscVat ? Number(products.find((product) => product.id === productId)?.vatRate ?? 0) : 0,
       },
     ]);
   };
@@ -629,7 +634,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           quantity: Number(i.quantity),
           unitPrice: Number(i.unitPrice),
           discount: Number(i.discount) || 0,
-          vatRate: Number(i.vatRate || 0),
+          vatRate: showDiscVat ? Number(i.vatRate || 0) : 0,
         })),
       };
 
@@ -917,7 +922,6 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
     }
   };
 
-  const showDiscVat = showDiscVatPref || items.some((i) => Number(i.discount) > 0);
   const checklist = [
     { label: tf('ckCustomer'), done: Boolean(counterpartyId) },
     { label: tf('ckWarehouse'), done: Boolean(warehouseId) },
@@ -1371,7 +1375,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                 const qty = Number(item.quantity) || 0;
                 const price = Number(item.unitPrice) || 0;
                 const disc = Number(item.discount) || 0;
-                const vatR = Number(item.vatRate) || 0;
+                const vatR = showDiscVat ? Number(item.vatRate) || 0 : 0;
 
                 const lineSubtotal = qty * price;
                 const lineAfterDiscount = Math.max(0, lineSubtotal - (lineSubtotal * disc) / 100);
@@ -1407,7 +1411,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                           {!showDiscVat && (
                             <>
                               <span>•</span>
-                              <span>{tx('qqs2')}: {Number(item.vatRate) || 0}%</span>
+                              <span>{tx('qqs2')}: {vatR}%</span>
                               {Number(item.discount) > 0 && (
                                 <>
                                   <span>•</span>
@@ -1539,7 +1543,37 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
               <Plus size={16} /> {tx('qatorQoshish')}
             </Button>
             <label className="auth-check" style={{ marginLeft: 'auto' }}>
-              <input type="checkbox" checked={showDiscVat} onChange={(e) => setShowDiscVatPref(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={showDiscVat}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setShowDiscVatPref(checked);
+                  if (!checked) {
+                    setShowInitialVat(false);
+                    if (items.some((row) => Number(row.vatRate) !== 0)) {
+                      markDirty();
+                      setItems((prev) => prev.map((row) => ({ ...row, vatRate: 0 })));
+                    }
+                  } else {
+                    let changed = false;
+                    const next = items.map((row) => {
+                      if (!row.productId || Number(row.vatRate) !== 0) return row;
+                      const prd = products.find((p) => p.id === row.productId);
+                      const defaultVat = Number(prd?.vatRate ?? 0);
+                      if (defaultVat > 0) {
+                        changed = true;
+                        return { ...row, vatRate: defaultVat };
+                      }
+                      return row;
+                    });
+                    if (changed) {
+                      markDirty();
+                      setItems(next);
+                    }
+                  }
+                }}
+              />
               {tf('showDiscVat')}
             </label>
           </div>
