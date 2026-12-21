@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ArrowLeftRight, Download, Plus, Printer, RefreshCw, Undo2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -61,13 +61,13 @@ export function CurrencyExchangeTab({ accounts }: { accounts: CashAccount[] }) {
   const [feeAmount, setFeeAmount] = useState('');
   const [comment, setComment] = useState('');
 
-  // Pre-fill rate with latest stored CBU rate when the modal opens (TZ 14.3).
-  useEffect(() => {
-    if (open && !rate && latestCbuRate) {
+  const openModal = () => {
+    if (!rate && latestCbuRate) {
       setRate(String(latestCbuRate.rate));
       setRateSource(latestCbuRate.source);
     }
-  }, [open, rate, latestCbuRate]);
+    setOpen(true);
+  };
 
   const fromAccount = accounts.find((a) => a.id === fromAccountId);
   const targetOptions = useMemo(
@@ -269,7 +269,7 @@ export function CurrencyExchangeTab({ accounts }: { accounts: CashAccount[] }) {
               </Button>
             </>
           )}
-          <Button size="sm" onClick={() => setOpen(true)}>
+          <Button size="sm" onClick={openModal}>
             <Plus size={16} aria-hidden />
             {tf('exchangeNew')}
           </Button>

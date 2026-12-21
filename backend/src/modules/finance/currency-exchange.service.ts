@@ -99,7 +99,9 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
         { signal: controller.signal },
       );
       if (!response.ok) {
-        throw new BadRequestException(`CBU API javob bermadi (${response.status})`);
+        throw new BadRequestException(
+          `CBU API javob bermadi (${response.status})`,
+        );
       }
       const payload = (await response.json()) as Array<{
         Rate?: string;
@@ -109,7 +111,12 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
       const entry = Array.isArray(payload) ? payload[0] : null;
       const rawRate = Number(entry?.Rate);
       const nominal = Number(entry?.Nominal || 1);
-      if (!Number.isFinite(rawRate) || rawRate <= 0 || !Number.isFinite(nominal) || nominal <= 0) {
+      if (
+        !Number.isFinite(rawRate) ||
+        rawRate <= 0 ||
+        !Number.isFinite(nominal) ||
+        nominal <= 0
+      ) {
         throw new BadRequestException(`CBU javobida ${code} kursi topilmadi`);
       }
       const rate = round4(rawRate / nominal);
@@ -121,7 +128,12 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
       const date = new Date(`${isoDate}T00:00:00.000Z`);
 
       const existing = await this.prisma.exchangeRate.findFirst({
-        where: { tenantId: null, currency: code, date, source: ExchangeRateSource.CBU },
+        where: {
+          tenantId: null,
+          currency: code,
+          date,
+          source: ExchangeRateSource.CBU,
+        },
       });
       const saved = existing
         ? await this.prisma.exchangeRate.update({
@@ -129,7 +141,13 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
             data: { rate },
           })
         : await this.prisma.exchangeRate.create({
-            data: { tenantId: null, currency: code, date, rate, source: ExchangeRateSource.CBU },
+            data: {
+              tenantId: null,
+              currency: code,
+              date,
+              rate,
+              source: ExchangeRateSource.CBU,
+            },
           });
       this.dashboardCache?.invalidateAll();
       return {
@@ -146,7 +164,9 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
 
   async listRates(tenantId: string, currency?: string, date?: string) {
     const normalized = currency?.trim().toUpperCase();
-    const targetDate = date ? new Date(`${date.slice(0, 10)}T00:00:00.000Z`) : undefined;
+    const targetDate = date
+      ? new Date(`${date.slice(0, 10)}T00:00:00.000Z`)
+      : undefined;
     const rows = await this.prisma.exchangeRate.findMany({
       where: {
         OR: [{ tenantId }, { tenantId: null }],
@@ -209,8 +229,12 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
         ...(filters.from || filters.to
           ? {
               date: {
-                ...(filters.from ? { gte: new Date(`${filters.from}T00:00:00.000+05:00`) } : {}),
-                ...(filters.to ? { lte: new Date(`${filters.to}T23:59:59.999+05:00`) } : {}),
+                ...(filters.from
+                  ? { gte: new Date(`${filters.from}T00:00:00.000+05:00`) }
+                  : {}),
+                ...(filters.to
+                  ? { lte: new Date(`${filters.to}T23:59:59.999+05:00`) }
+                  : {}),
               },
             }
           : {}),
@@ -306,9 +330,13 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
 
       // Resolve any two of (fromAmount, toAmount, rate) -> third (TZ 14.3)
       const hasToAmount =
-        dto.toAmount != null && Number.isFinite(Number(dto.toAmount)) && Number(dto.toAmount) > 0;
+        dto.toAmount != null &&
+        Number.isFinite(Number(dto.toAmount)) &&
+        Number(dto.toAmount) > 0;
       const hasRate =
-        dto.rate != null && Number.isFinite(Number(dto.rate)) && Number(dto.rate) > 0;
+        dto.rate != null &&
+        Number.isFinite(Number(dto.rate)) &&
+        Number(dto.rate) > 0;
 
       if (!hasToAmount && !hasRate) {
         throw new BadRequestException(
@@ -357,8 +385,15 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
         dto.feeAmount != null && Number(dto.feeAmount) > 0
           ? round2(Number(dto.feeAmount))
           : 0;
-      const feeCurrency = feeAmount > 0 ? (dto.feeCurrency || fromCurrency).trim().toUpperCase() : null;
-      if (feeAmount > 0 && feeCurrency !== fromCurrency && feeCurrency !== toCurrency) {
+      const feeCurrency =
+        feeAmount > 0
+          ? (dto.feeCurrency || fromCurrency).trim().toUpperCase()
+          : null;
+      if (
+        feeAmount > 0 &&
+        feeCurrency !== fromCurrency &&
+        feeCurrency !== toCurrency
+      ) {
         throw new BadRequestException(
           `Komissiya valyutasi manba (${fromCurrency}) yoki maqsad (${toCurrency}) valyutasiga mos bo'lishi kerak`,
         );
@@ -366,7 +401,8 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
 
       // Check sufficient balance (TZ 14.3 & Test P)
       const requiredFrom = round2(
-        fromAmount + (feeAmount > 0 && feeCurrency === fromCurrency ? feeAmount : 0),
+        fromAmount +
+          (feeAmount > 0 && feeCurrency === fromCurrency ? feeAmount : 0),
       );
       const fromBalance = round2(Number(fromAccount.balance));
       if (fromBalance < requiredFrom) {
@@ -376,7 +412,8 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
       }
 
       const deltaTo = round2(
-        toAmount - (feeAmount > 0 && feeCurrency === toCurrency ? feeAmount : 0),
+        toAmount -
+          (feeAmount > 0 && feeCurrency === toCurrency ? feeAmount : 0),
       );
       if (deltaTo < 0) {
         throw new BadRequestException(
@@ -473,7 +510,8 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
         ];
 
         if (feeAmount > 0 && feeLedger && feeCurrency) {
-          const feeCreditAccount = feeCurrency === fromCurrency ? fromLedger : toLedger;
+          const feeCreditAccount =
+            feeCurrency === fromCurrency ? fromLedger : toLedger;
           const feeUzs = round2(feeAmount * toUzsRate(feeCurrency, rate));
           lines.push({
             debitAccountId: feeLedger.id,
@@ -526,22 +564,34 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
       if (!existing) {
         throw new NotFoundException('Konvertatsiya hujjati topilmadi');
       }
-      if (existing.status === TransactionStatus.CANCELLED || existing.reversedOfId) {
-        throw new BadRequestException('Bu konvertatsiya allaqachon bekor qilingan');
+      if (
+        existing.status === TransactionStatus.CANCELLED ||
+        existing.reversedOfId
+      ) {
+        throw new BadRequestException(
+          'Bu konvertatsiya allaqachon bekor qilingan',
+        );
       }
 
       await assertPeriodOpen(tx, tenantId, existing.date, 'cancel');
 
       const fromAmount = round2(Number(existing.fromAmount));
       const toAmount = round2(Number(existing.toAmount));
-      const feeAmount = existing.feeAmount != null ? round2(Number(existing.feeAmount)) : 0;
+      const feeAmount =
+        existing.feeAmount != null ? round2(Number(existing.feeAmount)) : 0;
       const feeCurrency = existing.feeCurrency;
 
       const refundFrom = round2(
-        fromAmount + (feeAmount > 0 && feeCurrency === existing.fromAccount.currency ? feeAmount : 0),
+        fromAmount +
+          (feeAmount > 0 && feeCurrency === existing.fromAccount.currency
+            ? feeAmount
+            : 0),
       );
       const revertTo = round2(
-        toAmount - (feeAmount > 0 && feeCurrency === existing.toAccount.currency ? feeAmount : 0),
+        toAmount -
+          (feeAmount > 0 && feeCurrency === existing.toAccount.currency
+            ? feeAmount
+            : 0),
       );
 
       // Claim atomically
@@ -550,7 +600,9 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
         data: { status: TransactionStatus.CANCELLED },
       });
       if (claimed.count === 0) {
-        throw new BadRequestException('Bu konvertatsiya allaqachon bekor qilingan');
+        throw new BadRequestException(
+          'Bu konvertatsiya allaqachon bekor qilingan',
+        );
       }
 
       await tx.cashAccount.update({

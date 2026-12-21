@@ -240,7 +240,8 @@ export class PaymentsService {
 
         if (invoice) {
           const newPaidAmount =
-            Math.round((Number(invoice.paidAmount) + appliedAmount) * 100) / 100;
+            Math.round((Number(invoice.paidAmount) + appliedAmount) * 100) /
+            100;
           const totalAmount = Number(invoice.totalAmount);
           const newPaymentStatus: SalesPaymentStatus =
             newPaidAmount >= totalAmount - 0.01 ? 'PAID' : 'PARTIALLY_PAID';

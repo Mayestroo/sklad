@@ -248,7 +248,9 @@ describe('DashboardSummaryService (TZ v1.2)', () => {
       stockLevel: {
         findMany: jest
           .fn()
-          .mockResolvedValue([{ warehouseId: 'w1', productId: 'm1', quantity: 3 }]),
+          .mockResolvedValue([
+            { warehouseId: 'w1', productId: 'm1', quantity: 3 },
+          ]),
       },
     });
     const service = new DashboardSummaryService(
