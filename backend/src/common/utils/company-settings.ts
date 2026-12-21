@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import type { ReportsSettings } from '../../../../shared/types/reports';
 
 /** The parts of `Company.settings` (JSON) the backend reads. */
 export interface CompanySettings {
@@ -23,6 +24,7 @@ export interface CompanySettings {
     /** Optional tooltip "Taxminan X UZS (kurs: sana)" (TZ 3.4). */
     showUzsEquivalentTooltip?: boolean;
   };
+  reports?: ReportsSettings;
 }
 
 /** Reads `Company.settings`; a missing or null value reads as no settings. */

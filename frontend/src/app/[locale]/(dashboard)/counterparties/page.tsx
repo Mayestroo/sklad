@@ -18,6 +18,7 @@ import { formatCurrency, errorMessage } from '@/lib/utils';
 import { ORDER_STATUS_LABELS, statusLabel } from '@/lib/constants/statuses';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { ReportsShortcut } from '@/components/reports/ReportsShortcut';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
@@ -554,6 +555,7 @@ export default function CounterpartiesPage() {
           </h1>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <ReportsShortcut department="counterparties" />
           {folders.length === 0 && (
             <Button variant="secondary" onClick={handleOpenCreateFolder}>
               <FolderPlus size={16} aria-hidden /> {tx('papkaYaratish')}

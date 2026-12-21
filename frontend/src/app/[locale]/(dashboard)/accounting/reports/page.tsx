@@ -36,6 +36,15 @@ function Reports() {
 
   return (
     <>
+      <div
+        className="doc-banner is-info no-print"
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}
+      >
+        <span>Hisobotlar markazi — barcha bo‘lim va rahbar hisobotlari bitta joyda</span>
+        <Link href="/reports?department=accounting" style={{ fontWeight: 'var(--font-semibold)', color: 'var(--color-primary-600)' }}>
+          /reports →
+        </Link>
+      </div>
       <div className="acct-report-picks" role="group" aria-label={t('reports.aria')}>
         {REPORTS.map((r) => (
           <button key={r} type="button" className="acct-report-pick" aria-pressed={type === r} onClick={() => setType(r)}>

@@ -15,6 +15,7 @@ import {
   Wallet,
   Factory,
   BarChart3,
+  FileSpreadsheet,
   BookOpen,
   Users,
   Settings,
@@ -46,6 +47,7 @@ import {
 export const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   dashboard: LayoutDashboard,
   analytics: BarChart3,
+  reports: FileSpreadsheet,
   sales: ShoppingCart,
   orders: ClipboardList,
   returns: RotateCcw,

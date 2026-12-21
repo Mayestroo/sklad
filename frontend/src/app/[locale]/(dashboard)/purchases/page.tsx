@@ -15,6 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Drawer } from '@/components/ui/Drawer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ReportsShortcut } from '@/components/reports/ReportsShortcut';
 import { ActionsMenu } from '@/components/production/ActionsMenu';
 import { toast } from '@/context/ToastContext';
 import { totalsByCurrency } from '@/lib/currency-totals';
@@ -266,6 +267,7 @@ export default function PurchasesPage() {
         subtitle={ts('subtitle')}
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <ReportsShortcut department="purchases" />
             <Link href="/purchases/import" style={buttonStyle('secondary')}>
               <FileSpreadsheet size={18} aria-hidden /> {tx('excelImport')}
             </Link>

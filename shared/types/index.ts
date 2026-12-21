@@ -13,3 +13,4 @@ export * from './purchases';
 export * from './purchase-import';
 export * from './opening-balances';
 export * from './fixed-assets';
+export * from './reports';
