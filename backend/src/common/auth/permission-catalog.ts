@@ -94,6 +94,26 @@ export const PERMISSION_DESCRIPTIONS: Readonly<
   analytics: {
     VIEW: { uz: "Tahlillarni ko'rish", ru: 'Просмотр аналитики' },
   },
+  // Reports module (ADR 0031). Also inserted for existing databases by
+  // migration 20261221140000_reports_module (keep the texts in sync).
+  reports: {
+    VIEW: {
+      uz: "Hisobotlarni ko'rish va yuklab olish",
+      ru: 'Просмотр и скачивание отчётов',
+    },
+    CREATE: {
+      uz: 'Hisobotni topshirish va ulashish havolasi yaratish',
+      ru: 'Отправка отчёта в архив и создание ссылок доступа',
+    },
+    EDIT: {
+      uz: 'Hisobot jadvali va sozlamalarini boshqarish',
+      ru: 'Управление расписанием и настройками отчётов',
+    },
+    DELETE: {
+      uz: 'Arxivdagi hisobotni yashirish',
+      ru: 'Скрытие архивного отчёта',
+    },
+  },
   finance: {
     VIEW: { uz: "Moliyani ko'rish", ru: 'Просмотр финансов' },
     CREATE: {
@@ -192,6 +212,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     grants: (p) =>
       // Reopening a closed period is left to the company admin.
       (p.module === 'accounting' && p.action !== 'REOPEN') ||
+      (p.module === 'reports' && p.action !== 'DELETE') ||
       ['dashboard', 'analytics'].includes(p.module) ||
       (p.module === 'inventory' && p.action === 'VIEW') ||
       (p.module === 'production' && p.action === 'VIEW') ||
@@ -204,6 +225,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       p.module === 'inventory' ||
       p.module === 'production' ||
       p.module === 'dashboard' ||
+      (p.module === 'reports' && ['VIEW', 'CREATE'].includes(p.action)) ||
       (p.module === 'sales' && p.action === 'VIEW'),
   },
   {
@@ -212,6 +234,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     grants: (p) =>
       p.module === 'sales' ||
       p.module === 'dashboard' ||
+      (p.module === 'reports' && ['VIEW', 'CREATE'].includes(p.action)) ||
       (['inventory', 'production'].includes(p.module) && p.action === 'VIEW'),
   },
   {
@@ -220,6 +243,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     grants: (p) =>
       (p.module === 'sales' && ['VIEW', 'CREATE'].includes(p.action)) ||
       (p.module === 'finance' && ['VIEW', 'CREATE'].includes(p.action)) ||
+      (p.module === 'reports' && p.action === 'VIEW') ||
       p.module === 'dashboard',
   },
   {

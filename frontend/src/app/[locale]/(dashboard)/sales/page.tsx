@@ -15,6 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Drawer } from '@/components/ui/Drawer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ReportsShortcut } from '@/components/reports/ReportsShortcut';
 import { ActionsMenu } from '@/components/production/ActionsMenu';
 import { toast } from '@/context/ToastContext';
 import { totalsByCurrency } from '@/lib/currency-totals';
@@ -259,9 +260,12 @@ export default function SalesPage() {
         title={tx('sotuvlar')}
         subtitle={ts('subtitle')}
         actions={
-          <Link href="/sales/new" style={buttonStyle('primary')}>
-            <Plus size={18} aria-hidden /> {ts('newSale')}
-          </Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <ReportsShortcut department="sales" />
+            <Link href="/sales/new" style={buttonStyle('primary')}>
+              <Plus size={18} aria-hidden /> {ts('newSale')}
+            </Link>
+          </div>
         }
       />
 

@@ -40,7 +40,7 @@ export function useAccountingView(): AccountingView {
 const TABS = [
   { key: 'overview', href: '/accounting', Icon: Scale },
   { key: 'movements', href: '/accounting/journal', Icon: FileText },
-  { key: 'reports', href: '/accounting/reports', Icon: PieChart },
+  { key: 'reports', href: '/reports?department=accounting', Icon: PieChart },
   { key: 'accounts', href: '/accounting/accounts', Icon: BookOpen },
 ] as const;
 

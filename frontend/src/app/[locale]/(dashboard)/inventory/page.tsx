@@ -4,6 +4,7 @@ import { productTypeLabel, productTypeOptions } from '@/lib/product-types';
 import { useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ReportsShortcut } from '@/components/reports/ReportsShortcut';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { buttonStyle } from '@/components/ui/Button';
 import { ActionsMenu } from '@/components/production/ActionsMenu';
@@ -211,6 +212,7 @@ export default function InventoryPage() {
         subtitle={ti('subtitle')}
         actions={
           <>
+            <ReportsShortcut department="inventory" />
             <Button variant="outline" onClick={() => setShowScanner(true)}>
               <QrCode size={16} aria-hidden /> {tr('shtrixKodSkaner')}
             </Button>

@@ -13,6 +13,7 @@ import { errorMessage, formatCurrency, LEDGER_CURRENCY } from '@/lib/utils';
 import { LoadError } from '@/components/ui/LoadError';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ReportsShortcut } from '@/components/reports/ReportsShortcut';
 import { FilterBar, periodRange, useFilterState, type FilterDef } from '@/components/ui/filters';
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
 import { Link } from '@/i18n/navigation';
@@ -215,6 +216,7 @@ export default function ProductionPage() {
           subtitle={t('retsepturaXomashyoSarfiVaTayyor')}
           actions={
             <>
+              <ReportsShortcut department="production" />
               {tab === 'documents' && can.create && recipeStats.active === 0 && (
                 <Button onClick={() => setRecipeForm('new')}>
                   <Plus size={16} aria-hidden /> {t('yangiRetseptura')}

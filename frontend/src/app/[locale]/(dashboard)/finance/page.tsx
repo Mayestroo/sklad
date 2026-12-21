@@ -3,6 +3,7 @@
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { FilterBar, periodRange, SegmentedFilter, useFilterState, type FilterDef } from '@/components/ui/filters';
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
+import { ReportsShortcut } from '@/components/reports/ReportsShortcut';
 import { useState, useCallback } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
@@ -351,6 +352,7 @@ export default function FinancePage() {
 
         {/* Action Buttons */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <ReportsShortcut department="finance" />
           <Button
             variant="primary"
             onClick={() => handleOpenDrawer('income')}

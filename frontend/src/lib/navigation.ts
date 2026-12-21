@@ -8,7 +8,7 @@
 import { SALES_EXPENSE_HREF } from './finance-quick-action';
 
 export type NavIconName =
-  | 'dashboard' | 'analytics' | 'sales' | 'orders' | 'returns' | 'prices' | 'customers' | 'crm'
+  | 'dashboard' | 'analytics' | 'reports' | 'sales' | 'orders' | 'returns' | 'prices' | 'customers' | 'crm'
   | 'expenses' | 'purchases' | 'suppliers' | 'counterparties' | 'products' | 'services'
   | 'stock' | 'transfers' | 'documents' | 'production' | 'finance' | 'accounting'
   | 'opening' | 'users' | 'settings' | 'branches' | 'cost' | 'security' | 'billing';
@@ -47,6 +47,7 @@ export const NAV_SECTIONS: NavSection[] = [
     entries: [
       { href: '/', label: 'dashboard', icon: 'dashboard', exact: true },
       { href: '/analytics', label: 'analytics', icon: 'analytics', keywords: 'analitika аналитика report' },
+      { href: '/reports', label: 'reports', icon: 'reports', keywords: 'hisobot rahbar oylik haftalik foyda qarz qoldiq отчет руководитель сводка' },
     ],
   },
   {

@@ -28,6 +28,7 @@ import { ServicesModule } from './modules/services/services.module';
 import { OpeningBalancesModule } from './modules/opening-balances/opening-balances.module';
 import { FixedAssetsModule } from './modules/fixed-assets/fixed-assets.module';
 import { ProductionModule } from './modules/production/production.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { ProductionModule } from './modules/production/production.module';
     OpeningBalancesModule,
     FixedAssetsModule,
     ProductionModule,
+    ReportsModule,
   ],
 })
 export class AppModule implements NestModule {

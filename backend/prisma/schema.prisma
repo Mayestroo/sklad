@@ -378,6 +378,11 @@ model Company {
   stockReservations    StockReservation[]
   productUnits         ProductUnit[]
   serviceActs          ServiceAct[]
+  reportArchives       ReportArchive[]
+  reportShareLinks     ReportShareLink[]
+  reportSchedules      ReportSchedule[]
+  reportExportJobs     ReportExportJob[]
+  reportUserPreferences ReportUserPreference[]
   settlementEntries    CounterpartySettlementEntry[]
   settlementAllocations SettlementAllocation[]
 
@@ -2629,4 +2634,132 @@ model PurchaseImportFile {
 
   @@index([tenantId, fileHash])
   @@map("purchase_import_files")
+}
+
+// ============================================
+// MODULE: REPORTS & EXECUTIVE REPORTS (ADR 0031)
+// ============================================
+
+/// Immutable snapshot of a submitted report. Never updated in place or hard-deleted.
+model ReportArchive {
+  id           String    @id @default(uuid())
+  tenantId     String    @map("tenant_id")
+  reportCode   String    @map("report_code")
+  version      Int       @default(1)
+  parentId     String?   @map("parent_id")
+  titleUz      String    @map("title_uz")
+  titleRu      String    @map("title_ru")
+  locale       Language  @default(uz)
+  periodFrom   DateTime  @map("period_from") @db.Date
+  periodTo     DateTime  @map("period_to") @db.Date
+  filters      Json      @default("{}")
+  currencyMode String    @map("currency_mode")
+  summaryText  String    @map("summary_text")
+  preparerNote String?   @map("preparer_note")
+  payloadJson  Json      @map("payload_json")
+  payloadHash  String    @map("payload_hash")
+  sourceAsOf   DateTime  @map("source_as_of")
+  preparedById String    @map("prepared_by_id")
+  submittedTo  String?   @map("submitted_to")
+  submittedAt  DateTime  @default(now()) @map("submitted_at")
+  filesJson    Json      @default("[]") @map("files_json")
+  hiddenAt     DateTime? @map("hidden_at")
+  hiddenById   String?   @map("hidden_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  company    Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  parent     ReportArchive?    @relation("ReportArchiveVersion", fields: [parentId], references: [id], onDelete: SetNull)
+  revisions  ReportArchive[]   @relation("ReportArchiveVersion")
+  shareLinks ReportShareLink[]
+
+  @@index([tenantId, reportCode, periodFrom, periodTo])
+  @@index([tenantId, submittedAt])
+  @@map("report_archive")
+}
+
+/// Read-only expiring share link for viewing an archived report without login.
+model ReportShareLink {
+  id           String    @id @default(uuid())
+  tenantId     String    @map("tenant_id")
+  archiveId    String    @map("archive_id")
+  token        String    @unique
+  expiresAt    DateTime  @map("expires_at")
+  passwordHash String?   @map("password_hash")
+  revokedAt    DateTime? @map("revoked_at")
+  revokedById  String?   @map("revoked_by_id")
+  createdById  String    @map("created_by_id")
+  viewCount    Int       @default(0) @map("view_count")
+  lastViewedAt DateTime? @map("last_viewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  company Company       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  archive ReportArchive @relation(fields: [archiveId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, archiveId])
+  @@map("report_share_links")
+}
+
+/// Scheduled automatic delivery rules (Phase 2 dispatcher).
+model ReportSchedule {
+  id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")
+  reportCode  String    @map("report_code")
+  cronRule    String    @map("cron_rule")
+  periodRule  String    @map("period_rule")
+  recipients  Json      @default("[]")
+  format      String
+  locale      Language  @default(uz)
+  isActive    Boolean   @default(true) @map("is_active")
+  nextRunAt   DateTime  @map("next_run_at")
+  lastRunAt   DateTime? @map("last_run_at")
+  lastStatus  String?   @map("last_status")
+  lastError   String?   @map("last_error")
+  createdById String    @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([isActive, nextRunAt])
+  @@index([tenantId])
+  @@map("report_schedules")
+}
+
+/// Tracks synchronous/background export generation jobs.
+model ReportExportJob {
+  id           String    @id @default(uuid())
+  tenantId     String    @map("tenant_id")
+  userId       String    @map("user_id")
+  reportCode   String    @map("report_code")
+  format       String
+  locale       Language  @default(uz)
+  paramsJson   Json      @map("params_json")
+  status       String    @default("PENDING")
+  storageKey   String?   @map("storage_key")
+  fileName     String?   @map("file_name")
+  sizeBytes    Int?      @map("size_bytes")
+  errorMessage String?   @map("error_message")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  completedAt  DateTime? @map("completed_at")
+
+  company Company @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, createdAt])
+  @@map("report_export_jobs")
+}
+
+/// Per-user favorites and recently opened timestamps in the Reports Center.
+model ReportUserPreference {
+  id           String    @id @default(uuid())
+  tenantId     String    @map("tenant_id")
+  userId       String    @map("user_id")
+  reportCode   String    @map("report_code")
+  isFavorite   Boolean   @default(false) @map("is_favorite")
+  lastOpenedAt DateTime? @map("last_opened_at")
+
+  company Company @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, reportCode])
+  @@index([tenantId, userId])
+  @@map("report_user_preferences")
 }
