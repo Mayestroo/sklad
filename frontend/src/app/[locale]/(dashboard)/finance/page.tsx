@@ -31,6 +31,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
 import { toast } from '@/context/ToastContext';
 import type {
   CashAccount,
@@ -117,7 +118,7 @@ function AccountFlowTable({ today, month, locale }: { today: FinanceAccountFlow[
 // ─── Main Finance Component ─────────────────────────────────────
 /** Transaction views shown as chips inside the Operations tab. */
 const FILTER_DEFAULTS = { account: '', counterparty: '', period: '' };
-const OPS_VIEWS = ['journal', 'income', 'expense', 'transfers', 'deleted'] as const;
+const OPS_VIEWS = ['journal', 'income', 'expense', 'transfers'] as const;
 
 export default function FinancePage() {
   const tMsg = useTranslations('screens.financePage');
@@ -422,6 +423,7 @@ export default function FinancePage() {
           { id: 'dashboard', label: tfin('overview') },
           { id: 'journal', label: tfin('operations') },
           { id: 'debts', label: tMsg('qarzdorlikNazorati') },
+          { id: 'deleted', label: tMsg('savat') },
         ].map((tab) => {
           const isActive = tab.id === 'journal' ? OPS_VIEWS.includes(activeTab as (typeof OPS_VIEWS)[number]) : activeTab === tab.id;
           return (
@@ -579,22 +581,25 @@ export default function FinancePage() {
         activeTab === 'transfers' ||
         activeTab === 'deleted') && (
         <Card style={{ padding: 'var(--space-5)' }}>
-          {/* Which operations: all / income / expense / transfers / deleted (same views as the old tabs) */}
+          {/* Which operations: all / income / expense / transfers; Savat has its own top-level tab */}
           <div style={{ marginBottom: 'var(--space-3)' }}>
             <div className="rd-toolbar-row">
-              <SegmentedFilter
-                name="operations"
-                label={tfin('operations')}
-                value={activeTab}
-                onChange={(v) => setActiveTab((v || 'journal') as typeof activeTab)}
-                options={[
-                  { value: 'journal', label: tIn('hammasi') },
-                  { value: 'income', label: tMsg('kirimlar') },
-                  { value: 'expense', label: tMsg('chiqimlar') },
-                  { value: 'transfers', label: tMsg('otkazmalar') },
-                  { value: 'deleted', label: tMsg('ochirilganlar') },
-                ]}
-              />
+              {activeTab === 'deleted' ? (
+                <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{tMsg('savat')}</h2>
+              ) : (
+                <SegmentedFilter
+                  name="operations"
+                  label={tfin('operations')}
+                  value={activeTab}
+                  onChange={(v) => setActiveTab((v || 'journal') as typeof activeTab)}
+                  options={[
+                    { value: 'journal', label: tIn('hammasi') },
+                    { value: 'income', label: tMsg('kirimlar') },
+                    { value: 'expense', label: tMsg('chiqimlar') },
+                    { value: 'transfers', label: tMsg('otkazmalar') },
+                  ]}
+                />
+              )}
               <span className="rd-toolbar-spacer" />
               <Button aria-label={tMsg('yangilash')} title={tMsg('yangilash')} variant="secondary" size="sm" onClick={() => fetchData()}>
                 <RefreshCw size={14} />
@@ -789,6 +794,7 @@ export default function FinancePage() {
             fetchData();
             toast.success(tMsg('operatsiyaMuvaffaqiyatliSaqlandi2'));
           }}
+          onCounterpartyCreated={() => void invalidateApi('/sales/counterparties')}
         />
       )}
 
@@ -1215,6 +1221,7 @@ function FinanceTransactionDrawer({
   companyId,
   onClose,
   onSuccess,
+  onCounterpartyCreated,
 }: {
   mode: 'income' | 'expense' | 'transfer' | 'exchange';
   prefilledCounterpartyId?: string | null;
@@ -1227,6 +1234,7 @@ function FinanceTransactionDrawer({
   companyId?: string;
   onClose: () => void;
   onSuccess: () => void;
+  onCounterpartyCreated: () => void;
 }) {
   const tMsg = useTranslations('screens.financePage');
   const isTransferOrExchange = mode === 'transfer' || mode === 'exchange';
@@ -1249,6 +1257,8 @@ function FinanceTransactionDrawer({
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isCreateCounterpartyOpen, setIsCreateCounterpartyOpen] = useState(false);
+  const [createdCounterparties, setCreatedCounterparties] = useState<Array<{ id: string; name: string }>>([]);
 
   // Multi-currency exchange fields
   const [exchangeRate, setExchangeRate] = useState('');
@@ -1436,6 +1446,7 @@ function FinanceTransactionDrawer({
 
 
   return (
+    <>
     <Drawer
       isOpen={true}
       title={titleMap[mode]}
@@ -1649,12 +1660,19 @@ function FinanceTransactionDrawer({
           <>
             <Select
               label={tMsg('kontragent')}
+              searchable
               options={[
                 { value: '', label: tMsg('tanlanmagan') },
                 ...counterparties.map((cp) => ({
                   value: cp.id,
                   label: cp.name,
                 })),
+                ...createdCounterparties
+                  .filter((created) => !counterparties.some((cp) => cp.id === created.id))
+                  .map((created) => ({
+                    value: created.id,
+                    label: created.name,
+                  })),
               ]}
               value={counterpartyId}
               onChange={(val) => {
@@ -1663,6 +1681,8 @@ function FinanceTransactionDrawer({
                 setSourceDocId('');
                 setExchangeRate('');
               }}
+              onCreateNew={() => setIsCreateCounterpartyOpen(true)}
+              createNewLabel={tMsg('kontragentQoshish')}
             />
 
             {counterpartyId && !sourceDocId && (
@@ -1756,5 +1776,24 @@ function FinanceTransactionDrawer({
         </div>
       </div>
     </Drawer>
+    {!isTransferOrExchange && (
+      <CreateCounterpartyDrawer
+        isOpen={isCreateCounterpartyOpen}
+        onClose={() => setIsCreateCounterpartyOpen(false)}
+        defaultType={mode === 'income' ? 'CUSTOMER' : 'SUPPLIER'}
+        onSuccess={(created) => {
+          setIsCreateCounterpartyOpen(false);
+          setCreatedCounterparties((prev) =>
+            prev.some((item) => item.id === created.id) ? prev : [...prev, { id: created.id, name: created.name }],
+          );
+          setCounterpartyId(created.id);
+          setSettlementSide('');
+          setSourceDocId('');
+          setExchangeRate('');
+          onCounterpartyCreated();
+        }}
+      />
+    )}
+    </>
   );
 }

@@ -2936,6 +2936,7 @@
       "chiqimlar": "Расходы",
       "otkazmalar": "Переводы",
       "ochirilganlar": "Удалённые",
+      "savat": "Корзина",
       "yangilash": "Обновить",
       "jamiYozuvlar": "Всего записей",
       "oldingi": "Назад",
@@ -3026,7 +3027,8 @@
       "oldindanTolovMijozdanAvans": "Предоплата (аванс от клиента)",
       "oldindanTolovTaminotchigaAvans": "Предоплата (аванс поставщику)",
       "summaTaminotchidaAvansBolibQoladi": "Сумма останется авансом у поставщика и закроет будущие поступления.",
-      "xaridHujjatigaBoglash": "Привязать к документу закупки"
+      "xaridHujjatigaBoglash": "Привязать к документу закупки",
+      "kontragentQoshish": "Добавить контрагента"
     },
     "inventoryDocumentsPage": {
       "omborniTanlang": "Выберите склад",

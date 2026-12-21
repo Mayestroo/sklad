@@ -2936,6 +2936,7 @@
       "chiqimlar": "Chiqimlar",
       "otkazmalar": "O‘tkazmalar",
       "ochirilganlar": "O‘chirilganlar",
+      "savat": "Savat",
       "yangilash": "Yangilash",
       "jamiYozuvlar": "Jami yozuvlar",
       "oldingi": "Oldingi",
@@ -3026,7 +3027,8 @@
       "oldindanTolovMijozdanAvans": "Oldindan to‘lov (mijozdan avans)",
       "oldindanTolovTaminotchigaAvans": "Oldindan to‘lov (ta’minotchiga avans)",
       "summaTaminotchidaAvansBolibQoladi": "Summa ta’minotchida avans bo‘lib qoladi va keyingi xaridlarni yopadi.",
-      "xaridHujjatigaBoglash": "Xarid hujjatiga bog‘lash"
+      "xaridHujjatigaBoglash": "Xarid hujjatiga bog‘lash",
+      "kontragentQoshish": "Kontragent qo‘shish"
     },
     "inventoryDocumentsPage": {
       "omborniTanlang": "Omborni tanlang",
