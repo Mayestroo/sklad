@@ -63,19 +63,29 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
   const [allowSellerPriceOverride, setAllowSellerPriceOverride] = useState(() =>
     Boolean(initial?.sales?.allowSellerPriceOverride),
   );
+  const [allowWarehouseImport, setAllowWarehouseImport] = useState(() =>
+    initial?.purchases?.allowWarehouseCreateProductsOnImport !== false,
+  );
 
   const tset = useTranslations('rd.settings');
   // What is saved on the server now; the bar compares the form with it.
-  const [baseline, setBaseline] = useState(() => ({ multi: Boolean(initial?.sales?.enableMultiTierPriceLists), override: Boolean(initial?.sales?.allowSellerPriceOverride) }));
+  const [baseline, setBaseline] = useState(() => ({
+    multi: Boolean(initial?.sales?.enableMultiTierPriceLists),
+    override: Boolean(initial?.sales?.allowSellerPriceOverride),
+    warehouseImport: initial?.purchases?.allowWarehouseCreateProductsOnImport !== false,
+  }));
   const multiName = tset('f_multi');
   const overrideName = tset('f_override');
+  const warehouseImportName = tr('allowWarehouseImportTitle');
   const changes = [
     ...(enableMultiTierPriceLists !== baseline.multi ? [tset(enableMultiTierPriceLists ? 'willTurnOn' : 'willTurnOff', { name: multiName })] : []),
     ...(allowSellerPriceOverride !== baseline.override ? [tset(allowSellerPriceOverride ? 'willTurnOn' : 'willTurnOff', { name: overrideName })] : []),
+    ...(allowWarehouseImport !== baseline.warehouseImport ? [tset(allowWarehouseImport ? 'willTurnOn' : 'willTurnOff', { name: warehouseImportName })] : []),
   ];
   const discard = () => {
     setEnableMultiTierPriceLists(baseline.multi);
     setAllowSellerPriceOverride(baseline.override);
+    setAllowWarehouseImport(baseline.warehouseImport);
   };
 
   const handleSave = async () => {
@@ -95,13 +105,20 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
             enableMultiTierPriceLists,
             allowSellerPriceOverride,
           },
+          purchases: {
+            allowWarehouseCreateProductsOnImport: allowWarehouseImport,
+          },
         }),
       });
 
       if (updated) {
         updateCompanySettings(updated);
       }
-      setBaseline({ multi: enableMultiTierPriceLists, override: allowSellerPriceOverride });
+      setBaseline({
+        multi: enableMultiTierPriceLists,
+        override: allowSellerPriceOverride,
+        warehouseImport: allowWarehouseImport,
+      });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
@@ -277,6 +294,32 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
             description={
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '2px', display: 'block' }}>
                 {tr('agarOchirilsaMaxsusHuquqqaEga')}
+              </span>
+            }
+          />
+        </div>
+        {/* Setting 3: Allow Warehouse Manager to create products on Excel import (TZ §14) */}
+        <div
+          style={{
+            padding: 'var(--space-4)',
+            border: '1px solid var(--color-border-light)',
+            borderRadius: 'var(--radius-md)',
+            backgroundColor: 'var(--color-bg-secondary)',
+          }}
+        >
+          <Checkbox
+            id="allow-warehouse-import"
+            size="md"
+            checked={allowWarehouseImport}
+            onChange={(e) => setAllowWarehouseImport(e.target.checked)}
+            label={
+              <span style={{ fontWeight: 'var(--font-semibold)', fontSize: 'var(--text-sm)' }}>
+                {tr('allowWarehouseImportTitle')}
+              </span>
+            }
+            description={
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginTop: '2px', display: 'block' }}>
+                {tr('allowWarehouseImportDesc')}
               </span>
             }
           />

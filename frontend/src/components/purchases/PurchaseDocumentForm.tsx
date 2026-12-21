@@ -9,8 +9,8 @@ import { ActionsMenu } from '@/components/production/ActionsMenu';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
-import { useRouter } from '@/i18n/navigation';
+import { apiDownload, apiFetch } from '@/lib/api';
+import { Link, useRouter } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -38,6 +38,8 @@ import {
   AlertTriangle,
   Pencil,
   PackagePlus,
+  FileSpreadsheet,
+  Download,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PurchaseReceipt } from '@shared/types';
@@ -853,6 +855,52 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
         {/* Action Toolbar */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          {mode === 'create' && !receiptId && (
+            <Link
+              href="/purchases/import"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 12px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--color-border)',
+                background: 'var(--color-bg-secondary)',
+                color: 'var(--color-text-primary)',
+                fontSize: 'var(--text-sm)',
+                fontWeight: 'var(--font-medium)',
+                textDecoration: 'none',
+              }}
+            >
+              <FileSpreadsheet size={16} aria-hidden /> {locale === 'ru' ? 'Импорт из Excel' : 'Excel dan kirim'}
+            </Link>
+          )}
+          {currentReceiptData?.sourceFileName && receiptId && (
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                if (!token || !company) return;
+                try {
+                  const blob = await apiDownload(`/purchases/receipts/${receiptId}/source-file`, {
+                    token,
+                    tenantId: company.id,
+                    locale,
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = currentReceiptData.sourceFileName || 'source.xlsx';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch {
+                  toast.error(locale === 'ru' ? 'Не удалось скачать исходный файл' : 'Asl faylni yuklab bo‘lmadi');
+                }
+              }}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Download size={16} aria-hidden /> {currentReceiptData.sourceFileName}
+            </Button>
+          )}
           {!isReadOnly && (
             <>
               {mode === 'edit' && receiptId && (

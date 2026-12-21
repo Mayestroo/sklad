@@ -57,6 +57,7 @@ import {
   Circle,
   CreditCard,
   Factory,
+  FileSpreadsheet,
   HelpCircle,
   Minus,
   PackagePlus,
@@ -531,6 +532,7 @@ export default function DashboardPage() {
   const quickActions = [
     qa?.newSale && { href: '/sales/new', label: t('qaNewSale'), Icon: ShoppingCart, primary: true },
     qa?.newReceipt && { href: '/purchases/new', label: t('qaNewReceipt'), Icon: PackagePlus, primary: false },
+    qa?.newReceipt && { href: '/purchases/import', label: t('qaImportReceipt'), Icon: FileSpreadsheet, primary: false },
     qa?.moneyInOut && { href: '/finance', label: t('qaPayment'), Icon: CreditCard, primary: false },
     qa?.newExpense && { href: SALES_EXPENSE_HREF, label: t('qaNewExpense'), Icon: Receipt, primary: false },
   ].filter(Boolean) as Array<{ href: string; label: string; Icon: React.ElementType; primary: boolean }>;

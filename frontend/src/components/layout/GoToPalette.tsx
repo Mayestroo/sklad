@@ -22,6 +22,7 @@ const QUICK_ACTIONS: Array<{ label: string; href: string; keywords: string }> = 
   { label: 'actionNewSale', href: '/sales/new', keywords: 'sotuv faktura продажа счет new yangi новый' },
   { label: 'actionNewOrder', href: '/sales/orders/new', keywords: 'buyurtma zakaz заказ yangi новый' },
   { label: 'actionNewReceipt', href: '/purchases/new', keywords: 'kirim xarid приход закупка yangi новый' },
+  { label: 'actionImportReceipt', href: '/purchases/import', keywords: 'excel csv import kirim xarid импорт приход' },
   { label: 'actionNewExpense', href: '/purchases/expenses/new', keywords: 'xarajat расход yangi новый' },
   { label: 'actionNewProduct', href: '/products/new', keywords: 'tovar mahsulot товар yangi новый' },
   { label: 'actionNewPurchaseReturn', href: '/purchases/returns/new', keywords: 'qaytarish возврат поставщик' },

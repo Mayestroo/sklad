@@ -80,6 +80,11 @@ export interface PurchaseReceipt {
   gtdNumber?: string;
   gtdDate?: string;
   customsPost?: string;
+  supplierDocNumber?: string | null;
+  supplierDocDate?: string | null;
+  paymentDueDate?: string | null;
+  sourceFileName?: string | null;
+  sourceFileHash?: string | null;
   createdById?: string;
   postedById?: string;
   postedAt?: string;

@@ -7,9 +7,12 @@ import {
   Body,
   Param,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { PurchasesService } from './purchases.service';
+import { PurchaseImportService } from './import/purchase-import.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -29,7 +32,10 @@ type ReturnFilters = Parameters<PurchasesService['findAllReturns']>[1];
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/purchases')
 export class PurchasesController {
-  constructor(private readonly purchasesService: PurchasesService) {}
+  constructor(
+    private readonly purchasesService: PurchasesService,
+    private readonly purchaseImportService: PurchaseImportService,
+  ) {}
 
   // ─── SUMMARY KPI STATS ────────────────────────────────────────
 
@@ -57,6 +63,24 @@ export class PurchasesController {
     @Param('id') id: string,
   ) {
     return this.purchasesService.findOneReceipt(tenantId, id);
+  }
+
+  @Get('receipts/:id/source-file')
+  @RequirePermissions('inventory:view')
+  async downloadSourceFile(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.purchaseImportService.getSourceFile(tenantId, id);
+    const safeName = encodeURIComponent(file.fileName).replace(/'/g, '%27');
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${safeName}`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(Buffer.from(file.content));
   }
 
   @Post('receipts')

@@ -45,11 +45,22 @@ export class ProductionSettingsDto {
   estimatedCostMethod?: 'LAST' | 'AVERAGE';
 }
 
+export class PurchasesSettingsDto {
+  @IsOptional()
+  @IsBoolean()
+  allowWarehouseCreateProductsOnImport?: boolean;
+}
+
 export class UpdateCompanySettingsDto {
   @IsOptional()
   @ValidateNested()
   @Type(() => ProductionSettingsDto)
   production?: ProductionSettingsDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PurchasesSettingsDto)
+  purchases?: PurchasesSettingsDto;
 
   @IsOptional()
   @ValidateNested()

@@ -26,7 +26,7 @@ import { DataTable, type Column, type SortState } from '@/components/ui/list/Dat
 import { Pager } from '@/components/ui/list/Pager';
 import { DOCUMENT_PAGE_SIZE, listPageOf, pageFor, withPage, type PagedOrArray } from '@/lib/paged-list';
 import { Facts, PaidProgress, PreviewHead, SectionTitle } from '@/components/ui/list/Preview';
-import { CreditCard, Plus, RotateCcw, Truck, ExternalLink, FileText, Trash2 } from 'lucide-react';
+import { CreditCard, FileSpreadsheet, Plus, RotateCcw, Truck, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { PurchaseReceipt, PurchaseSummaryStats } from '@shared/types';
 import { PayPurchaseModal } from '@/components/purchases/PayPurchaseModal';
 import { CreateReturnModal } from '@/components/purchases/CreateReturnModal';
@@ -265,9 +265,14 @@ export default function PurchasesPage() {
         title={tIn('tovar_kirimi')}
         subtitle={ts('subtitle')}
         actions={
-          <Link href="/purchases/new" style={buttonStyle('primary')}>
-            <Plus size={18} aria-hidden /> {ts('newSale')}
-          </Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <Link href="/purchases/import" style={buttonStyle('secondary')}>
+              <FileSpreadsheet size={18} aria-hidden /> {tx('excelImport')}
+            </Link>
+            <Link href="/purchases/new" style={buttonStyle('primary')}>
+              <Plus size={18} aria-hidden /> {ts('newSale')}
+            </Link>
+          </div>
         }
       />
 
