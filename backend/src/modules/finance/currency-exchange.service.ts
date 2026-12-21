@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ExchangeRateSource, TransactionStatus } from '@prisma/client';
 import { PrismaService } from '../../common/prisma';
+import { assertTenantOwned } from '../../common/prisma/assert-tenant-owned';
 import { AccountsService } from '../accounting/accounts/accounts.service';
 import { JournalService } from '../accounting/journal/journal.service';
 import { DashboardCacheService } from '../dashboard/dashboard-cache.service';
@@ -137,7 +138,7 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
       });
       const saved = existing
         ? await this.prisma.exchangeRate.update({
-            where: { id: existing.id },
+            where: { id: existing.id, tenantId: null },
             data: { rate },
           })
         : await this.prisma.exchangeRate.create({
@@ -202,7 +203,7 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
     });
     const saved = existing
       ? await this.prisma.exchangeRate.update({
-          where: { id: existing.id },
+          where: { id: existing.id, tenantId },
           data: { rate },
         })
       : await this.prisma.exchangeRate.create({
@@ -304,6 +305,10 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
 
     const created = await this.prisma.$transaction(async (tx) => {
       await assertPeriodOpen(tx, tenantId, docDate, 'post');
+      await assertTenantOwned(tx, tenantId, {
+        cashAccount: [dto.fromAccountId, dto.toAccountId],
+        user: dto.responsibleUserId,
+      });
 
       const [fromAccount, toAccount] = await Promise.all([
         tx.cashAccount.findFirst({
@@ -423,11 +428,11 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
 
       // Atomic balance update
       await tx.cashAccount.update({
-        where: { id: fromAccount.id },
+        where: { id: fromAccount.id, tenantId },
         data: { balance: { decrement: requiredFrom } },
       });
       await tx.cashAccount.update({
-        where: { id: toAccount.id },
+        where: { id: toAccount.id, tenantId },
         data: { balance: { increment: deltaTo } },
       });
 
@@ -606,11 +611,11 @@ export class CurrencyExchangeService implements OnModuleInit, OnModuleDestroy {
       }
 
       await tx.cashAccount.update({
-        where: { id: existing.fromAccountId },
+        where: { id: existing.fromAccountId, tenantId },
         data: { balance: { increment: refundFrom } },
       });
       await tx.cashAccount.update({
-        where: { id: existing.toAccountId },
+        where: { id: existing.toAccountId, tenantId },
         data: { balance: { decrement: revertTo } },
       });
 

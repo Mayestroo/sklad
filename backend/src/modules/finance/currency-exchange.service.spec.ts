@@ -12,6 +12,9 @@ jest.mock('../../common/accounting-period/period-lock', () => ({
 jest.mock('../../common/sequences/document-sequence', () => ({
   nextDocumentNumber: jest.fn().mockResolvedValue('EX-2026-0001'),
 }));
+jest.mock('../../common/prisma/assert-tenant-owned', () => ({
+  assertTenantOwned: jest.fn().mockResolvedValue(undefined),
+}));
 
 function makeAccounts(usdBalance: number, uzsBalance = 0) {
   return {
@@ -106,11 +109,11 @@ describe('CurrencyExchangeService (TZ v1.2 section 14, Tests O/P/Q)', () => {
 
     expect(res.toAmount).toBe(12_700_000);
     expect(tx.cashAccount.update).toHaveBeenCalledWith({
-      where: { id: 'acc-usd' },
+      where: { id: 'acc-usd', tenantId: 't1' },
       data: { balance: { decrement: 1_000 } },
     });
     expect(tx.cashAccount.update).toHaveBeenCalledWith({
-      where: { id: 'acc-uzs' },
+      where: { id: 'acc-uzs', tenantId: 't1' },
       data: { balance: { increment: 12_700_000 } },
     });
     expect(journalService.createJournalEntry).toHaveBeenCalledTimes(1);
@@ -168,11 +171,11 @@ describe('CurrencyExchangeService (TZ v1.2 section 14, Tests O/P/Q)', () => {
     await service.cancel('t1', 'ex-1', 'u1');
 
     expect(tx.cashAccount.update).toHaveBeenCalledWith({
-      where: { id: 'acc-usd' },
+      where: { id: 'acc-usd', tenantId: 't1' },
       data: { balance: { increment: 1_000 } },
     });
     expect(tx.cashAccount.update).toHaveBeenCalledWith({
-      where: { id: 'acc-uzs' },
+      where: { id: 'acc-uzs', tenantId: 't1' },
       data: { balance: { decrement: 12_700_000 } },
     });
     expect(tx.currencyExchange.create).toHaveBeenCalledWith(
