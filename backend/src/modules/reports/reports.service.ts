@@ -21,6 +21,7 @@ import type {
 } from '../../../../shared/types/reports';
 import type { AuthenticatedUser } from '../../common/auth/request-context';
 import { PrismaService } from '../../common/prisma';
+import { assertTenantOwned } from '../../common/prisma/assert-tenant-owned';
 import { readCompanySettings } from '../../common/utils/company-settings';
 import { asJson } from '../../common/utils/json-column';
 import { AuditService } from '../audit/audit.service';
@@ -252,6 +253,12 @@ export class ReportsService {
     if (!def) throw new NotFoundException(`Unknown report: ${code}`);
     this.assertCanAccess(def, user);
 
+    await assertTenantOwned(this.prisma, tenantId, {
+      warehouse: dto.warehouseId,
+      counterparty: dto.counterpartyId,
+      user: dto.managerId,
+    });
+
     const report = await this.runner.run(tenantId, code, dto, user);
     if (dto.summaryTextOverride?.trim()) {
       report.summaryText = dto.summaryTextOverride.trim();
@@ -305,7 +312,7 @@ export class ReportsService {
           const key = `${tenantId}/jobs/${job.id}/${rendered.fileName}`;
           const stored = await this.storage.put(key, rendered.buffer);
           await this.prisma.reportExportJob.update({
-            where: { id: job.id },
+            where: { id: job.id, tenantId },
             data: {
               status: 'DONE',
               storageKey: stored.storageKey,
@@ -316,7 +323,7 @@ export class ReportsService {
           });
         } catch (err) {
           await this.prisma.reportExportJob.update({
-            where: { id: job.id },
+            where: { id: job.id, tenantId },
             data: {
               status: 'FAILED',
               errorMessage: err instanceof Error ? err.message : String(err),
@@ -402,6 +409,12 @@ export class ReportsService {
     const def = getReportDefinition(code);
     if (!def) throw new NotFoundException(`Unknown report: ${code}`);
     this.assertCanAccess(def, user);
+
+    await assertTenantOwned(this.prisma, tenantId, {
+      warehouse: dto.warehouseId,
+      counterparty: dto.counterpartyId,
+      user: dto.managerId,
+    });
 
     const report = await this.runner.run(tenantId, code, dto, user);
     if (dto.summaryTextOverride?.trim()) {
@@ -655,7 +668,7 @@ export class ReportsService {
     if (!rec) throw new NotFoundException('Archive report not found');
 
     const updated = await this.prisma.reportArchive.update({
-      where: { id: rec.id },
+      where: { id: rec.id, tenantId },
       data: { hiddenAt: new Date(), hiddenById: user.id },
     });
 
@@ -747,7 +760,7 @@ export class ReportsService {
     if (!link) throw new NotFoundException('Share link not found');
 
     const updated = await this.prisma.reportShareLink.update({
-      where: { id: link.id },
+      where: { id: link.id, tenantId },
       data: { revokedAt: new Date(), revokedById: user.id },
     });
 
@@ -795,7 +808,7 @@ export class ReportsService {
     }
 
     await this.prisma.reportShareLink.update({
-      where: { id: link.id },
+      where: { id: link.id, tenantId: link.tenantId },
       data: {
         viewCount: { increment: 1 },
         lastViewedAt: new Date(),
