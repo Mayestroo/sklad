@@ -126,6 +126,20 @@ const ALLOWED: Allowed[] = [
     reason:
       'Super-admin routes (JwtAuthGuard + SuperAdminGuard) work across tenants by design.',
   },
+  {
+    file: 'src/modules/reports/delivery/report-schedules.service.ts',
+    scope: 'ReportSchedulesService.tickDueSchedules',
+    query: 'ReportSchedule.findMany',
+    reason:
+      'Background cron ticker polls due schedules across all tenants; each schedule then runs strictly scoped to its own tenantId.',
+  },
+  {
+    file: 'src/modules/reports/reports.service.ts',
+    scope: 'ReportsService.readPublicShareLink',
+    query: 'ReportShareLink.findUnique',
+    reason:
+      'Public read-only share endpoint looks up a single 32-byte cryptographically random token before the tenant is known; enforces expiry, revocation, and optional password.',
+  },
 ];
 
 const isAllowed = (q: UnscopedQuery, a: Allowed) =>

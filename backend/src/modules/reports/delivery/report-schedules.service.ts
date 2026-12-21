@@ -194,7 +194,7 @@ export class ReportSchedulesService implements OnModuleInit, OnModuleDestroy {
 
     const nextCron = dto.cronRule ?? existing.cronRule;
     const updated = await this.prisma.reportSchedule.update({
-      where: { id: existing.id },
+      where: { id: existing.id, tenantId },
       data: {
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         ...(dto.cronRule ? { cronRule: dto.cronRule } : {}),
@@ -221,7 +221,9 @@ export class ReportSchedulesService implements OnModuleInit, OnModuleDestroy {
       where: { id, tenantId },
     });
     if (!existing) throw new NotFoundException('Schedule not found');
-    await this.prisma.reportSchedule.delete({ where: { id: existing.id } });
+    await this.prisma.reportSchedule.delete({
+      where: { id: existing.id, tenantId },
+    });
     await this.audit.logAction({
       tenantId,
       userId: user.id,
@@ -342,7 +344,7 @@ export class ReportSchedulesService implements OnModuleInit, OnModuleDestroy {
 
       const nextRunAt = computeNextRunAt(schedule.cronRule);
       await this.prisma.reportSchedule.update({
-        where: { id: schedule.id },
+        where: { id: schedule.id, tenantId: schedule.tenantId },
         data: {
           lastRunAt: new Date(),
           lastStatus: 'OK',
@@ -355,7 +357,7 @@ export class ReportSchedulesService implements OnModuleInit, OnModuleDestroy {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Schedule ${schedule.id} failed: ${message}`);
       await this.prisma.reportSchedule.update({
-        where: { id: schedule.id },
+        where: { id: schedule.id, tenantId: schedule.tenantId },
         data: {
           lastRunAt: new Date(),
           lastStatus: 'FAILED',
