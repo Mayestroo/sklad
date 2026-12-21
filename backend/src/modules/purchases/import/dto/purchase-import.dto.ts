@@ -263,3 +263,65 @@ export class SaveImportTemplateDto {
   @IsObject()
   synonyms?: Record<string, string>;
 }
+
+export class UpdateImportTemplateDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  headerRow?: number;
+
+  @IsOptional()
+  @IsString()
+  sheetName?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  columnMap?: Record<string, string>;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  nameTemplate?: string[];
+
+  @IsOptional()
+  @IsObject()
+  extraLabels?: Record<string, string>;
+
+  @IsOptional()
+  @IsString()
+  currency?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  vatIncluded?: boolean;
+
+  @IsOptional()
+  @IsString()
+  defaultUnit?: string | null;
+
+  @IsOptional()
+  @IsIn(['PRODUCT', 'RAW_MATERIAL'])
+  defaultProductType?: 'PRODUCT' | 'RAW_MATERIAL' | null;
+
+  @IsOptional()
+  @IsString()
+  categoryId?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  synonyms?: Record<string, string>;
+}
+
+export class UploadPurchaseImportDto {
+  @IsOptional()
+  @IsString()
+  supplierId?: string;
+
+  @IsOptional()
+  @IsString()
+  warehouseId?: string;
+}
