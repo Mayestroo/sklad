@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Put, Query, UseGuards } from '@nestjs/common';
-import type { DashboardSettings } from '../../../../shared/types/dashboard';
+import { UpdateDashboardSettingsDto } from './dto/update-dashboard-settings.dto';
 import { DashboardService } from './dashboard.service';
 import { DashboardSummaryService } from './dashboard-summary.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -44,7 +44,7 @@ export class DashboardController {
   @RequirePermissions('settings:edit')
   updateSettings(
     @CurrentTenant() tenantId: string,
-    @Body() body: Partial<DashboardSettings>,
+    @Body() body: UpdateDashboardSettingsDto,
   ) {
     return this.summaryService.updateSettings(tenantId, body);
   }
