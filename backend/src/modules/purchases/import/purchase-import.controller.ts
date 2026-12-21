@@ -33,6 +33,8 @@ import {
   SaveImportTemplateDto,
   UpdateImportMappingDto,
   UpdateImportRowDto,
+  UpdateImportTemplateDto,
+  UploadPurchaseImportDto,
 } from './dto/purchase-import.dto';
 
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
@@ -85,7 +87,7 @@ export class PurchaseImportController {
   async updateTemplate(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
-    @Body() dto: Partial<SaveImportTemplateDto>,
+    @Body() dto: UpdateImportTemplateDto,
   ) {
     return this.importService.updateTemplate(tenantId, id, dto);
   }
@@ -110,8 +112,7 @@ export class PurchaseImportController {
     @CurrentTenant() tenantId: string,
     @CurrentUser() user: AuthenticatedUser,
     @UploadedFile() file: Express.Multer.File,
-    @Body('supplierId') supplierId?: string,
-    @Body('warehouseId') warehouseId?: string,
+    @Body() dto: UploadPurchaseImportDto,
   ) {
     if (!file) {
       throw new BadRequestException('Fayl yuklanishi shart / Файл обязателен');
@@ -121,7 +122,7 @@ export class PurchaseImportController {
       user?.id,
       user?.roles,
       file,
-      { supplierId, warehouseId },
+      { supplierId: dto.supplierId, warehouseId: dto.warehouseId },
     );
   }
 

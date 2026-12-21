@@ -65,6 +65,7 @@ import type {
   SaveImportTemplateDto,
   UpdateImportMappingDto,
   UpdateImportRowDto,
+  UpdateImportTemplateDto,
 } from './dto/purchase-import.dto';
 
 const ASYNC_THRESHOLD_ROWS = 2000;
@@ -2133,6 +2134,7 @@ export class PurchaseImportService {
   async createTemplate(tenantId: string, dto: SaveImportTemplateDto) {
     await assertTenantOwned(this.prisma, tenantId, {
       counterparty: dto.supplierId,
+      category: dto.categoryId,
     });
     return this.prisma.purchaseImportTemplate.create({
       data: {
@@ -2157,13 +2159,18 @@ export class PurchaseImportService {
   async updateTemplate(
     tenantId: string,
     id: string,
-    dto: Partial<SaveImportTemplateDto>,
+    dto: UpdateImportTemplateDto,
   ) {
     const existing = await this.prisma.purchaseImportTemplate.findFirst({
       where: { tenantId, id },
     });
     if (!existing) {
       throw new NotFoundException('Shablon topilmadi / Шаблон не найден');
+    }
+    if (dto.categoryId) {
+      await assertTenantOwned(this.prisma, tenantId, {
+        category: dto.categoryId,
+      });
     }
     return this.prisma.purchaseImportTemplate.update({
       where: { tenantId, id },
