@@ -23,7 +23,8 @@ const BUSINESS_UTC_OFFSET_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CURRENCY_RANK: Readonly<Record<string, number>> = { UZS: 0, USD: 1 };
 
-export const roundMoney2 = (value: number): number => Math.round(value * 100) / 100;
+export const roundMoney2 = (value: number): number =>
+  Math.round(value * 100) / 100;
 
 /** Consistent display order required by TZ 3.4: UZS first, USD second, then alpha. */
 export function compareCurrencies(a: string, b: string): number {
@@ -65,23 +66,21 @@ export function resolveCurrencyPeriod(
       : defaultFromIso;
   const rawTo =
     toParam && /^\d{4}-\d{2}-\d{2}$/.test(toParam) ? toParam : defaultToIso;
-  const [fromIso, toIso] = rawFrom <= rawTo ? [rawFrom, rawTo] : [rawTo, rawFrom];
+  const [fromIso, toIso] =
+    rawFrom <= rawTo ? [rawFrom, rawTo] : [rawTo, rawFrom];
 
   const from = businessRangeStart(fromIso);
   const to = businessRangeEnd(toIso);
   const spanDays = Math.max(
     1,
     Math.round(
-      (Date.parse(`${toIso}T00:00:00Z`) -
-        Date.parse(`${fromIso}T00:00:00Z`)) /
+      (Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) /
         DAY_MS,
     ) + 1,
   );
 
   const prevToDate = new Date(Date.parse(`${fromIso}T00:00:00Z`) - DAY_MS);
-  const prevFromDate = new Date(
-    prevToDate.getTime() - (spanDays - 1) * DAY_MS,
-  );
+  const prevFromDate = new Date(prevToDate.getTime() - (spanDays - 1) * DAY_MS);
   const prevFromIso = prevFromDate.toISOString().slice(0, 10);
   const prevToIso = prevToDate.toISOString().slice(0, 10);
 
@@ -377,7 +376,9 @@ export async function aggregateProfitByCurrency(
       };
       const grossProfit = roundMoney2(c.revenue - c.cogs);
       const netProfit = roundMoney2(grossProfit - c.operatingExpense);
-      const prevNetProfit = roundMoney2(p.revenue - p.cogs - p.operatingExpense);
+      const prevNetProfit = roundMoney2(
+        p.revenue - p.cogs - p.operatingExpense,
+      );
       return {
         currency,
         revenue: roundMoney2(c.revenue),

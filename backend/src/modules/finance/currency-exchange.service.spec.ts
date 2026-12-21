@@ -60,9 +60,11 @@ function makeDeps(usdBalance: number, uzsBalance = 0) {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     account: {
-      findFirst: jest.fn().mockImplementation(({ where }) =>
-        Promise.resolve({ id: `gl-${where.code}`, code: where.code }),
-      ),
+      findFirst: jest
+        .fn()
+        .mockImplementation(({ where }) =>
+          Promise.resolve({ id: `gl-${where.code}`, code: where.code }),
+        ),
     },
   };
   const prisma = {
@@ -140,7 +142,10 @@ describe('CurrencyExchangeService (TZ v1.2 section 14, Tests O/P/Q)', () => {
   });
 
   it('reverses both accounts and posts storno on cancel (Test Q)', async () => {
-    const { service, tx, journalService, invalidateSpy, usd, uzs } = makeDeps(1_000, 12_700_000);
+    const { service, tx, journalService, invalidateSpy, usd, uzs } = makeDeps(
+      1_000,
+      12_700_000,
+    );
     tx.currencyExchange.findFirst.mockResolvedValue({
       id: 'ex-1',
       tenantId: 't1',
@@ -172,7 +177,10 @@ describe('CurrencyExchangeService (TZ v1.2 section 14, Tests O/P/Q)', () => {
     });
     expect(tx.currencyExchange.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ reversedOfId: 'ex-1', status: TransactionStatus.CANCELLED }),
+        data: expect.objectContaining({
+          reversedOfId: 'ex-1',
+          status: TransactionStatus.CANCELLED,
+        }),
       }),
     );
     expect(journalService.reverseEntriesForSource).toHaveBeenCalledWith(

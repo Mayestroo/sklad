@@ -81,13 +81,15 @@ describe('Dashboard ↔ Accounting consistency (Test G)', () => {
     const makePrisma = () => ({
       cashAccount: { findMany: jest.fn().mockResolvedValue(accounts) },
       financeTransaction: {
-        findMany: jest.fn().mockImplementation(({ where }) =>
-          Promise.resolve(
-            where.direction === 'EXPENSE'
-              ? transactions.filter((t) => t.direction === 'EXPENSE')
-              : transactions,
+        findMany: jest
+          .fn()
+          .mockImplementation(({ where }) =>
+            Promise.resolve(
+              where.direction === 'EXPENSE'
+                ? transactions.filter((t) => t.direction === 'EXPENSE')
+                : transactions,
+            ),
           ),
-        ),
       },
       salesInvoice: {
         findMany: jest.fn().mockImplementation(({ where }) => {

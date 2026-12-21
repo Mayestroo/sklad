@@ -177,7 +177,8 @@ export class DashboardSummaryService {
           ? Math.round(d.overdueCustomerDays)
           : OVERDUE_CUSTOMER_DAYS,
       upcomingSupplierDays:
-        typeof d?.upcomingSupplierDays === 'number' && d.upcomingSupplierDays > 0
+        typeof d?.upcomingSupplierDays === 'number' &&
+        d.upcomingSupplierDays > 0
           ? Math.round(d.upcomingSupplierDays)
           : 3,
       showUzsEquivalentTooltip: d?.showUzsEquivalentTooltip ?? true,
@@ -193,14 +194,25 @@ export class DashboardSummaryService {
       select: { settings: true },
     });
     const current = (company?.settings as Record<string, unknown> | null) ?? {};
-    const prevDash = (current.dashboard as Record<string, unknown> | undefined) ?? {};
+    const prevDash =
+      (current.dashboard as Record<string, unknown> | undefined) ?? {};
     const nextDash = {
       ...prevDash,
       ...(patch.overdueCustomerDays !== undefined
-        ? { overdueCustomerDays: Math.max(1, Math.min(365, Math.round(patch.overdueCustomerDays))) }
+        ? {
+            overdueCustomerDays: Math.max(
+              1,
+              Math.min(365, Math.round(patch.overdueCustomerDays)),
+            ),
+          }
         : {}),
       ...(patch.upcomingSupplierDays !== undefined
-        ? { upcomingSupplierDays: Math.max(1, Math.min(90, Math.round(patch.upcomingSupplierDays))) }
+        ? {
+            upcomingSupplierDays: Math.max(
+              1,
+              Math.min(90, Math.round(patch.upcomingSupplierDays)),
+            ),
+          }
         : {}),
       ...(patch.showUzsEquivalentTooltip !== undefined
         ? { showUzsEquivalentTooltip: Boolean(patch.showUzsEquivalentTooltip) }
@@ -458,7 +470,11 @@ export class DashboardSummaryService {
     );
     const upcomingSupplierCutoff = new Date(
       now.getTime() -
-        Math.max(1, UPCOMING_SUPPLIER_LOOKAHEAD_DAYS - settings.upcomingSupplierDays) * DAY_MS,
+        Math.max(
+          1,
+          UPCOMING_SUPPLIER_LOOKAHEAD_DAYS - settings.upcomingSupplierDays,
+        ) *
+          DAY_MS,
     );
 
     const items: DashboardAttentionItem[] = [];
@@ -641,9 +657,7 @@ export class DashboardSummaryService {
           .then(async (docs) => {
             if (docs.length === 0) return;
             const productIds = Array.from(
-              new Set(
-                docs.flatMap((d) => d.materials.map((m) => m.productId)),
-              ),
+              new Set(docs.flatMap((d) => d.materials.map((m) => m.productId))),
             );
             if (productIds.length === 0) return;
             const levels = await this.prisma.stockLevel.findMany({
