@@ -198,7 +198,14 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           editCostCurrency === LEDGER_CURRENCY ? '1' : editCostRate > 0 ? String(editCostRate) : '',
         );
         setSellingPrice(productToEdit.salePrice !== undefined ? String(productToEdit.salePrice) : '');
-        setSalePriceCurrency(productToEdit.salePriceCurrency || '');
+        const defaultFinishedSaleCur =
+          productToEdit.type === 'FINISHED_PRODUCT' &&
+          Number(productToEdit.salePrice ?? 0) === 0 &&
+          !productToEdit.salePriceCurrency &&
+          productToEdit.costPriceCurrency
+            ? productToEdit.costPriceCurrency
+            : '';
+        setSalePriceCurrency(productToEdit.salePriceCurrency || defaultFinishedSaleCur);
         setMinStockAlert(productToEdit.minStockAlert !== undefined ? String(productToEdit.minStockAlert) : '0');
         setIsSemiFinished(Boolean(productToEdit.isSemiFinished));
         setUnitRows((productToEdit.units ?? []).map((u) => ({ key: ++unitRowKey, name: u.name, factor: String(Number(u.factor)) })));
@@ -720,12 +727,16 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
               <label htmlFor="finished-cost" style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
                 {tr('tannarx')}
               </label>
-              {/* TZ 3.3: read-only, grey, with the reason (11.5). */}
+              {/* TZ 3.3: read-only, grey, in its real native currency with the reason (11.5). */}
               <input
                 id="finished-cost"
                 readOnly
                 aria-readonly="true"
-                value={formatCurrency(Number(productToEdit?.costPrice ?? 0), locale, LEDGER_CURRENCY)}
+                value={formatCurrency(
+                  Number(productToEdit?.costPrice ?? 0),
+                  locale,
+                  productToEdit?.costPriceCurrency || LEDGER_CURRENCY,
+                )}
                 style={{ width: '100%', minHeight: 40, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', cursor: 'not-allowed' }}
               />
               <div style={{ marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
@@ -809,6 +820,68 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
                     placeholder={tr('valyutaniTanlang')}
                   />
                 </div>
+                {(() => {
+                  if (!isFinished || !hasCalculatedCost) return null;
+                  const costCur = productToEdit?.costPriceCurrency || LEDGER_CURRENCY;
+                  const costVal = Number(productToEdit?.costPrice ?? 0);
+                  const saleVal = Number(sellingPrice);
+                  if (salePriceCurrency && salePriceCurrency !== costCur) {
+                    return (
+                      <div
+                        role="status"
+                        style={{
+                          marginTop: 6,
+                          padding: '6px 8px',
+                          borderRadius: 'var(--radius-sm)',
+                          backgroundColor: 'var(--color-warning-50)',
+                          color: 'var(--color-warning-700)',
+                          fontSize: 'var(--text-xs)',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <div>{tr('valyutaMosEmas', { costCur, saleCur: salePriceCurrency })}</div>
+                        <button
+                          type="button"
+                          onClick={() => setSalePriceCurrency(costCur)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            marginTop: 4,
+                            color: 'var(--color-primary-700)',
+                            fontWeight: 600,
+                            fontSize: 'var(--text-xs)',
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          {tr('valyutaniTannarxgaMoslash', { costCur })}
+                        </button>
+                      </div>
+                    );
+                  }
+                  if (salePriceCurrency === costCur && saleVal > 0 && costVal > 0) {
+                    const diff = saleVal - costVal;
+                    const pct = ((diff / costVal) * 100).toFixed(1);
+                    const below = diff < 0;
+                    return (
+                      <div
+                        style={{
+                          marginTop: 6,
+                          fontSize: 'var(--text-xs)',
+                          fontWeight: 600,
+                          color: below ? 'var(--color-error-700)' : 'var(--color-success-700)',
+                        }}
+                        className="tabular-nums"
+                      >
+                        {below
+                          ? tr('tannarxdanArzon', { diff: formatCurrency(Math.abs(diff), locale, costCur) })
+                          : tr('foydaMargin', { diff: formatCurrency(diff, locale, costCur), pct })}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
               </>
             )}
           </div>

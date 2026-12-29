@@ -154,6 +154,29 @@ describe("CreateProductDrawer finished product (TZ Ishlab chiqarish 3.2, 3.3)", 
     expect((screen.getByLabelText("Sotish narxi") as HTMLInputElement).readOnly).toBe(false);
   });
 
+  it("displays finished product cost in its real USD currency and warns on currency mismatch", async () => {
+    renderPage(
+      <CreateProductDrawer
+        isOpen
+        onClose={vi.fn()}
+        productToEdit={{
+          id: "fp-usd",
+          name: "LED chiroq",
+          type: "FINISHED_PRODUCT",
+          costPrice: 9.5,
+          costPriceCurrency: "USD",
+          costSource: "PRODUCTION_ACTUAL",
+          salePrice: 20,
+          salePriceCurrency: "UZS",
+        }}
+      />,
+    );
+    expect((screen.getByLabelText("Tannarx") as HTMLInputElement).value).toMatch(/9[,.]50\sUSD/);
+    expect(screen.getByText(/tannarx USD da, sotish narxi UZS da/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "USD ga o‘tkazish" }));
+    expect(await screen.findByText(/Foyda: \+10[,.]50\sUSD/)).toBeTruthy();
+  });
+
   it("warns about a product with the same name and shows its SKU", async () => {
     apiFetch.mockImplementation(async (url: string) =>
       String(url).startsWith("/inventory/products/name-check")
