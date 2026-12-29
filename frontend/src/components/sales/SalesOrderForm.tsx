@@ -42,7 +42,9 @@ import { OrderPickListModal } from './OrderPickListModal';
 import { OrderDeliveryNoteModal } from './OrderDeliveryNoteModal';
 import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
 import { CreateWarehouseDrawer } from '@/components/warehouses/CreateWarehouseDrawer';
-import { useDocumentDropdowns, CounterpartyDropdownItem, WarehouseDropdownItem } from '@/hooks/useDocumentDropdowns';
+import { useDocumentDropdowns, CounterpartyDropdownItem, ProductDropdownItem, WarehouseDropdownItem } from '@/hooks/useDocumentDropdowns';
+import { useInvalidateApi } from '@/lib/query/useApiQuery';
+import { CreateProductDrawer } from '@/components/products/CreateProductDrawer';
 import { OrderGeneralInfo } from './order-form/OrderGeneralInfo';
 import { OrderItemsTable, OrderItemRow } from './order-form/OrderItemsTable';
 import { OrderTotalsSummary } from './order-form/OrderTotalsSummary';
@@ -79,16 +81,22 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     company?.settings?.sales?.allowSellerPriceOverride !== false;
 
   // Cached Dropdown Hook
+  const invalidateApi = useInvalidateApi();
   const {
     counterparties: initialCounterparties,
-    products,
+    products: initialProducts,
     sellers,
     warehouses: initialWarehouses,
   } = useDocumentDropdowns();
 
-  // Local state for dynamically added counterparties/warehouses from drawers
+  // Local state for dynamically added counterparties/warehouses/products from drawers
   const [addedCounterparties, setAddedCounterparties] = useState<CounterpartyDropdownItem[]>([]);
   const [addedWarehouses, setAddedWarehouses] = useState<WarehouseDropdownItem[]>([]);
+  const [addedProducts, setAddedProducts] = useState<ProductDropdownItem[]>([]);
+  const products = useMemo(
+    () => [...addedProducts.filter((a) => !initialProducts.some((p) => p.id === a.id)), ...initialProducts],
+    [addedProducts, initialProducts],
+  );
   const counterparties = useMemo(
     () => [...addedCounterparties.filter((a) => !initialCounterparties.some((c) => c.id === a.id)), ...initialCounterparties],
     [addedCounterparties, initialCounterparties],
@@ -156,6 +164,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   // Quick Add Drawers
   const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
   const [isQuickWarehouseOpen, setIsQuickWarehouseOpen] = useState(false);
+  const [quickProductRow, setQuickProductRow] = useState<number | null>(null);
 
   // Modals
   const [isPayOpen, setIsPayOpen] = useState(false);
@@ -190,6 +199,44 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     markDirty();
     setAddedWarehouses((prev) => [newWarehouse, ...prev]);
     setWarehouseId(newWarehouse.id);
+  };
+
+  /** A product created from a row's dropdown is loaded and put on that row. */
+  const handleProductAdded = async (newProduct: { id: string }) => {
+    const row = quickProductRow;
+    setQuickProductRow(null);
+    let created: ProductDropdownItem | null = null;
+    if (token && company?.id) {
+      try {
+        created = await apiFetch<ProductDropdownItem>(`/inventory/products/${newProduct.id}`, {
+          token,
+          tenantId: company.id,
+          locale,
+        });
+      } catch {
+        created = null;
+      }
+    }
+    if (created) {
+      const added = created;
+      setAddedProducts((prev) => [added, ...prev.filter((p) => p.id !== added.id)]);
+    }
+    await invalidateApi('/inventory/products');
+    if (row === null) return;
+    markDirty();
+    const unitPrice = created
+      ? convertSalePriceToDocumentCurrency(
+          Number(created.salePrice) || 0,
+          created.salePriceCurrency,
+          currency,
+          Number(exchangeRate),
+        ) ?? 0
+      : 0;
+    setItems((prev) =>
+      prev.map((item, i) =>
+        i === row ? { ...item, productId: newProduct.id, unitPrice, vatRate: 0 } : item,
+      ),
+    );
   };
 
   // Calculations
@@ -928,6 +975,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         onItemChange={handleItemChange}
         onAddItem={addItemRow}
         onRemoveItem={removeItemRow}
+        onQuickProductOpen={(rowIdx) => setQuickProductRow(rowIdx)}
       />
       </div>
 
@@ -1000,6 +1048,16 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         onClose={() => setIsQuickWarehouseOpen(false)}
         onSuccess={handleWarehouseAdded}
       />
+
+      {quickProductRow !== null && (
+        <CreateProductDrawer
+          isOpen={quickProductRow !== null}
+          onClose={() => setQuickProductRow(null)}
+          onSuccess={(created) => {
+            void handleProductAdded(created);
+          }}
+        />
+      )}
 
       {currentOrderData && (
         <>
