@@ -108,6 +108,13 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   const [unitRows, setUnitRows] = useState<UnitRow[]>([]);
   const [duplicates, setDuplicates] = useState<string[]>([]);
   const isFinished = itemType === 'FINISHED_PRODUCT';
+  const hasCalculatedCost =
+    isEdit &&
+    productToEdit?.type === 'FINISHED_PRODUCT' &&
+    (productToEdit?.costSource === 'RECIPE_ESTIMATE' ||
+      productToEdit?.costSource === 'PRODUCTION_ACTUAL') &&
+    Number(productToEdit?.costPrice ?? 0) > 0;
+  const isSalePriceLocked = isFinished && !hasCalculatedCost;
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -253,7 +260,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       setError(tr('nomKiritilishiShart'));
       return;
     }
-    if (Number(sellingPrice) > 0 && !salePriceCurrency) {
+    if (!isSalePriceLocked && Number(sellingPrice) > 0 && !salePriceCurrency) {
       setError(tr('sotishNarxiValyutasiniTanlang'));
       return;
     }
@@ -310,8 +317,9 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           minStockAlert: Number(minStockAlert) || 0,
           isSemiFinished: isFinished ? isSemiFinished : false,
           units,
-          // TZ 3.3: a finished product's cost is never typed in.
+          // TZ 3.3: a finished product's cost is never typed in; its sale price is set after cost is calculated.
           ...(isFinished ? { costPrice: undefined, costPriceCurrency: undefined, costPriceExchangeRate: undefined } : {}),
+          ...(isSalePriceLocked ? { salePrice: undefined, salePriceCurrency: undefined } : {}),
         };
         res = await apiFetch(`/inventory/products/${productToEdit.id}`, {
           method: 'PUT',
@@ -339,8 +347,9 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           minStockAlert: Number(minStockAlert) || 0,
           isSemiFinished: isFinished ? isSemiFinished : false,
           units,
-          // TZ 3.3: a finished product's cost is never typed in.
+          // TZ 3.3: a finished product's cost is never typed in; its sale price is set after cost is calculated.
           ...(isFinished ? { costPrice: undefined, costPriceCurrency: undefined, costPriceExchangeRate: undefined } : {}),
+          ...(isSalePriceLocked ? { salePrice: undefined, salePriceCurrency: undefined } : {}),
         };
 
         res = await apiFetch('/inventory/products', {
@@ -763,23 +772,45 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           )}
 
           <div>
-            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+            <label htmlFor={isSalePriceLocked ? 'finished-sale-price' : undefined} style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
               {tr('sotishNarxiIxtiyoriy')}
             </label>
-            <MoneyInput
-              aria-label={tr('sotishNarxi')}
-              value={sellingPrice}
-              onValueChange={setSellingPrice}
-            />
-            <div style={{ marginTop: 'var(--space-2)' }}>
-              <Select
-                label={tr('sotishNarxiValyutasi')}
-                options={CURRENCY_OPTIONS}
-                value={salePriceCurrency}
-                onChange={setSalePriceCurrency}
-                placeholder={tr('valyutaniTanlang')}
-              />
-            </div>
+            {isSalePriceLocked ? (
+              <>
+                <input
+                  id="finished-sale-price"
+                  readOnly
+                  aria-readonly="true"
+                  aria-label={tr('sotishNarxi')}
+                  value={
+                    Number(productToEdit?.salePrice ?? 0) > 0 && productToEdit?.salePriceCurrency
+                      ? formatCurrency(Number(productToEdit.salePrice), locale, productToEdit.salePriceCurrency)
+                      : '—'
+                  }
+                  style={{ width: '100%', minHeight: 40, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', cursor: 'not-allowed' }}
+                />
+                <div style={{ marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  {tr('sotishNarxiTannarxdanKeyin')}
+                </div>
+              </>
+            ) : (
+              <>
+                <MoneyInput
+                  aria-label={tr('sotishNarxi')}
+                  value={sellingPrice}
+                  onValueChange={setSellingPrice}
+                />
+                <div style={{ marginTop: 'var(--space-2)' }}>
+                  <Select
+                    label={tr('sotishNarxiValyutasi')}
+                    options={CURRENCY_OPTIONS}
+                    value={salePriceCurrency}
+                    onChange={setSalePriceCurrency}
+                    placeholder={tr('valyutaniTanlang')}
+                  />
+                </div>
+              </>
+            )}
           </div>
         </div>
 

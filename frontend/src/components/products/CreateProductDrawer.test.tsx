@@ -121,6 +121,9 @@ describe("CreateProductDrawer finished product (TZ Ishlab chiqarish 3.2, 3.3)", 
     expect(screen.queryByText("Xarid tannarxi valyutasi")).toBeNull();
     expect(screen.queryByLabelText("Soni *")).toBeNull();
     expect(screen.getByText("Retseptura va ishlab chiqarishdan avtomatik hisoblanadi")).toBeTruthy();
+    expect(screen.getByText("Tannarx hisoblangandan keyin qo‘yiladi (avval retseptura yarating yoki ishlab chiqarishni yakunlang)")).toBeTruthy();
+    expect(screen.queryByText("Sotish narxi valyutasi")).toBeNull();
+    expect((screen.getByLabelText("Sotish narxi") as HTMLInputElement).readOnly).toBe(true);
 
     fireEvent.click(screen.getByText("Yarim tayyor mahsulot"));
     fireEvent.click(screen.getByText("Mahsulotni saqlash"));
@@ -128,6 +131,27 @@ describe("CreateProductDrawer finished product (TZ Ishlab chiqarish 3.2, 3.3)", 
     const body = postedProductBodies()[0];
     expect(body).toMatchObject({ type: "FINISHED_PRODUCT", isSemiFinished: true });
     expect(body.costPrice).toBeUndefined();
+    expect(body.salePrice).toBeUndefined();
+  });
+
+  it("unlocks sale price once a finished product has calculated cost", async () => {
+    renderPage(
+      <CreateProductDrawer
+        isOpen
+        onClose={vi.fn()}
+        productToEdit={{
+          id: "fp-1",
+          name: "LED chiroq",
+          type: "FINISHED_PRODUCT",
+          costPrice: 12000,
+          costSource: "RECIPE_ESTIMATE",
+          salePrice: 0,
+          salePriceCurrency: "UZS",
+        }}
+      />,
+    );
+    expect(screen.getByText("Sotish narxi valyutasi")).toBeTruthy();
+    expect((screen.getByLabelText("Sotish narxi") as HTMLInputElement).readOnly).toBe(false);
   });
 
   it("warns about a product with the same name and shows its SKU", async () => {
