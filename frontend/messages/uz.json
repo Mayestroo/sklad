@@ -914,7 +914,18 @@
       "sigWarehouses": "Omborlar",
       "searchPh": "Nomi, SKU yoki shtrix-kod",
       "shownOf": "{total} tadan {shown} tasi ko‘rsatilmoqda",
-      "showMore": "Yana ko‘rsatish"
+      "showMore": "Yana ko‘rsatish",
+      "byWarehouseCol": "Omborlar bo‘yicha",
+      "inWarehousesCount": "{count} ta omborda",
+      "moreWarehouses": "+{count} ta ombor",
+      "viewAllWarehouses": "Hammasi ({count})",
+      "viewByWarehouse": "Omborlar kesimida ko‘rish",
+      "drawerSubtitle": "Jami {count} ta ombor · {active} tasida qoldiq bor",
+      "drawerSearchPh": "Ombor nomi yoki manzili bo‘yicha qidirish...",
+      "filterAllWarehouses": "Barchasi ({count})",
+      "filterInStockWarehouses": "Bor ({count})",
+      "drawerEmpty": "Bu filtr bo‘yicha ombor topilmadi",
+      "transferAction": "Omborlararo ko‘chirish"
     },
     "invdocs": {
       "startTitle": "Nima qilmoqchisiz?",

@@ -914,7 +914,18 @@
       "sigWarehouses": "Склады",
       "searchPh": "Название, SKU или штрихкод",
       "shownOf": "Показано {shown} из {total}",
-      "showMore": "Показать ещё"
+      "showMore": "Показать ещё",
+      "byWarehouseCol": "По складам",
+      "inWarehousesCount": "На {count} складах",
+      "moreWarehouses": "+{count} складов",
+      "viewAllWarehouses": "Все ({count})",
+      "viewByWarehouse": "Посмотреть по складам",
+      "drawerSubtitle": "Всего складов: {count} · с остатком: {active}",
+      "drawerSearchPh": "Поиск по названию или адресу склада...",
+      "filterAllWarehouses": "Все ({count})",
+      "filterInStockWarehouses": "Есть ({count})",
+      "drawerEmpty": "По этому фильтру склады не найдены",
+      "transferAction": "Перемещение между складами"
     },
     "invdocs": {
       "startTitle": "Что нужно сделать?",
