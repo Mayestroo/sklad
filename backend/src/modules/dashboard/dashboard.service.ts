@@ -388,6 +388,7 @@ export class DashboardService {
         unitOfMeasure: string;
         totalQuantity: number;
         totalRevenue: number;
+        revenueByCurrency: Map<string, number>;
       }
     >();
     for (const item of items) {
@@ -401,14 +402,21 @@ export class DashboardService {
           unitOfMeasure: p.unitOfMeasure,
           totalQuantity: 0,
           totalRevenue: 0,
+          revenueByCurrency: new Map(),
         };
         byProduct.set(p.id, row);
       }
+      const lineAmount = Number(item.totalPrice);
+      const currency = item.invoice.currency;
       row.totalQuantity += Number(item.quantity);
       row.totalRevenue += convertAmountToUzs(
-        Number(item.totalPrice),
-        item.invoice.currency,
+        lineAmount,
+        currency,
         Number(item.invoice.exchangeRate),
+      );
+      row.revenueByCurrency.set(
+        currency,
+        (row.revenueByCurrency.get(currency) ?? 0) + lineAmount,
       );
     }
 
@@ -419,9 +427,25 @@ export class DashboardService {
       )
       .slice(0, limit)
       .map((row) => ({
-        ...row,
+        productId: row.productId,
+        productName: row.productName,
+        sku: row.sku,
+        unitOfMeasure: row.unitOfMeasure,
+        totalQuantity: Math.round(row.totalQuantity * 1000) / 1000,
         currency: LEDGER_CURRENCY,
         totalRevenue: Math.round(row.totalRevenue * 100) / 100,
+        revenueByCurrency: Array.from(row.revenueByCurrency.entries())
+          .sort(([a], [b]) =>
+            a === LEDGER_CURRENCY
+              ? -1
+              : b === LEDGER_CURRENCY
+                ? 1
+                : a.localeCompare(b),
+          )
+          .map(([currency, amount]) => ({
+            currency,
+            amount: Math.round(amount * 100) / 100,
+          })),
       }));
   }
 

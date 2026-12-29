@@ -300,7 +300,11 @@ export default function AnalyticsPage() {
                           </td>
                           <td data-label={tx('artikul')} style={{ padding: '8px 12px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{p.sku || '—'}</td>
                           <td data-label={tx('sotildi')} style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{p.totalQuantity} {unitLabel(p.unitOfMeasure, locale)}</td>
-                          <td data-label={tx('tushum')} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(p.totalRevenue, locale, p.currency)}</td>
+                          <td data-label={tx('tushum')} style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">
+                            {p.revenueByCurrency && p.revenueByCurrency.length > 0
+                              ? p.revenueByCurrency.map((row) => formatCurrency(row.amount, locale, row.currency)).join(' · ')
+                              : formatCurrency(p.totalRevenue, locale, p.currency)}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -325,7 +329,13 @@ export default function AnalyticsPage() {
                             {client.inn ? ` · ${tx('stir')} ${client.inn}` : ''}
                           </div>
                         </div>
-                        <div style={{ fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap' }} className="tabular-nums">{formatCurrency(client.totalSpent, locale, client.currency)}</div>
+                        <div style={{ fontWeight: 'var(--font-semibold)', whiteSpace: 'nowrap', textAlign: 'right' }} className="tabular-nums">
+                          {client.spentByCurrency && client.spentByCurrency.length > 0
+                            ? client.spentByCurrency.map((row) => (
+                                <div key={row.currency}>{formatCurrency(row.amount, locale, row.currency)}</div>
+                              ))
+                            : formatCurrency(client.totalSpent, locale, client.currency)}
+                        </div>
                       </li>
                     ))}
                   </ol>

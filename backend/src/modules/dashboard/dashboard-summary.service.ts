@@ -41,6 +41,8 @@ import type {
   DashboardSummaryResponse,
   DashboardWidgetResult,
 } from '../../../../shared/types/dashboard';
+import type { TopProductItem } from '../../../../shared/types/analytics';
+import { convertAmountToUzs } from '../../common/utils/transaction-exchange-rate';
 import { DashboardCacheService } from './dashboard-cache.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -250,6 +252,7 @@ export class DashboardSummaryService {
       debts,
       attention,
       dynamics,
+      topProducts,
       recentActivity,
       onboarding,
       latestRateDoc,
@@ -284,6 +287,11 @@ export class DashboardSummaryService {
               period,
               access.dynamicsIncludePurchases,
             ),
+          )
+        : Promise.resolve(null),
+      access.sales
+        ? this.runWidget('topProducts', () =>
+            this.buildTopProducts(tenantId, period),
           )
         : Promise.resolve(null),
       access.recentActivity
@@ -326,6 +334,7 @@ export class DashboardSummaryService {
         debts,
         attention,
         dynamics,
+        topProducts,
         recentActivity,
         onboarding,
       },
@@ -860,7 +869,96 @@ export class DashboardSummaryService {
     });
   }
 
-  // ─── Widget 8: Onboarding Checklist (TZ 8.5) ─────────────────────
+  // ─── Widget 8: Top Products (native currencies, ranked by UZS eq.) ─
+
+  private async buildTopProducts(
+    tenantId: string,
+    period: PeriodBounds,
+    limit = 5,
+  ): Promise<TopProductItem[]> {
+    const items = await this.prisma.salesInvoiceItem.findMany({
+      where: {
+        invoice: {
+          tenantId,
+          status: SalesDocStatus.POSTED,
+          invoiceDate: { gte: period.from, lte: period.to },
+        },
+      },
+      select: {
+        quantity: true,
+        totalPrice: true,
+        invoice: { select: { currency: true, exchangeRate: true } },
+        product: {
+          select: { id: true, name: true, sku: true, unitOfMeasure: true },
+        },
+      },
+    });
+
+    const byProduct = new Map<
+      string,
+      {
+        productId: string;
+        productName: { uz: string; ru: string };
+        sku: string;
+        unitOfMeasure: string;
+        totalQuantity: number;
+        totalRevenueUzs: number;
+        revenueByCurrency: Map<string, number>;
+      }
+    >();
+
+    for (const item of items) {
+      const p = item.product;
+      if (!p) continue;
+      let row = byProduct.get(p.id);
+      if (!row) {
+        row = {
+          productId: p.id,
+          productName: p.name as { uz: string; ru: string },
+          sku: p.sku,
+          unitOfMeasure: p.unitOfMeasure,
+          totalQuantity: 0,
+          totalRevenueUzs: 0,
+          revenueByCurrency: new Map(),
+        };
+        byProduct.set(p.id, row);
+      }
+      const lineAmount = Number(item.totalPrice);
+      const currency = item.invoice.currency;
+      row.totalQuantity += Number(item.quantity);
+      row.totalRevenueUzs += convertAmountToUzs(
+        lineAmount,
+        currency,
+        Number(item.invoice.exchangeRate),
+      );
+      row.revenueByCurrency.set(
+        currency,
+        (row.revenueByCurrency.get(currency) ?? 0) + lineAmount,
+      );
+    }
+
+    return Array.from(byProduct.values())
+      .sort(
+        (a, b) =>
+          b.totalRevenueUzs - a.totalRevenueUzs ||
+          b.totalQuantity - a.totalQuantity,
+      )
+      .slice(0, limit)
+      .map((row) => ({
+        productId: row.productId,
+        productName: row.productName,
+        sku: row.sku,
+        unitOfMeasure: row.unitOfMeasure,
+        totalQuantity: Math.round(row.totalQuantity * 1000) / 1000,
+        currency: LEDGER_CURRENCY,
+        totalRevenue: round2(row.totalRevenueUzs),
+        revenueByCurrency: Array.from(row.revenueByCurrency.entries())
+          .sort(([a], [b]) => compareCurrencies(a, b))
+          .map(([currency, amount]) => ({ currency, amount: round2(amount) })),
+      }));
+  }
+
+  // ─── Widget 9: Onboarding Checklist (TZ 8.5) ─────────────────────
 
   private async buildOnboarding(
     tenantId: string,

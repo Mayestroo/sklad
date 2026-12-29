@@ -669,7 +669,7 @@
       "period": "Период",
       "allCounterparties": "Все контрагенты",
       "topProductsTitle": "Самые продаваемые товары",
-      "topProductsHint": "Топ-5 по выручке за период, в пересчёте на сумы",
+      "topProductsHint": "Топ-5 по выручке за период, в исходной валюте",
       "noTopProducts": "За этот период продаж нет",
       "allAnalytics": "Вся аналитика",
       "refreshedLive": "Главная страница обновлена"

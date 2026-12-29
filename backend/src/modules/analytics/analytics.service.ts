@@ -329,6 +329,7 @@ export class AnalyticsService {
         unitOfMeasure: string;
         totalQuantity: number;
         totalRevenue: number;
+        revenueByCurrency: Map<string, number>;
       }
     > = {};
 
@@ -342,18 +343,38 @@ export class AnalyticsService {
         unitOfMeasure: p.unitOfMeasure,
         totalQuantity: 0,
         totalRevenue: 0,
+        revenueByCurrency: new Map(),
       };
+      const lineAmount = Number(item.totalPrice);
+      const currency = item.invoice.currency;
       prodMap[p.id].totalQuantity += Number(item.quantity);
       prodMap[p.id].totalRevenue += item.revenueUzs;
+      prodMap[p.id].revenueByCurrency.set(
+        currency,
+        (prodMap[p.id].revenueByCurrency.get(currency) ?? 0) + lineAmount,
+      );
     }
 
     return Object.values(prodMap)
       .sort((a, b) => b.totalRevenue - a.totalRevenue)
       .slice(0, limit)
       .map((p) => ({
-        ...p,
+        productId: p.productId,
+        productName: p.productName,
+        sku: p.sku,
+        unitOfMeasure: p.unitOfMeasure,
+        totalQuantity: Math.round(p.totalQuantity * 1000) / 1000,
         currency: LEDGER_CURRENCY,
         totalRevenue: round2(p.totalRevenue),
+        revenueByCurrency: Array.from(p.revenueByCurrency.entries())
+          .sort(([a], [b]) =>
+            a === LEDGER_CURRENCY
+              ? -1
+              : b === LEDGER_CURRENCY
+                ? 1
+                : a.localeCompare(b),
+          )
+          .map(([currency, amount]) => ({ currency, amount: round2(amount) })),
       }));
   }
 
@@ -368,6 +389,7 @@ export class AnalyticsService {
         inn: string | null;
         totalSpent: number;
         invoiceCount: number;
+        spentByCurrency: Map<string, number>;
       }
     > = {};
 
@@ -380,18 +402,36 @@ export class AnalyticsService {
         inn: c.inn,
         totalSpent: 0,
         invoiceCount: 0,
+        spentByCurrency: new Map(),
       };
-      clientMap[c.id].totalSpent += Number(inv.totalAmount) * inv.rate;
+      const amount = Number(inv.totalAmount);
+      clientMap[c.id].totalSpent += amount * inv.rate;
       clientMap[c.id].invoiceCount += 1;
+      clientMap[c.id].spentByCurrency.set(
+        inv.currency,
+        (clientMap[c.id].spentByCurrency.get(inv.currency) ?? 0) + amount,
+      );
     }
 
     return Object.values(clientMap)
       .sort((a, b) => b.totalSpent - a.totalSpent)
       .slice(0, limit)
       .map((c) => ({
-        ...c,
+        counterpartyId: c.counterpartyId,
+        name: c.name,
+        inn: c.inn,
+        invoiceCount: c.invoiceCount,
         currency: LEDGER_CURRENCY,
         totalSpent: round2(c.totalSpent),
+        spentByCurrency: Array.from(c.spentByCurrency.entries())
+          .sort(([a], [b]) =>
+            a === LEDGER_CURRENCY
+              ? -1
+              : b === LEDGER_CURRENCY
+                ? 1
+                : a.localeCompare(b),
+          )
+          .map(([currency, amount]) => ({ currency, amount: round2(amount) })),
       }));
   }
 

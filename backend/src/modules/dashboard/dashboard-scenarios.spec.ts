@@ -18,6 +18,7 @@ function basePrisma(overrides: Record<string, unknown> = {}) {
       findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(0),
     },
+    salesInvoiceItem: { findMany: jest.fn().mockResolvedValue([]) },
     salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
     purchaseReceipt: { findMany: jest.fn().mockResolvedValue([]) },
     counterpartyBalance: { findMany: jest.fn().mockResolvedValue([]) },

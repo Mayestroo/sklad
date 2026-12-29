@@ -17,7 +17,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Link } from '@/i18n/navigation';
 import { toast } from '@/context/ToastContext';
 import { useApiQuery } from '@/lib/query/useApiQuery';
-import { formatDate, formatCompactNumber } from '@/lib/utils';
+import { formatDate, formatCompactNumber, formatQuantity } from '@/lib/utils';
+import { unitLabel } from '@/lib/units';
 import {
   computeDelta,
   defaultDynamicsCurrency,
@@ -60,6 +61,7 @@ import {
   FileSpreadsheet,
   HelpCircle,
   Minus,
+  Package,
   PackagePlus,
   PackageX,
   Receipt,
@@ -560,6 +562,9 @@ export default function DashboardPage() {
   const hasAttention = widgets?.attention !== null && widgets?.attention !== undefined;
   const hasMoneyPanel = widgets?.money !== null && widgets?.money !== undefined;
   const hasDynamics = widgets?.dynamics !== null && widgets?.dynamics !== undefined;
+  const hasTopProducts = widgets?.topProducts !== null && widgets?.topProducts !== undefined;
+  const topProducts = widgets?.topProducts?.status === 'ok' ? widgets.topProducts.data : [];
+  const topProductMaxRevenue = topProducts[0]?.totalRevenue ?? 0;
   const hasRecent = widgets?.recentActivity !== null && widgets?.recentActivity !== undefined;
 
   const updatedLabel = data?.generatedAt ? formatUpdatedTime(data.generatedAt) : '';
@@ -1005,6 +1010,67 @@ export default function DashboardPage() {
             </section>
           )}
         </div>
+      )}
+
+      {/* Best-selling products of the chosen period (native sale currencies) */}
+      {(initialPending || hasTopProducts) && (
+        <section className="rd-table-card dash-panel" aria-labelledby="dash-top-products">
+          <div className="dash-panel-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <h2 id="dash-top-products" className="dash-panel-title">{td('topProductsTitle')}</h2>
+              <span className="dash-kpi-badge">{activePeriodLabel}</span>
+            </div>
+            <Link href="/analytics" className="dash-card-link">
+              {td('allAnalytics')} <ArrowRight size={14} aria-hidden />
+            </Link>
+          </div>
+          <p className="dash-panel-hint">{td('topProductsHint')}</p>
+          {initialPending ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', paddingTop: 'var(--space-3)' }}>
+              {[0, 1, 2].map((i) => <Skeleton key={i} height={40} />)}
+            </div>
+          ) : widgets?.topProducts?.status === 'error' ? (
+            <WidgetError onRetry={handleRefresh} label={td('widgetError')} retryLabel={td('retry')} />
+          ) : topProducts.length === 0 ? (
+            <div className="dash-kpi-empty" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+              <Package size={16} aria-hidden />
+              <span>{td('noTopProducts')}</span>
+            </div>
+          ) : (
+            <ol className="dash-top-list">
+              {topProducts.map((p, idx) => {
+                const revenueRows =
+                  p.revenueByCurrency && p.revenueByCurrency.length > 0
+                    ? p.revenueByCurrency
+                    : [{ currency: p.currency, amount: p.totalRevenue }];
+                const hasForeign = revenueRows.some((r) => r.currency !== 'UZS');
+                const title =
+                  hasForeign && data?.showUzsEquivalentTooltip
+                    ? `≈ ${formatDashboardMoney(p.totalRevenue, 'UZS')}`
+                    : undefined;
+                return (
+                  <li key={p.productId}>
+                    <span className="dash-top-rank tabular-nums" aria-hidden>{idx + 1}</span>
+                    <div className="dash-top-main">
+                      <div className="dash-top-name">{p.productName[locale] || p.productName.uz || p.productName.ru}</div>
+                      <div className="rd-sub tabular-nums">
+                        {p.sku ? `${p.sku} · ` : ''}{formatQuantity(p.totalQuantity)} {unitLabel(p.unitOfMeasure, locale)}
+                      </div>
+                      <div className="dash-top-bar" aria-hidden>
+                        <span style={{ width: `${topProductMaxRevenue > 0 ? Math.max(2, (p.totalRevenue / topProductMaxRevenue) * 100) : 0}%` }} />
+                      </div>
+                    </div>
+                    <div className="tabular-nums dash-top-amount" title={title}>
+                      {revenueRows.map((row) => (
+                        <div key={row.currency}>{formatDashboardMoney(row.amount, row.currency)}</div>
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
       )}
 
       {/* 4.5 Bottom Row: Dynamics + Recent Activity */}
