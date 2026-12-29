@@ -12,6 +12,42 @@ export type SalesPaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
 export type SalesReturnStatus = 'NONE' | 'PARTIALLY_RETURNED' | 'FULLY_RETURNED';
 export type SalesDispatchStatus = 'NOT_SHIPPED' | 'SHIPPED';
 export type SalesReturnDocStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
+export type SalesExpenseType =
+  | 'DELIVERY'
+  | 'LOADING'
+  | 'COMMISSION'
+  | 'MARKETING'
+  | 'PACKAGING'
+  | 'OTHER';
+
+export interface SalesExpense {
+  id: string;
+  tenantId: string;
+  docNumber: string;
+  docDate: string;
+  status: SalesDocStatus;
+  expenseType: SalesExpenseType;
+  counterpartyId?: string | null;
+  invoiceId?: string | null;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  vatRate: number;
+  vatAmount: number;
+  isPaid: boolean;
+  cashAccountId?: string | null;
+  comment?: string | null;
+  createdById?: string | null;
+  postedById?: string | null;
+  postedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counterparty?: { id: string; name: string } | null;
+  invoice?: { id: string; invoiceNumber: string; currency: string; totalAmount: number } | null;
+  cashAccount?: { id: string; name: TranslatableField; currency: string; accountType: string } | null;
+  createdBy?: { id: string; firstName: string; lastName: string } | null;
+  postedBy?: { id: string; firstName: string; lastName: string } | null;
+}
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'CLICK' | 'PAYME';
 export type DealStageSlug = 'LEAD' | 'QUALIFICATION' | 'PROPOSAL' | 'NEGOTIATION' | 'WON' | 'LOST';
 

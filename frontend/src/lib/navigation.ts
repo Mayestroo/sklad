@@ -5,7 +5,6 @@
  *
  * Labels are keys of the `nav` namespace in messages/{uz,ru}.json.
  */
-import { SALES_EXPENSE_HREF } from './finance-quick-action';
 
 export type NavIconName =
   | 'dashboard' | 'analytics' | 'reports' | 'sales' | 'orders' | 'returns' | 'prices' | 'customers' | 'crm'
@@ -73,7 +72,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/sales/prices', label: 'prices', icon: 'prices', keywords: 'narx jadvali chegirma ulgurji цена скидка прайс опт' },
           { href: '/sales/customers', label: 'customers', icon: 'customers', keywords: 'mijoz клиент покупатель' },
           { href: '/sales/crm', label: 'crm', icon: 'crm', keywords: 'bitim сделка crm' },
-          { href: SALES_EXPENSE_HREF, label: 'salesExpenses', icon: 'expenses' },
+          { href: '/sales/expenses', label: 'salesExpenses', icon: 'expenses', keywords: 'xarajat yetkazish dostavka komissiya reklama расход доставка' },
         ],
       },
       {

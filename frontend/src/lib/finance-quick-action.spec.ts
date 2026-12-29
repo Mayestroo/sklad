@@ -27,11 +27,11 @@ describe('financeQuickAction (B13)', () => {
 
 /** No DOM test runner in this project: the wiring is checked in the source. */
 describe('B13 wiring', () => {
-  test('the Sales menu has a selling-expense entry pointing to finance, not to purchase landed cost', () => {
+  test('the Sales menu has a dedicated selling-expense entry, not purchase landed cost', () => {
     // The sidebar renders the shared navigation config (lib/navigation.ts).
     const nav = read('./navigation.ts');
     const sales = nav.slice(nav.indexOf("prefix: '/sales'"), nav.indexOf("prefix: '/purchases'"));
-    assert.match(sales, /href: SALES_EXPENSE_HREF, label: 'salesExpenses'/);
+    assert.match(sales, /href: '\/sales\/expenses', label: 'salesExpenses'/);
     assert.doesNotMatch(sales, /purchases\/expenses/);
   });
 
