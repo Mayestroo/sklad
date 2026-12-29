@@ -725,7 +725,17 @@
       "noSalesYet": "Продаж пока нет",
       "noSalesHint": "Создайте первую продажу — остатки, себестоимость и долг клиента посчитаются сами.",
       "deleteTitleDraft": "Удаление черновика",
-      "previewTitle": "Продажа {number}"
+      "previewTitle": "Продажа {number}",
+      "dispatchCol": "Складской статус",
+      "dispatched": "Выдан со склада",
+      "notDispatched": "Не выдан со склада",
+      "markDispatched": "Отметить как выданный",
+      "markNotDispatched": "Отметить как не выданный",
+      "dispatchedAt": "Дата выдачи",
+      "dispatchedBy": "Выдал",
+      "dispatchMarkedShipped": "Товар отмечен как выданный со склада",
+      "dispatchMarkedNotShipped": "Товар отмечен как не выданный со склада",
+      "dispatchUpdateError": "Не удалось обновить складской статус"
     },
     "docForm": {
       "readyToPost": "Готово к проведению",

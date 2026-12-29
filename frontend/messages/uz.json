@@ -725,7 +725,17 @@
       "noSalesYet": "Hali sotuv yo‘q",
       "noSalesHint": "Birinchi sotuvni yarating — qoldiq, tannarx va mijoz qarzi o‘zi hisoblanadi.",
       "deleteTitleDraft": "Qoralamani o‘chirish",
-      "previewTitle": "Sotuv {number}"
+      "previewTitle": "Sotuv {number}",
+      "dispatchCol": "Ombor holati",
+      "dispatched": "Ombordan chiqdi",
+      "notDispatched": "Ombordan chiqmagan",
+      "markDispatched": "Ombordan chiqdi deb belgilash",
+      "markNotDispatched": "Chiqmagan deb belgilash",
+      "dispatchedAt": "Chiqarilgan vaqt",
+      "dispatchedBy": "Chiqargan xodim",
+      "dispatchMarkedShipped": "Tovar ombordan chiqdi deb belgilandi",
+      "dispatchMarkedNotShipped": "Tovar ombordan chiqmagan deb belgilandi",
+      "dispatchUpdateError": "Ombor holatini yangilab bo‘lmadi"
     },
     "docForm": {
       "readyToPost": "Tasdiqlashga tayyor",

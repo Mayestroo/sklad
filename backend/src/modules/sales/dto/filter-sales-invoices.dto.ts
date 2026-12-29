@@ -29,6 +29,10 @@ export class FilterSalesInvoicesDto extends ListPageDto {
 
   @IsOptional()
   @IsString()
+  dispatchStatus?: string;
+
+  @IsOptional()
+  @IsString()
   currency?: string;
 
   @IsOptional()

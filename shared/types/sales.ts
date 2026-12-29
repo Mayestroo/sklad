@@ -10,6 +10,7 @@ export type CounterpartyType =
 export type SalesDocStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
 export type SalesPaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
 export type SalesReturnStatus = 'NONE' | 'PARTIALLY_RETURNED' | 'FULLY_RETURNED';
+export type SalesDispatchStatus = 'NOT_SHIPPED' | 'SHIPPED';
 export type SalesReturnDocStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'CLICK' | 'PAYME';
 export type DealStageSlug = 'LEAD' | 'QUALIFICATION' | 'PROPOSAL' | 'NEGOTIATION' | 'WON' | 'LOST';
@@ -64,6 +65,7 @@ export interface SalesInvoice {
   status: SalesDocStatus;
   paymentStatus: SalesPaymentStatus;
   returnStatus: SalesReturnStatus;
+  dispatchStatus?: SalesDispatchStatus;
   invoiceDate: string;
   currency: string;
   exchangeRate: number;
@@ -84,6 +86,8 @@ export interface SalesInvoice {
   createdById?: string;
   postedById?: string;
   postedAt?: string;
+  dispatchedById?: string | null;
+  dispatchedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   counterparty?: Counterparty;
@@ -96,6 +100,11 @@ export interface SalesInvoice {
     firstName: string;
     lastName: string;
   };
+  dispatchedBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+  } | null;
   items?: SalesInvoiceItem[];
   payments?: SalesPayment[];
   returns?: SalesReturn[];
