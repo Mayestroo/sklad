@@ -19,8 +19,20 @@ describe('roles.util', () => {
     expect(isAdmin(['warehouse_manager'])).toBe(false);
   });
 
-  it('gives sellers, cashiers and viewers none of these', () => {
-    for (const role of ['salesperson', 'cashier', 'viewer', 'accountant']) {
+  it('lets a manager (rahbar) approve orders and run warehouse steps, without admin', () => {
+    expect(isManagerOrAbove(['manager'])).toBe(true);
+    expect(isWarehouseOrAbove(['manager'])).toBe(true);
+    expect(isAdmin(['manager'])).toBe(false);
+  });
+
+  it('gives sellers, cashiers, production workers and viewers none of these', () => {
+    for (const role of [
+      'salesperson',
+      'cashier',
+      'viewer',
+      'accountant',
+      'production_worker',
+    ]) {
       expect(isAdmin([role])).toBe(false);
       expect(isManagerOrAbove([role])).toBe(false);
       expect(isWarehouseOrAbove([role])).toBe(false);

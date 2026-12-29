@@ -8,7 +8,12 @@ vi.mock('@/i18n/navigation', () => ({
 }));
 vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ company: { id: 'tenant-1', name: 'Javox' }, user: { roles: ['company_admin'] }, hasPermission: () => true }),
+  useAuth: () => ({
+    company: { id: 'tenant-1', name: 'Javox' },
+    user: { roles: ['company_admin'] },
+    hasPermission: () => true,
+    hasRole: (r: string) => r === 'company_admin',
+  }),
 }));
 
 import { Sidebar } from './Sidebar';

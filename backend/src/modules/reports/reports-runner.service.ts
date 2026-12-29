@@ -151,6 +151,7 @@ export function isPrivilegedConfidentialRole(
   return (
     roles.has('super_admin') ||
     roles.has('company_admin') ||
+    roles.has('manager') ||
     roles.has('accountant')
   );
 }

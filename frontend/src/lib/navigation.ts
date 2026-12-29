@@ -13,6 +13,13 @@ export type NavIconName =
   | 'stock' | 'transfers' | 'documents' | 'production' | 'finance' | 'accounting'
   | 'opening' | 'users' | 'settings' | 'branches' | 'cost' | 'security' | 'billing';
 
+export interface NavAccessRule {
+  /** User must hold at least one of these permission slugs. */
+  anyPermissions?: readonly string[];
+  /** Role slugs that also grant access alongside permissions (e.g. accountant for Excel import). */
+  anyRoles?: readonly string[];
+}
+
 export interface NavLeaf {
   href: string;
   /** Key in the `nav` messages namespace. */
@@ -22,6 +29,8 @@ export interface NavLeaf {
   exact?: boolean;
   /** Extra search words for the Go-to palette (both languages). */
   keywords?: string;
+  /** Optional explicit access rule; falls back to ROUTE_ACCESS_RULES by href. */
+  access?: NavAccessRule;
 }
 
 export interface NavGroup {
@@ -167,4 +176,109 @@ export function normalizeSearch(text: string): string {
     .replace(/[‘’ʻʼ`']/g, '')
     .replace(/ё/g, 'е')
     .trim();
+}
+
+/**
+ * Single source of truth for which permissions/roles can open each app route.
+ * Longest matching path prefix wins. Empty rule `{}` means any signed-in user.
+ * Kept below NAV_SECTIONS so source checks on NAV_SECTIONS match the menu block first.
+ */
+export const ROUTE_ACCESS_RULES: ReadonlyArray<{ prefix: string; rule: NavAccessRule }> = [
+  { prefix: '/', rule: { anyPermissions: ['dashboard:view'] } },
+  { prefix: '/analytics', rule: { anyPermissions: ['analytics:view'] } },
+  { prefix: '/reports', rule: { anyPermissions: ['reports:view'] } },
+  { prefix: '/sales', rule: { anyPermissions: ['sales:view'] } },
+  { prefix: '/sales/new', rule: { anyPermissions: ['sales:create'] } },
+  { prefix: '/sales/orders/new', rule: { anyPermissions: ['sales:create'] } },
+  { prefix: '/purchases', rule: { anyPermissions: ['inventory:view'] } },
+  { prefix: '/purchases/new', rule: { anyPermissions: ['inventory:create'] } },
+  { prefix: '/purchases/expenses/new', rule: { anyPermissions: ['inventory:create'] } },
+  { prefix: '/purchases/returns/new', rule: { anyPermissions: ['inventory:create'] } },
+  { prefix: '/purchases/import', rule: { anyPermissions: ['inventory:create'], anyRoles: ['accountant'] } },
+  { prefix: '/counterparties', rule: { anyPermissions: ['sales:view', 'inventory:view'] } },
+  { prefix: '/products', rule: { anyPermissions: ['inventory:view'] } },
+  { prefix: '/products/new', rule: { anyPermissions: ['inventory:create'] } },
+  { prefix: '/services', rule: { anyPermissions: ['sales:view'] } },
+  { prefix: '/inventory', rule: { anyPermissions: ['inventory:view'] } },
+  { prefix: '/production', rule: { anyPermissions: ['production:view'] } },
+  { prefix: '/finance', rule: { anyPermissions: ['finance:view'] } },
+  { prefix: '/accounting', rule: { anyPermissions: ['accounting:view'] } },
+  { prefix: '/opening-balances', rule: { anyPermissions: ['accounting:view'] } },
+  { prefix: '/users', rule: { anyPermissions: ['users:view'] } },
+  { prefix: '/settings', rule: { anyPermissions: ['settings:view'] } },
+  // Every signed-in user manages their own password and device sessions.
+  { prefix: '/settings/security', rule: {} },
+];
+
+/** Removes leading `/uz` or `/ru` locale prefix and query string. */
+export function normalizeAppPath(href: string): string {
+  const withoutQuery = pathOf(href);
+  const stripped = withoutQuery.replace(/^\/(uz|ru)(?=\/|$)/, '');
+  return stripped === '' ? '/' : stripped;
+}
+
+/** Finds the longest matching access rule for a path, or undefined if unrestricted. */
+export function findRouteAccessRule(href: string): NavAccessRule | undefined {
+  const p = normalizeAppPath(href);
+  let best: { rule?: NavAccessRule; len: number } = { len: -1 };
+  for (const entry of ROUTE_ACCESS_RULES) {
+    const match =
+      entry.prefix === '/'
+        ? p === '/'
+        : p === entry.prefix || p.startsWith(`${entry.prefix}/`);
+    if (match && entry.prefix.length > best.len) {
+      best = { rule: entry.rule, len: entry.prefix.length };
+    }
+  }
+  return best.rule;
+}
+
+/** Evaluates whether a user passes an access rule. */
+export function canAccessRule(
+  rule: NavAccessRule | undefined,
+  hasPermission: (slug: string) => boolean,
+  hasRole: (slug: string) => boolean,
+): boolean {
+  if (!rule) return true;
+  const hasPermsRule = Boolean(rule.anyPermissions && rule.anyPermissions.length > 0);
+  const hasRolesRule = Boolean(rule.anyRoles && rule.anyRoles.length > 0);
+  if (!hasPermsRule && !hasRolesRule) return true;
+  if (hasRole('super_admin') || hasRole('company_admin')) return true;
+  if (hasRolesRule && rule.anyRoles!.some((r) => hasRole(r))) return true;
+  if (hasPermsRule && rule.anyPermissions!.some((p) => hasPermission(p))) return true;
+  return false;
+}
+
+/** True if the user may open the given href (with optional explicit leaf rule). */
+export function canAccessHref(
+  href: string,
+  hasPermission: (slug: string) => boolean,
+  hasRole: (slug: string) => boolean,
+  explicitRule?: NavAccessRule,
+): boolean {
+  return canAccessRule(explicitRule ?? findRouteAccessRule(href), hasPermission, hasRole);
+}
+
+/** Returns only sections, groups, and leaves the user has access to. */
+export function filterNavSections(
+  sections: NavSection[],
+  hasPermission: (slug: string) => boolean,
+  hasRole: (slug: string) => boolean,
+): NavSection[] {
+  const out: NavSection[] = [];
+  for (const section of sections) {
+    const entries: Array<NavLeaf | NavGroup> = [];
+    for (const entry of section.entries) {
+      if (isNavGroup(entry)) {
+        const items = entry.items.filter((leaf) =>
+          canAccessHref(leaf.href, hasPermission, hasRole, leaf.access),
+        );
+        if (items.length > 0) entries.push({ ...entry, items });
+      } else if (canAccessHref(entry.href, hasPermission, hasRole, entry.access)) {
+        entries.push(entry);
+      }
+    }
+    if (entries.length > 0) out.push({ ...section, entries });
+  }
+  return out;
 }

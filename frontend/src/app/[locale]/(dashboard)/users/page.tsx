@@ -33,6 +33,50 @@ interface StaffUser {
   roles: string[];
 }
 
+interface RolePermissionItem {
+  permission: {
+    module: string;
+    action: string;
+    slug: string;
+  };
+}
+
+interface RoleRecord {
+  id: string;
+  slug: string;
+  isSystemRole: boolean;
+  rolePermissions: RolePermissionItem[];
+}
+
+const CORE_ROLES = [
+  'manager',
+  'accountant',
+  'warehouse_manager',
+  'salesperson',
+  'production_worker',
+] as const;
+
+const ALL_ASSIGNABLE_ROLES = [
+  'company_admin',
+  ...CORE_ROLES,
+  'cashier',
+  'viewer',
+] as const;
+
+const MATRIX_MODULES: ReadonlyArray<{ module: string; totalActions: number }> = [
+  { module: 'dashboard', totalActions: 1 },
+  { module: 'analytics', totalActions: 1 },
+  { module: 'reports', totalActions: 4 },
+  { module: 'sales', totalActions: 4 },
+  { module: 'inventory', totalActions: 4 },
+  { module: 'production', totalActions: 6 },
+  { module: 'finance', totalActions: 4 },
+  { module: 'accounting', totalActions: 6 },
+  { module: 'users', totalActions: 4 },
+  { module: 'settings', totalActions: 2 },
+  { module: 'billing', totalActions: 2 },
+];
+
 export default function UsersPage() {
   const tr = useTranslations('screens.usersPage');
   const tCommon = useTranslations('common');
@@ -41,7 +85,9 @@ export default function UsersPage() {
   const { token, company, hasPermission } = useAuth();
 
   const usersQuery = useApiQuery<StaffUser[]>('/users/staff');
+  const rolesQuery = useApiQuery<RoleRecord[]>('/users/roles');
   const users = usersQuery.data ?? [];
+  const roleRecords = rolesQuery.data ?? [];
   const loading = usersQuery.isPending;
 
   // Modal State - Create
@@ -190,14 +236,18 @@ export default function UsersPage() {
       case 'company_admin':
       case 'super_admin':
         return 'error';
-      case 'accountant':
+      case 'manager':
         return 'warning';
-      case 'cashier':
+      case 'accountant':
         return 'info';
       case 'warehouse_manager':
         return 'info';
       case 'salesperson':
         return 'success';
+      case 'production_worker':
+        return 'success';
+      case 'cashier':
+        return 'neutral';
       default:
         return 'neutral';
     }
@@ -205,8 +255,37 @@ export default function UsersPage() {
 
   const tu = useTranslations('rd.users');
   const tl = useTranslations('rd.list');
-  const ROLES = ['company_admin', 'accountant', 'cashier', 'warehouse_manager', 'salesperson'] as const;
-  const roleName = (r: string) => ((ROLES as readonly string[]).includes(r) ? tu(`role_${r}`) : r);
+  const roleName = (r: string) => ((ALL_ASSIGNABLE_ROLES as readonly string[]).includes(r) ? tu(`role_${r}`) : r);
+  const roleOptions = ALL_ASSIGNABLE_ROLES.map((r) => ({
+    value: r,
+    label: roleName(r),
+    description: tu(`roleDesc_${r}`),
+  }));
+  const matrixRoles = [...CORE_ROLES, 'company_admin'] as const;
+  const permissionsByRole = new Map<string, Map<string, string[]>>();
+  for (const rec of roleRecords) {
+    const byModule = new Map<string, string[]>();
+    for (const rp of rec.rolePermissions ?? []) {
+      const list = byModule.get(rp.permission.module) ?? [];
+      list.push(rp.permission.action);
+      byModule.set(rp.permission.module, list);
+    }
+    permissionsByRole.set(rec.slug, byModule);
+  }
+  const formatCell = (slug: string, mod: string, totalActions: number) => {
+    const actions = permissionsByRole.get(slug)?.get(mod) ?? [];
+    if (actions.length === 0) return { label: '—', variant: 'neutral' as const, title: tu('matrixNone') };
+    const title = actions.map((a) => tu(`act_${a}`)).join(', ');
+    if (actions.length >= totalActions) return { label: tu('matrixFull'), variant: 'success' as const, title };
+    if (actions.length === 1 && actions[0] === 'VIEW') {
+      return { label: tu('matrixView'), variant: 'neutral' as const, title };
+    }
+    return {
+      label: actions.map((a) => tu(`act_${a}`)).join(' · '),
+      variant: 'info' as const,
+      title,
+    };
+  };
   const inviteAs = (role: string) => {
     setRoleSlug(role);
     setCreateError(null);
@@ -281,7 +360,7 @@ export default function UsersPage() {
       <section aria-labelledby="roles-title">
         <h2 id="roles-title" className="dash-section-title">{tu('rolesTitle')}</h2>
         <ul className="role-grid">
-          {ROLES.map((r) => {
+          {[...CORE_ROLES, 'company_admin'].map((r) => {
             const count = users.filter((u) => u.roles.includes(r)).length;
             return (
               <li key={r} className="stat-card">
@@ -300,6 +379,50 @@ export default function UsersPage() {
           })}
         </ul>
       </section>
+
+      {/* Role × Module permission matrix loaded from /users/roles */}
+      {roleRecords.length > 0 && (
+        <section aria-labelledby="role-matrix-title">
+          <h2 id="role-matrix-title" className="dash-section-title">{tu('matrixTitle')}</h2>
+          <div className="rd-table-card" style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-xs)' }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left', padding: '10px 12px', borderBottom: '1px solid var(--color-border)', whiteSpace: 'nowrap', color: 'var(--color-text-secondary)', fontWeight: 'var(--font-semibold)' }}>
+                    {tu('matrixModule')}
+                  </th>
+                  {matrixRoles.map((slug) => (
+                    <th key={slug} style={{ textAlign: 'left', padding: '10px 12px', borderBottom: '1px solid var(--color-border)', whiteSpace: 'nowrap', color: 'var(--color-text-secondary)', fontWeight: 'var(--font-semibold)' }}>
+                      {roleName(slug)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {MATRIX_MODULES.map(({ module, totalActions }) => (
+                  <tr key={module}>
+                    <td style={{ padding: '10px 12px', borderBottom: '1px solid var(--color-border-light)', fontWeight: 'var(--font-medium)', whiteSpace: 'nowrap' }}>
+                      {tu(`mod_${module}`)}
+                    </td>
+                    {matrixRoles.map((slug) => {
+                      const cell = formatCell(slug, module, totalActions);
+                      return (
+                        <td key={slug} title={cell.title} style={{ padding: '10px 12px', borderBottom: '1px solid var(--color-border-light)', verticalAlign: 'middle' }}>
+                          {cell.label === '—' ? (
+                            <span style={{ color: 'var(--color-text-tertiary)' }}>—</span>
+                          ) : (
+                            <Badge variant={cell.variant}>{cell.label}</Badge>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <div className="rd-table-card">
         {usersQuery.isError ? (
@@ -397,7 +520,7 @@ export default function UsersPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <Select
               label={tr('tizimRoli')}
-              options={[...ROLES, 'viewer'].map((r) => ({ value: r, label: r === 'viewer' ? tu('role_viewer') : roleName(r), description: r === 'viewer' ? tu('roleDesc_viewer') : tu(`roleDesc_${r}`) }))}
+              options={roleOptions}
               value={roleSlug}
               onChange={(val) => setRoleSlug(val)}
             />
@@ -479,7 +602,7 @@ export default function UsersPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <Select
               label={tr('tizimRoli')}
-              options={[...ROLES, 'viewer'].map((r) => ({ value: r, label: r === 'viewer' ? tu('role_viewer') : roleName(r), description: r === 'viewer' ? tu('roleDesc_viewer') : tu(`roleDesc_${r}`) }))}
+              options={roleOptions}
               value={editRoleSlug}
               onChange={(val) => setEditRoleSlug(val)}
             />

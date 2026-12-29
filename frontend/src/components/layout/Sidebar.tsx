@@ -37,6 +37,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import {
   NAV_SECTIONS,
+  filterNavSections,
   isLeafActive,
   isNavGroup,
   type NavGroup,
@@ -150,7 +151,8 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   const t = useTranslations('nav');
   const tUx = useTranslations('ux');
   const locale = useLocale() as 'uz' | 'ru';
-  const { company } = useAuth();
+  const { company, hasPermission, hasRole } = useAuth();
+  const visibleSections = filterNavSections(NAV_SECTIONS, hasPermission, hasRole);
 
   const companyDisplayName =
     typeof company?.name === 'string'
@@ -172,7 +174,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
       </div>
 
       <nav className="app-nav">
-        {NAV_SECTIONS.map((section) => (
+        {visibleSections.map((section) => (
           <div key={section.title} className="app-nav-section">
             <div className="app-nav-section-title">{t(section.title)}</div>
             {section.entries.map((entry) =>

@@ -207,24 +207,34 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     grants: (p) => p.module !== 'billing' || p.action === 'VIEW',
   },
   {
+    slug: 'manager',
+    name: { uz: 'Rahbar', ru: 'Руководитель' },
+    grants: (p) =>
+      ['dashboard', 'analytics', 'reports', 'inventory', 'production', 'sales', 'finance'].includes(
+        p.module,
+      ) ||
+      (['accounting', 'settings', 'users', 'billing'].includes(p.module) &&
+        p.action === 'VIEW'),
+  },
+  {
     slug: 'accountant',
     name: { uz: 'Buxgalter', ru: 'Бухгалтер' },
     grants: (p) =>
       // Reopening a closed period is left to the company admin.
       (p.module === 'accounting' && p.action !== 'REOPEN') ||
       (p.module === 'reports' && p.action !== 'DELETE') ||
-      ['dashboard', 'analytics'].includes(p.module) ||
+      ['dashboard', 'analytics', 'finance'].includes(p.module) ||
       (p.module === 'inventory' && p.action === 'VIEW') ||
       (p.module === 'production' && p.action === 'VIEW') ||
       (p.module === 'sales' && p.action === 'VIEW'),
   },
   {
     slug: 'warehouse_manager',
-    name: { uz: 'Ombor menejeri', ru: 'Менеджер склада' },
+    name: { uz: 'Ombor mudiri', ru: 'Заведующий складом' },
     grants: (p) =>
       p.module === 'inventory' ||
-      p.module === 'production' ||
       p.module === 'dashboard' ||
+      (p.module === 'production' && p.action === 'VIEW') ||
       (p.module === 'reports' && ['VIEW', 'CREATE'].includes(p.action)) ||
       (p.module === 'sales' && p.action === 'VIEW'),
   },
@@ -232,10 +242,19 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     slug: 'salesperson',
     name: { uz: 'Sotuvchi', ru: 'Продавец' },
     grants: (p) =>
-      p.module === 'sales' ||
+      (p.module === 'sales' && p.action !== 'DELETE') ||
       p.module === 'dashboard' ||
       (p.module === 'reports' && ['VIEW', 'CREATE'].includes(p.action)) ||
       (['inventory', 'production'].includes(p.module) && p.action === 'VIEW'),
+  },
+  {
+    slug: 'production_worker',
+    name: { uz: 'Ishlab chiqarish xodimi', ru: 'Работник производства' },
+    grants: (p) =>
+      (p.module === 'production' &&
+        ['VIEW', 'CREATE', 'EDIT', 'COMPLETE'].includes(p.action)) ||
+      (p.module === 'inventory' && p.action === 'VIEW') ||
+      p.module === 'dashboard',
   },
   {
     slug: 'cashier',

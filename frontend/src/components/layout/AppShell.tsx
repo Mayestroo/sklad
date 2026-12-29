@@ -4,10 +4,12 @@ import { ReactNode, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
+import { canAccessHref } from '@/lib/navigation';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { ImpersonationBanner } from './ImpersonationBanner';
 import { GoToPalette } from './GoToPalette';
+import { AccessDenied } from './AccessDenied';
 import { ShortcutsHelp, isTypingTarget } from './ShortcutsHelp';
 import LoginPage from '@/app/[locale]/(auth)/login/page';
 import { LandingPage } from '@/components/landing/LandingPage';
@@ -18,7 +20,7 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, hasPermission, hasRole } = useAuth();
   const tUx = useTranslations('ux');
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -88,6 +90,8 @@ export function AppShell({ children }: AppShellProps) {
     return <>{children}</>;
   }
 
+  const allowed = pathname ? canAccessHref(pathname, hasPermission, hasRole) : true;
+
   return (
     <div className="app-shell">
       <a href="#main-content" className="app-skip-link">
@@ -100,7 +104,7 @@ export function AppShell({ children }: AppShellProps) {
         <ImpersonationBanner />
         <Header onOpenMenu={() => setNavOpen(true)} onOpenGoTo={() => setPaletteOpen(true)} />
         <main id="main-content" tabIndex={-1} className="app-shell-content">
-          {children}
+          {allowed ? children : <AccessDenied />}
         </main>
       </div>
       <GoToPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

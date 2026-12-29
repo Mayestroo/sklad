@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Plus } from 'lucide-react';
 import { useRouter } from '@/i18n/navigation';
 import { Modal } from '@/components/ui/Modal';
-import { allNavLeaves, normalizeSearch, NAV_SECTIONS, isNavGroup, type NavLeaf } from '@/lib/navigation';
+import { useAuth } from '@/context/AuthContext';
+import { allNavLeaves, canAccessHref, normalizeSearch, NAV_SECTIONS, isNavGroup, type NavLeaf } from '@/lib/navigation';
 import { NAV_ICONS } from './Sidebar';
 
 interface PaletteEntry {
@@ -38,6 +39,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const t = useTranslations('nav');
   const tUx = useTranslations('ux');
   const router = useRouter();
+  const { hasPermission, hasRole } = useAuth();
   const listId = useId();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -49,24 +51,28 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         if (isNavGroup(e)) for (const leaf of e.items) groupOf.set(leaf.href, t(e.label));
       }
     }
-    const actions: PaletteEntry[] = QUICK_ACTIONS.map((a) => ({
+    const actions: PaletteEntry[] = QUICK_ACTIONS.filter((a) =>
+      canAccessHref(a.href, hasPermission, hasRole),
+    ).map((a) => ({
       key: 'a:' + a.href,
       label: tUx(a.label),
       href: a.href,
       kind: 'action',
       haystack: normalizeSearch(`${tUx(a.label)} ${a.keywords}`),
     }));
-    const pages: PaletteEntry[] = allNavLeaves().map((leaf) => ({
-      key: 'p:' + leaf.href,
-      label: t(leaf.label),
-      hint: groupOf.get(leaf.href),
-      href: leaf.href,
-      kind: 'page',
-      icon: leaf.icon,
-      haystack: normalizeSearch(`${t(leaf.label)} ${groupOf.get(leaf.href) ?? ''} ${leaf.keywords ?? ''}`),
-    }));
+    const pages: PaletteEntry[] = allNavLeaves()
+      .filter((leaf) => canAccessHref(leaf.href, hasPermission, hasRole, leaf.access))
+      .map((leaf) => ({
+        key: 'p:' + leaf.href,
+        label: t(leaf.label),
+        hint: groupOf.get(leaf.href),
+        href: leaf.href,
+        kind: 'page',
+        icon: leaf.icon,
+        haystack: normalizeSearch(`${t(leaf.label)} ${groupOf.get(leaf.href) ?? ''} ${leaf.keywords ?? ''}`),
+      }));
     return [...actions, ...pages];
-  }, [t, tUx]);
+  }, [t, tUx, hasPermission, hasRole]);
 
   const results = useMemo(() => {
     const words = normalizeSearch(query).split(/\s+/).filter(Boolean);

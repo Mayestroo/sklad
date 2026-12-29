@@ -31,7 +31,7 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
   const tUx = useTranslations('ux');
   const tNav = useTranslations('nav');
   const locale = useLocale() as 'uz' | 'ru';
-  const { user, company, logout, hasRole, isImpersonated, exitImpersonation } = useAuth();
+  const { user, company, logout, hasPermission, hasRole, isImpersonated, exitImpersonation } = useAuth();
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -67,6 +67,8 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
         return tr('superAdministrator');
       case 'company_admin':
         return tr('boshAdministrator');
+      case 'manager':
+        return tr('rahbar');
       case 'accountant':
         return tr('buxgalter');
       case 'cashier':
@@ -75,6 +77,8 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
         return tr('omborMudiri');
       case 'salesperson':
         return tr('sotuvchi');
+      case 'production_worker':
+        return tr('ishlabChiqarishXodimi');
       case 'viewer':
         return tr('kuzatuvchi');
       default:
@@ -355,31 +359,33 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                   </Link>
                 )}
 
-                <Link
-                  href="/settings/branches"
-                  onClick={() => setIsDropdownOpen(false)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--space-3)',
-                    padding: '8px var(--space-4)',
-                    fontSize: 'var(--text-sm)',
-                    color: 'var(--color-text-secondary)',
-                    textDecoration: 'none',
-                    transition: 'all var(--transition-fast)',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = 'var(--color-bg-hover)';
-                    e.currentTarget.style.color = 'var(--color-text-primary)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                    e.currentTarget.style.color = 'var(--color-text-secondary)';
-                  }}
-                >
-                  <Building2 size={16} style={{ color: 'var(--color-text-tertiary)' }} />
-                  <span>{tr('filialVaOmborlar')}</span>
-                </Link>
+                {hasPermission('settings:view') && (
+                  <Link
+                    href="/settings/branches"
+                    onClick={() => setIsDropdownOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'var(--space-3)',
+                      padding: '8px var(--space-4)',
+                      fontSize: 'var(--text-sm)',
+                      color: 'var(--color-text-secondary)',
+                      textDecoration: 'none',
+                      transition: 'all var(--transition-fast)',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--color-bg-hover)';
+                      e.currentTarget.style.color = 'var(--color-text-primary)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                      e.currentTarget.style.color = 'var(--color-text-secondary)';
+                    }}
+                  >
+                    <Building2 size={16} style={{ color: 'var(--color-text-tertiary)' }} />
+                    <span>{tr('filialVaOmborlar')}</span>
+                  </Link>
+                )}
 
                 <Link
                   href="/settings/security"
@@ -407,31 +413,33 @@ export function Header({ onOpenMenu, onOpenGoTo }: HeaderProps) {
                   <span>{tr('xavfsizlik')}</span>
                 </Link>
 
-                <Link
-                  href="/settings/billing"
-                  onClick={() => setIsDropdownOpen(false)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--space-3)',
-                    padding: '8px var(--space-4)',
-                    fontSize: 'var(--text-sm)',
-                    color: 'var(--color-text-secondary)',
-                    textDecoration: 'none',
-                    transition: 'all var(--transition-fast)',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = 'var(--color-bg-hover)';
-                    e.currentTarget.style.color = 'var(--color-text-primary)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                    e.currentTarget.style.color = 'var(--color-text-secondary)';
-                  }}
+                {hasPermission('settings:view') && (
+                  <Link
+                    href="/settings/billing"
+                    onClick={() => setIsDropdownOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'var(--space-3)',
+                      padding: '8px var(--space-4)',
+                      fontSize: 'var(--text-sm)',
+                      color: 'var(--color-text-secondary)',
+                      textDecoration: 'none',
+                      transition: 'all var(--transition-fast)',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--color-bg-hover)';
+                      e.currentTarget.style.color = 'var(--color-text-primary)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                      e.currentTarget.style.color = 'var(--color-text-secondary)';
+                    }}
                 >
-                  <CreditCard size={16} style={{ color: 'var(--color-text-tertiary)' }} />
-                  <span>{tr('tarifVaTolov')}</span>
-                </Link>
+                    <CreditCard size={16} style={{ color: 'var(--color-text-tertiary)' }} />
+                    <span>{tr('tarifVaTolov')}</span>
+                  </Link>
+                )}
               </div>
 
               <div style={{ borderTop: '1px solid var(--color-border-light)', margin: 'var(--space-1) 0' }} />
