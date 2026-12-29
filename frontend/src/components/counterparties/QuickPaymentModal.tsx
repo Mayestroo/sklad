@@ -14,6 +14,7 @@ import { Select } from '@/components/ui/Select';
 import { toast } from '@/context/ToastContext';
 import { ArrowDownLeft, ArrowUpRight, Wallet } from 'lucide-react';
 import { isCashAccountCurrencyValid } from '@shared/types/cash-account-policy';
+import type { CounterpartyType } from '@shared/types';
 
 type Choice = 'CUSTOMER' | 'SUPPLIER' | 'ADVANCE_IN' | 'ADVANCE_OUT' | '';
 
@@ -28,7 +29,7 @@ interface CashAccount {
 interface Counterparty {
   id: string;
   name: string;
-  type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  type: CounterpartyType;
   balancesByCurrency?: Array<{
     currency: string;
     customerDebt: number;

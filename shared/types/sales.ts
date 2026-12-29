@@ -1,7 +1,12 @@
 import { Product } from './inventory';
 import type { TranslatableField } from './i18n';
 
-export type CounterpartyType = 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+export type CounterpartyType =
+  | 'CUSTOMER'
+  | 'SUPPLIER'
+  | 'BOTH'
+  | 'SALES_AGENT'
+  | 'DEALER';
 export type SalesDocStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
 export type SalesPaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
 export type SalesReturnStatus = 'NONE' | 'PARTIALLY_RETURNED' | 'FULLY_RETURNED';

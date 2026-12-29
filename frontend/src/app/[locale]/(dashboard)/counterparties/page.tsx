@@ -26,6 +26,7 @@ import { Modal } from '@/components/ui/Modal';
 import { MultiCurrencyValue } from '@/components/ui/MultiCurrencyValue';
 import { toast } from '@/context/ToastContext';
 import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
+import type { CounterpartyType } from '@shared/types';
 import { QuickPaymentModal } from '@/components/counterparties/QuickPaymentModal';
 import { AktSverkaDrawer } from '@/components/counterparties/AktSverkaDrawer';
 import {
@@ -66,7 +67,7 @@ interface CounterpartyFolder {
 interface Counterparty {
   id: string;
   name: string;
-  type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  type: CounterpartyType;
   inn?: string;
   kpp?: string;
   mfo?: string;
@@ -183,7 +184,7 @@ export default function CounterpartiesPage() {
   const [deletingCounterparty, setDeletingCounterparty] = useState<Counterparty | null>(null);
   const [deleteCounterpartyLoading, setDeleteCounterpartyLoading] = useState(false);
   const [, setFormName] = useState('');
-  const [, setFormType] = useState<'CUSTOMER' | 'SUPPLIER' | 'BOTH'>('CUSTOMER');
+  const [, setFormType] = useState<CounterpartyType>('CUSTOMER');
   const [formFolderId, setFormFolderId] = useState<string>('');
   const [, setFormInn] = useState('');
   const [, setFormPhone] = useState('');
@@ -380,6 +381,10 @@ export default function CounterpartiesPage() {
         return <Badge variant="warning">{tx('yetkazibBeruvchi')}</Badge>;
       case 'BOTH':
         return <Badge variant="success">{tx('mijozYetkazibBeruvchi')}</Badge>;
+      case 'SALES_AGENT':
+        return <Badge variant="neutral">{tx('sotuvAgenti')}</Badge>;
+      case 'DEALER':
+        return <Badge variant="info">{tx('diller')}</Badge>;
       default:
         return <Badge variant="neutral">{t}</Badge>;
     }
@@ -540,6 +545,8 @@ export default function CounterpartiesPage() {
         { value: 'CUSTOMER', label: tx('faqatMijozlar') },
         { value: 'SUPPLIER', label: tx('faqatYetkazibBeruvchilar') },
         { value: 'BOTH', label: tx('mijozVaYetkazibBeruvchi') },
+        { value: 'SALES_AGENT', label: tx('sotuvAgentlari') },
+        { value: 'DEALER', label: tx('dillerlar') },
       ],
     },
     { key: 'hasDebt', kind: 'toggle', label: tx('faqatQarziBorlar') },

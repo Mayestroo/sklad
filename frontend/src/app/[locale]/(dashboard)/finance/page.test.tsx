@@ -9,13 +9,14 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/context/ToastContext', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+import type { CounterpartyType } from '@shared/types';
 vi.mock('@/components/counterparties/CreateCounterpartyDrawer', () => ({
   CreateCounterpartyDrawer: ({
     isOpen,
     onSuccess,
   }: {
     isOpen: boolean;
-    onSuccess?: (c: { id: string; name: string; type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH' }) => void;
+    onSuccess?: (c: { id: string; name: string; type: CounterpartyType }) => void;
   }) =>
     isOpen ? (
       <div role="dialog" aria-label="create-counterparty-mock">

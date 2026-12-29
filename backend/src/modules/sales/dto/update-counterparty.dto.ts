@@ -1,9 +1,9 @@
 import { IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
 
 export class UpdateCounterpartyDto {
-  @IsEnum(['CUSTOMER', 'SUPPLIER', 'BOTH'])
+  @IsEnum(['CUSTOMER', 'SUPPLIER', 'BOTH', 'SALES_AGENT', 'DEALER'])
   @IsOptional()
-  type?: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  type?: 'CUSTOMER' | 'SUPPLIER' | 'BOTH' | 'SALES_AGENT' | 'DEALER';
 
   @IsString()
   @IsOptional()
