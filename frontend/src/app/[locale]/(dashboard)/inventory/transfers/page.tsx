@@ -192,6 +192,31 @@ export default function StockTransfersPage() {
     }
   };
 
+  const handleCancel = async (tr: StockTransfer) => {
+    if (!token || !company) return;
+    const ok = await confirm({
+      title: tx('otkazmaniBekorQilish'),
+      description: tx('otkazmaniBekorQilishTavsif', { transferNumber: tr.transferNumber }),
+      variant: 'warning',
+      confirmText: tx('bekorQilish'),
+      cancelText: tx('yopish'),
+    });
+    if (!ok) return;
+
+    try {
+      await apiFetch(`/inventory/transfers/${tr.id}/cancel`, {
+        token,
+        tenantId: company.id,
+        locale,
+        method: 'POST',
+      });
+      toast.success(tx('otkazmaBekorQilindi'));
+      fetchTransfers();
+    } catch (err) {
+      toast.error(errorMessage(err) || (tx('otkazmaniBekorQilishdaXatolik')));
+    }
+  };
+
 
 
   const warehouseOptions = warehouses.map((w) => ({
@@ -291,11 +316,35 @@ export default function StockTransfersPage() {
                             </>
                           )}
                           {tr.status === 'IN_TRANSIT' && (
-                            <Button size="sm" onClick={() => handleReceive(tr.id)}>
-                              <CheckCircle size={14} aria-hidden /> {tt('receive')}
-                            </Button>
+                            <>
+                              <Button size="sm" onClick={() => handleReceive(tr.id)}>
+                                <CheckCircle size={14} aria-hidden /> {tt('receive')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger-ghost"
+                                onClick={() => handleCancel(tr)}
+                                aria-label={tx('bekorQilish')}
+                                title={tx('bekorQilish')}
+                              >
+                                <X size={15} aria-hidden />
+                              </Button>
+                            </>
                           )}
-                          {tr.status === 'RECEIVED' && <span className="rd-sub" style={{ color: 'var(--color-success-700)', marginTop: 0 }}>✓ {tx('yakunlandi')}</span>}
+                          {tr.status === 'RECEIVED' && (
+                            <>
+                              <span className="rd-sub" style={{ color: 'var(--color-success-700)', marginTop: 0 }}>✓ {tx('yakunlandi')}</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleCancel(tr)}
+                                aria-label={tx('bekorQilish')}
+                                title={tx('bekorQilish')}
+                              >
+                                <X size={14} aria-hidden /> {tx('bekorQilish')}
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </li>
                     ))}

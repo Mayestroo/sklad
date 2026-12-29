@@ -17,7 +17,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { formatCurrency, formatNumber, CURRENCY_OPTIONS, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
+import { formatCurrency, formatDate, formatNumber, CURRENCY_OPTIONS, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
 import { documentUnitPriceFromProductCost } from '@/lib/inventory-cost';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import {
@@ -40,9 +40,10 @@ import {
   PackagePlus,
   FileSpreadsheet,
   Download,
+  ExternalLink,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { PurchaseReceipt } from '@shared/types';
+import { PurchaseReceipt, type BatchConsumerType, type PurchaseReceiptDependencies } from '@shared/types';
 import { useConfirm } from '@/context/ConfirmContext';
 import { toast } from '@/context/ToastContext';
 import { PayPurchaseModal } from './PayPurchaseModal';
@@ -160,6 +161,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const [isPayOpen, setIsPayOpen] = useState(false);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [currentReceiptData, setCurrentReceiptData] = useState<PurchaseReceipt | null>(initialData || null);
+  const [dependencies, setDependencies] = useState<PurchaseReceiptDependencies | null>(null);
+  const [metaDirty, setMetaDirty] = useState(false);
+  const [metaSaving, setMetaSaving] = useState(false);
 
   // Quick Add Drawers (for DRAFT creation)
   const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false);
@@ -171,6 +175,100 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const [activeRowIndexForNewProduct, setActiveRowIndexForNewProduct] = useState<number | null>(null);
 
   const isReadOnly = docStatus === 'POSTED' || docStatus === 'CANCELLED';
+  const isMetaReadOnly = docStatus === 'CANCELLED';
+  const markMetaDirty = () => {
+    if (docStatus === 'POSTED') {
+      setMetaDirty(true);
+    } else {
+      markDirty();
+    }
+  };
+
+  const fetchDependencies = async (id: string) => {
+    if (!token || !company) return;
+    try {
+      const deps = await apiFetch<PurchaseReceiptDependencies>(`/purchases/receipts/${id}/dependencies`, {
+        token,
+        tenantId: company.id,
+        locale,
+      });
+      setDependencies(deps);
+    } catch {
+      // Non-blocking: unpost still validates on the server
+    }
+  };
+
+  useEffect(() => {
+    if (docStatus !== 'POSTED' || !receiptId || !token || !company) return;
+    let cancelled = false;
+    apiFetch<PurchaseReceiptDependencies>(`/purchases/receipts/${receiptId}/dependencies`, {
+      token,
+      tenantId: company.id,
+      locale,
+    })
+      .then((deps) => {
+        if (!cancelled) setDependencies(deps);
+      })
+      .catch(() => {
+        // Non-blocking: unpost still validates on the server
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [docStatus, receiptId, token, company, locale]);
+
+  const activeDependencies = docStatus === 'POSTED' && receiptId ? dependencies : null;
+
+  const consumerTypeLabel = (type: BatchConsumerType, consumerDocType?: string | null) => {
+    switch (type) {
+      case 'SALES_INVOICE':
+        return tx('bogliqHujjatSotuv');
+      case 'PRODUCTION':
+        return tx('bogliqHujjatIshlabChiqarish');
+      case 'STOCK_TRANSFER':
+        return tx('bogliqHujjatKochirish');
+      case 'INVENTORY_DOCUMENT':
+        return consumerDocType === 'STOCKTAKING'
+          ? tx('bogliqHujjatInventarizatsiya')
+          : tx('bogliqHujjatOmborChiqimi');
+      case 'PURCHASE_RETURN':
+        return tx('bogliqHujjatQaytarish');
+      default:
+        return tx('bogliqHujjatBoshqa');
+    }
+  };
+
+  const handleSaveMetadata = async () => {
+    if (!receiptId || !token || !company) return;
+    setMetaSaving(true);
+    setError(null);
+    try {
+      const updated = await apiFetch<PurchaseReceipt>(`/purchases/receipts/${receiptId}/metadata`, {
+        method: 'PATCH',
+        token,
+        tenantId: company.id,
+        locale,
+        body: JSON.stringify({
+          contractNumber,
+          contractDate,
+          comment,
+          gtdNumber,
+          gtdDate,
+          customsPost,
+        }),
+      });
+      if (updated) {
+        setCurrentReceiptData(updated);
+      }
+      setMetaDirty(false);
+      toast.success(tx('rekvizitlarSaqlandi'));
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : undefined;
+      setError(errMsg || tx('hujjatniSaqlashdaXatolikYuzBerdi'));
+    } finally {
+      setMetaSaving(false);
+    }
+  };
   /** Set on the first save/post attempt: missing required fields are then marked next to the field. */
   const [attempted, setAttempted] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -540,10 +638,12 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
       setDocStatus('DRAFT');
       if (unposted) setCurrentReceiptData(unposted);
+      setDependencies(null);
       setIsDirty(false);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
       setError(errMsg || (tx('tasdiqniBekorQilishdaXatolikYuz')));
+      if (receiptId) void fetchDependencies(receiptId);
     } finally {
       setLoading(false);
     }
@@ -573,6 +673,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
       setDocStatus('DRAFT');
       if (unposted) setCurrentReceiptData(unposted);
+      setDependencies(null);
+      setMetaDirty(false);
       setIsDirty(true);
       toast.success(tx('hujjatQoralamagaQaytarildi'));
     } catch (err: unknown) {
@@ -580,6 +682,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       const finalMsg = errMsg || (tx('tasdiqniBekorQilishdaXatolikYuz'));
       setError(finalMsg);
       toast.error(finalMsg);
+      if (receiptId) void fetchDependencies(receiptId);
     } finally {
       setLoading(false);
     }
@@ -625,6 +728,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       const finalMsg = errMsg || (tx('hujjatniOchirishdaXatolik'));
       setError(finalMsg);
       toast.error(finalMsg);
+      if (receiptId) void fetchDependencies(receiptId);
     } finally {
       setLoading(false);
     }
@@ -643,7 +747,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
   // Back navigation guard
   const handleBackNavigation = async () => {
-    if (isDirty) {
+    if (isDirty || metaDirty) {
       const confirmed = await confirm({
         title: tx('saqlanmaganOzgarishlar'),
         description: tx('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
@@ -654,6 +758,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       if (!confirmed) return;
     }
     setIsDirty(false);
+    setMetaDirty(false);
     router.push('/purchases');
   };
 
@@ -1006,27 +1111,107 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
       {/* Posted Document Locked Banner */}
       {docStatus === 'POSTED' && (
-        <Card style={{ padding: 'var(--space-3) var(--space-4)', backgroundColor: 'rgba(245, 158, 11, 0.08)', borderColor: 'var(--color-warning-500)', color: 'var(--color-warning-700)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <AlertTriangle size={20} color="var(--color-warning-700)" />
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-                {tx('hujjatTasdiqlanganVaOzgarishlardanQulfla')}
-              </div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                {tx('tovarMiqdorNarxYokiYetkazib')}
+        <Card style={{ padding: 'var(--space-3) var(--space-4)', backgroundColor: 'rgba(245, 158, 11, 0.08)', borderColor: 'var(--color-warning-500)', color: 'var(--color-warning-700)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <AlertTriangle size={20} color="var(--color-warning-700)" />
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
+                  {tx('hujjatTasdiqlanganVaOzgarishlardanQulfla')}
+                </div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  {activeDependencies?.hasUsedBatches
+                    ? tx('ishlatilganPartiyalarIzoh')
+                    : tx('tovarMiqdorNarxYokiYetkazib')}
+                </div>
               </div>
             </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleUnpostToEdit}
+              disabled={loading}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Pencil size={14} /> {tx('tahrirlashgaRuxsatBerish')}
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleUnpostToEdit}
-            disabled={loading}
-            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-          >
-            <Pencil size={14} /> {tx('tahrirlashgaRuxsatBerish')}
-          </Button>
+
+          {activeDependencies?.hasUsedBatches && (
+            <div
+              style={{
+                borderTop: '1px solid rgba(245, 158, 11, 0.25)',
+                paddingTop: 'var(--space-3)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-warning-700)' }}>
+                {tx('ishlatilganPartiyalarSarlavha')} ({activeDependencies.usedItems.map((item) => {
+                  const name = typeof item.productName === 'string'
+                    ? item.productName
+                    : item.productName?.[locale] || item.productName?.uz || item.productName?.ru || item.productId;
+                  return `${name}: ${formatNumber(item.usedQuantity)}`;
+                }).join(', ')}):
+              </div>
+              {activeDependencies.consumers.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {activeDependencies.consumers.map((consumer, idx) => {
+                    const prodName = typeof consumer.productName === 'string'
+                      ? consumer.productName
+                      : consumer.productName?.[locale] || consumer.productName?.uz || consumer.productName?.ru || consumer.productId;
+                    return (
+                      <div
+                        key={`${consumer.type}-${consumer.documentId ?? idx}-${consumer.productId}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '8px',
+                          padding: '6px 10px',
+                          borderRadius: 'var(--radius-md)',
+                          backgroundColor: 'var(--color-bg-surface)',
+                          border: '1px solid var(--color-border-light)',
+                          fontSize: 'var(--text-xs)',
+                          color: 'var(--color-text-primary)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <Badge variant="neutral">{consumerTypeLabel(consumer.type, consumer.docType)}</Badge>
+                          <strong className="tabular-nums">{consumer.documentNumber || '—'}</strong>
+                          {consumer.documentDate && (
+                            <span style={{ color: 'var(--color-text-tertiary)' }}>
+                              {formatDate(consumer.documentDate, locale)}
+                            </span>
+                          )}
+                          <span style={{ color: 'var(--color-text-secondary)' }}>
+                            {prodName} — <strong className="tabular-nums">{formatNumber(consumer.quantity)}</strong>
+                          </span>
+                        </div>
+                        {consumer.href && (
+                          <Link
+                            href={consumer.href}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              color: 'var(--color-primary-600)',
+                              fontWeight: 500,
+                              textDecoration: 'none',
+                            }}
+                          >
+                            {tx('hujjatniOchish')} <ExternalLink size={12} aria-hidden />
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </Card>
       )}
 
@@ -1155,7 +1340,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           )}
 
           {/* Rare fields: folded unless one is filled */}
-          <details className="doc-more" open={Boolean(contractNumber || contractDate || comment) || undefined}>
+          <details className="doc-more" open={Boolean(contractNumber || contractDate || comment || docStatus === 'POSTED') || undefined}>
             <summary>{tIn('qoshimcha_shartnoma_izoh')}</summary>
             <div className="doc-more-body">
           {/* Contract Number */}
@@ -1163,9 +1348,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <Input
               label={tx('shartnomaNo')}
               value={contractNumber}
-              onChange={(e) => { markDirty(); setContractNumber(e.target.value); }}
+              onChange={(e) => { markMetaDirty(); setContractNumber(e.target.value); }}
               placeholder="№ 12-A"
-              disabled={isReadOnly}
+              disabled={isMetaReadOnly}
             />
           </div>
 
@@ -1174,8 +1359,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <DatePicker
               label={tx('shartnomaSanasi')}
               value={contractDate}
-              onChange={(val) => { markDirty(); setContractDate(val); }}
-              disabled={isReadOnly}
+              onChange={(val) => { markMetaDirty(); setContractDate(val); }}
+              disabled={isMetaReadOnly}
             />
           </div>
 
@@ -1186,36 +1371,54 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             </label>
             <Input
               value={comment}
-              onChange={(e) => { markDirty(); setComment(e.target.value); }}
+              onChange={(e) => { markMetaDirty(); setComment(e.target.value); }}
               placeholder={tx('hujjatUchunIzoh')}
-              disabled={isReadOnly}
+              disabled={isMetaReadOnly}
             />
           </div>
             </div>
+            {docStatus === 'POSTED' && (
+              <div style={{ marginTop: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
+                {tx('rekvizitlarTahrirlashMumkin')}
+              </div>
+            )}
           </details>
         </div>
 
         {/* Collapsible GTD (Customs) Section */}
         <div style={{ borderTop: '1px solid var(--color-border-light)', paddingTop: 'var(--space-3)' }}>
-          <button
-            type="button"
-            onClick={() => setShowGtd((prev) => !prev)}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              color: 'var(--color-primary-600)',
-              fontSize: 'var(--text-sm)',
-              fontWeight: 500,
-              padding: 0,
-            }}
-          >
-            {showGtd ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            {tx('bojxonaDeklaratsiyasiGtdMalumotlari')}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            <button
+              type="button"
+              onClick={() => setShowGtd((prev) => !prev)}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                color: 'var(--color-primary-600)',
+                fontSize: 'var(--text-sm)',
+                fontWeight: 500,
+                padding: 0,
+              }}
+            >
+              {showGtd ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              {tx('bojxonaDeklaratsiyasiGtdMalumotlari')}
+            </button>
+            {docStatus === 'POSTED' && metaDirty && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleSaveMetadata}
+                loading={metaSaving}
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                {!metaSaving && <Save size={14} aria-hidden />} {tx('rekvizitlarniSaqlash')}
+              </Button>
+            )}
+          </div>
 
           {showGtd && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-4)', marginTop: 'var(--space-3)' }}>
@@ -1225,9 +1428,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 </label>
                 <Input
                   value={gtdNumber}
-                  onChange={(e) => { markDirty(); setGtdNumber(e.target.value); }}
+                  onChange={(e) => { markMetaDirty(); setGtdNumber(e.target.value); }}
                   placeholder="10001010/120826/0012345"
-                  disabled={isReadOnly}
+                  disabled={isMetaReadOnly}
                 />
               </div>
 
@@ -1235,8 +1438,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 <DatePicker
                   label={tx('gtdSanasi')}
                   value={gtdDate}
-                  onChange={(val) => { markDirty(); setGtdDate(val); }}
-                  disabled={isReadOnly}
+                  onChange={(val) => { markMetaDirty(); setGtdDate(val); }}
+                  disabled={isMetaReadOnly}
                 />
               </div>
 
@@ -1246,9 +1449,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 </label>
                 <Input
                   value={customsPost}
-                  onChange={(e) => { markDirty(); setCustomsPost(e.target.value); }}
+                  onChange={(e) => { markMetaDirty(); setCustomsPost(e.target.value); }}
                   placeholder="Toshkent-Avto"
-                  disabled={isReadOnly}
+                  disabled={isMetaReadOnly}
                 />
               </div>
             </div>

@@ -15,6 +15,10 @@ import { PermissionsGuard } from '../../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../../common/decorators/require-permissions.decorator';
 import { CurrentTenant } from '../../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import {
+  CurrentLocale,
+  type AppLocale,
+} from '../../../common/decorators/current-locale.decorator';
 
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/inventory/documents')
@@ -45,6 +49,17 @@ export class InventoryDocumentsController {
   @RequirePermissions('inventory:view')
   countByType(@CurrentTenant() tenantId: string) {
     return this.docsService.countByType(tenantId);
+  }
+
+  @Post(':id/cancel')
+  @RequirePermissions('inventory:edit')
+  cancel(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentLocale() locale: AppLocale,
+  ) {
+    return this.docsService.cancelDocument(tenantId, id, userId, locale);
   }
 
   @Get(':id')

@@ -11,6 +11,8 @@ vi.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args
 const auth = { token: 'tok', company: { id: 'tenant-1' }, hasPermission: () => true };
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('next-intl', async () => (await import('@/test/next-intl')).mockNextIntl('uz', { keysOutside: true }));
+const confirm = vi.fn().mockResolvedValue(true);
+vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => confirm }));
 vi.mock('@/context/ToastContext', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import InventoryDocumentsPage from './page';
@@ -20,7 +22,7 @@ const documents = [
     id: 'd1',
     docNumber: 'INV-0001',
     docType: 'INBOUND',
-    status: 'POSTED',
+    docStatus: 'POSTED',
     totalAmount: 1000,
     createdAt: '2026-11-01',
     warehouse: { name: { uz: 'Asosiy ombor', ru: 'Главный склад' } },

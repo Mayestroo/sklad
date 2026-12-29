@@ -16,6 +16,10 @@ import { PermissionsGuard } from '../../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../../common/decorators/require-permissions.decorator';
 import { CurrentTenant } from '../../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import {
+  CurrentLocale,
+  type AppLocale,
+} from '../../../common/decorators/current-locale.decorator';
 
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @Controller('api/inventory/transfers')
@@ -65,6 +69,17 @@ export class StockTransfersController {
     @CurrentUser('id') userId: string,
   ) {
     return this.transfersService.receiveTransfer(tenantId, id, userId);
+  }
+
+  @Post(':id/cancel')
+  @RequirePermissions('inventory:edit')
+  cancel(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentLocale() locale: AppLocale,
+  ) {
+    return this.transfersService.cancelTransfer(tenantId, id, userId, locale);
   }
 
   @Delete(':id')
