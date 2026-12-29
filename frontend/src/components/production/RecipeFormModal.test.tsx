@@ -98,4 +98,41 @@ describe('RecipeFormModal (TZ Ishlab chiqarish 4)', () => {
     expect((await screen.findAllByRole('alert'))[0].textContent).toMatch(/2 ta xato/);
     expect(apiFetch).not.toHaveBeenCalled();
   });
+
+  it('shows USD material prices in USD instead of converting them to UZS', () => {
+    const led = {
+      id: 'm3',
+      name: { uz: 'LED diod' },
+      type: 'RAW_MATERIAL',
+      unitOfMeasure: 'meter',
+      costPrice: 3,
+      costPriceCurrency: 'USD',
+      costPriceExchangeRate: 12220,
+      stock_qty: 10,
+    };
+    renderPage(
+      <RecipeFormModal
+        isOpen
+        recipe={{
+          id: 'r2',
+          productId: 'p1',
+          outputQuantity: 1,
+          note: null,
+          isActive: true,
+          items: [{ productId: 'm3', quantity: 2, unit: null, lossPercent: 0 }],
+        }}
+        products={[bread]}
+        materials={[led]}
+        existingRecipes={[{ id: 'r2', productId: 'p1' }]}
+        locale="uz"
+        onClose={() => {}}
+        onSaved={vi.fn()}
+        onProductsChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText(/3[,.]00\sUSD/)).toBeTruthy();
+    expect(screen.getByTestId('recipe-cost-summary').textContent).toMatch(/6[,.]00\sUSD/);
+    expect(screen.getByTestId('recipe-cost-summary').textContent).not.toContain('UZS');
+    expect(screen.queryByText(/36\s*660/)).toBeNull();
+  });
 });

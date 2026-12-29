@@ -1393,10 +1393,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                       />
                       {prd && (
                         <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          <span>{tx('tannarx')}: {(() => {
-                            const costInDocument = currency && costInUzs !== null ? convertSalePriceToDocumentCurrency(costInUzs, LEDGER_CURRENCY, currency, Number(exchangeRate)) : null;
-                            return costInDocument !== null && currency ? formatCurrency(costInDocument, locale, currency) : '—';
-                          })()}</span>
+                          <span>{tx('tannarx')}: {prd.costPrice !== undefined && prd.costPrice !== null && Number(prd.costPrice) > 0 && prd.costPriceCurrency ? formatCurrency(Number(prd.costPrice), locale, prd.costPriceCurrency) : '—'}</span>
                           <span>•</span>
                           <span>{tx('birlik')}: {unitLabel(prd.unitOfMeasure, locale)}</span>
                           {warehouseStockMap[item.productId] !== undefined && (
@@ -1585,7 +1582,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{tx('yalpiFoyda')}</span>
               <span style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: calculations.estimatedProfit >= 0 ? 'var(--color-success-700)' : 'var(--color-error-700)' }} className="tabular-nums">
-                 {formatCurrency(calculations.estimatedProfit, locale, LEDGER_CURRENCY)}
+                {currency === 'USD'
+                  ? (Number(exchangeRate) > 0 ? formatCurrency(calculations.estimatedProfit / Number(exchangeRate), locale, 'USD') : '—')
+                  : currency
+                    ? formatCurrency(calculations.estimatedProfit, locale, currency)
+                    : '—'}
               </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 2 }}>

@@ -871,12 +871,42 @@ export class ProductionService {
     }
   }
 
-  private extraCostRows(costs: ProductionExtraCostDto[] | undefined) {
-    return (costs ?? []).map((cost) => ({
-      costType: cost.costType,
-      amount: roundMoney(Number(cost.amount)),
-      comment: cost.comment?.trim() || null,
-    }));
+  private extraCostRows(
+    costs: ProductionExtraCostDto[] | undefined,
+    locale: AppLocale = 'uz',
+  ) {
+    return (costs ?? []).map((cost) => {
+      const currency = cost.currency ?? LEDGER_CURRENCY;
+      const originalAmount = roundMoney(Number(cost.amount));
+      if (currency === 'USD') {
+        const rate = Number(cost.exchangeRate);
+        if (!Number.isFinite(rate) || rate <= 0) {
+          throw new BadRequestException(
+            tr(
+              locale,
+              "USD qo'shimcha xarajati uchun 0 dan katta kurs kiriting",
+              'Для дополнительного расхода в USD укажите курс больше 0',
+            ),
+          );
+        }
+        return {
+          costType: cost.costType,
+          originalAmount,
+          currency: 'USD',
+          exchangeRate: rate,
+          amount: roundMoney(originalAmount * rate),
+          comment: cost.comment?.trim() || null,
+        };
+      }
+      return {
+        costType: cost.costType,
+        originalAmount,
+        currency: LEDGER_CURRENCY,
+        exchangeRate: 1,
+        amount: originalAmount,
+        comment: cost.comment?.trim() || null,
+      };
+    });
   }
 
   async createDocument(
@@ -910,7 +940,7 @@ export class ProductionService {
       ? new Date(dto.plannedEndDate)
       : null;
     this.assertDates(plannedStartDate, plannedEndDate, locale);
-    const extraCosts = this.extraCostRows(dto.extraCosts);
+    const extraCosts = this.extraCostRows(dto.extraCosts, locale);
     const extraCost = roundMoney(
       extraCosts.reduce((sum, c) => sum + c.amount, 0),
     );
@@ -1058,7 +1088,9 @@ export class ProductionService {
     this.assertDates(plannedStartDate, plannedEndDate, locale);
 
     const extraCosts =
-      dto.extraCosts === undefined ? null : this.extraCostRows(dto.extraCosts);
+      dto.extraCosts === undefined
+        ? null
+        : this.extraCostRows(dto.extraCosts, locale);
     const extraCost =
       extraCosts === null
         ? Number(document.extraCost)
@@ -1780,7 +1812,7 @@ export class ProductionService {
         await tx.productionDocumentCost.deleteMany({
           where: { productionDocument: { tenantId }, productionDocumentId: id },
         });
-        const rows = this.extraCostRows(dto.extraCosts);
+        const rows = this.extraCostRows(dto.extraCosts, locale);
         if (rows.length) {
           await tx.productionDocumentCost.createMany({
             data: rows.map((row) => ({ ...row, productionDocumentId: id })),

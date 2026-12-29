@@ -1362,12 +1362,17 @@ model ProductionMaterialLine {
   @@map("production_material_lines")
 }
 
-/// A manual extra cost of a production document (UZS), added to the output cost.
+/// A manual extra cost of a production document. `amount` is the ledger value
+/// in UZS; `originalAmount`, `currency`, and `exchangeRate` preserve what the
+/// user entered (e.g. 100 USD at 12 800).
 model ProductionDocumentCost {
   id                   String             @id @default(uuid())
   productionDocumentId String             @map("production_document_id")
   costType             ProductionCostType @map("cost_type")
   amount               Decimal            @db.Decimal(15, 2)
+  originalAmount       Decimal?           @db.Decimal(15, 2) @map("original_amount")
+  currency             String             @default("UZS")
+  exchangeRate         Decimal            @default(1) @db.Decimal(15, 4) @map("exchange_rate")
   comment              String?
 
   productionDocument   ProductionDocument @relation(fields: [productionDocumentId], references: [id], onDelete: Cascade)

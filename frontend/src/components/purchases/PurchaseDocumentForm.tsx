@@ -1793,11 +1793,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     {/* Line Total */}
                     <td style={{ padding: '12px 8px 10px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
                       <div style={{ whiteSpace: 'nowrap' }}>{currency ? formatCurrency(lineTotal, locale, currency) : '—'}</div>
-                      {currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
-                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', fontWeight: 400, whiteSpace: 'nowrap' }}>
-                          ≈ {formatCurrency(lineTotal * exchangeRate, locale, LEDGER_CURRENCY)}
-                        </div>
-                      )}
                     </td>
 
                     {/* Remove button */}
@@ -1865,11 +1860,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               <div style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-primary-600)' }} className="tabular-nums">
                 {currency ? formatCurrency(totals.grandTotal, locale, currency) : '—'}
               </div>
-              {currency && currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
-                  ≈ {formatCurrency(totals.grandTotal * exchangeRate, locale, LEDGER_CURRENCY)} ({tx('kurs')} {formatNumber(exchangeRate, { maximumFractionDigits: 4 })})
-                </div>
-              )}
             </div>
           </div>
         </Card>

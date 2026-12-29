@@ -10,11 +10,12 @@ import { errorMessage, formatCurrency, formatQuantity, LEDGER_CURRENCY } from '@
 import { unitLabel } from '@/lib/units';
 import { semiFinishedLabel } from '@/lib/product-types';
 import {
-  estimateRecipeForm,
+  estimateRecipeFormNative,
   materialUnitOptions,
   MAX_LOSS_PERCENT,
   parseDecimal,
   type MaterialCard,
+  type NativeCurrencyTotal,
   type RecipeFormLine,
 } from '@/lib/production-recipe';
 import { Modal } from '@/components/ui/Modal';
@@ -123,12 +124,21 @@ export function RecipeFormModal({
   const finishedUnit = unitLabel(finished?.unitOfMeasure, locale);
   const normUnitText = finished ? finishedUnit : t('birlik2');
 
-  // TZ 4.4: recalculated on every change, without a reload.
-  const estimate = estimateRecipeForm(rows, materialById, outputQuantity);
+  // TZ 4.4: recalculated on every change, keeping each material's native currency.
+  const estimate = estimateRecipeFormNative(rows, materialById, outputQuantity);
   const otherRecipe = existingRecipes.find((r) => r.productId === productId && r.id !== recipe?.id && r.isActive !== false);
   const duplicateIds = new Set(rows.map((r) => r.productId).filter((id, i, all) => id && all.indexOf(id) !== i));
 
-  const money = (value: number | null) => formatCurrency(value ?? 0, locale, LEDGER_CURRENCY);
+  const moneyIn = (value: number | null, cur: 'UZS' | 'USD' | null) =>
+    formatCurrency(value ?? 0, locale, cur ?? LEDGER_CURRENCY);
+  const renderTotals = (items: NativeCurrencyTotal[]) =>
+    items.length > 0 ? (
+      items.map((item) => (
+        <div key={item.currency}>{formatCurrency(item.amount, locale, item.currency)}</div>
+      ))
+    ) : (
+      <div>{formatCurrency(0, locale, LEDGER_CURRENCY)}</div>
+    );
 
   const productOptions: SelectOption[] = allProducts
     .filter((p) => p.id !== undefined)
@@ -454,7 +464,7 @@ export function RecipeFormModal({
                         <td style={{ ...td, textAlign: 'right', paddingTop: 16 }} className="tabular-nums">
                           {material ? (
                             <>
-                              <span style={{ color: noPrice ? 'var(--color-warning-700)' : undefined }}>{money(line.entryUnitCost)}</span>
+                              <span style={{ color: noPrice ? 'var(--color-warning-700)' : undefined }}>{moneyIn(line.entryUnitCost, line.currency)}</span>
                               <span style={{ color: 'var(--color-text-secondary)' }}> / {unitLabel(entryUnit, locale)}</span>
                             </>
                           ) : (
@@ -462,7 +472,7 @@ export function RecipeFormModal({
                           )}
                         </td>
                         <td style={{ ...td, textAlign: 'right', paddingTop: 16, fontWeight: 600 }} className="tabular-nums">
-                          {material ? money(line.total) : '—'}
+                          {material ? moneyIn(line.total, line.currency) : '—'}
                         </td>
                         <td style={{ ...td, paddingTop: 4 }}>
                           <button
@@ -521,13 +531,13 @@ export function RecipeFormModal({
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
                   <Calculator size={13} aria-hidden /> {t('normaUchunXomashyo')} ({formatQuantity(parseDecimal(outputQuantity) ?? 0)} {normUnitText})
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 'var(--text-lg)', marginTop: 2 }} className="tabular-nums">{money(estimate.normTotal)}</div>
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-lg)', marginTop: 2 }} className="tabular-nums">{renderTotals(estimate.normTotalByCurrency)}</div>
               </div>
               <div style={{ flex: '1 1 220px', padding: '12px 16px', borderRadius: 'var(--radius-md)', background: 'var(--color-primary-50)' }}>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
                   {t('n1Tannarxi', { finishedUnit: normUnitText })} ({t('taxminiy')})
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 'var(--text-lg)', color: 'var(--color-primary-700)', marginTop: 2 }} className="tabular-nums">{money(estimate.perUnit)}</div>
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-lg)', color: 'var(--color-primary-700)', marginTop: 2 }} className="tabular-nums">{renderTotals(estimate.perUnitByCurrency)}</div>
               </div>
             </div>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{t('costHintShort')}</div>

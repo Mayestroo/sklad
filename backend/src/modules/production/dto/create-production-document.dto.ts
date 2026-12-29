@@ -24,7 +24,7 @@ export const PRODUCTION_COST_TYPES = [
 ] as const;
 export type ProductionCostTypeValue = (typeof PRODUCTION_COST_TYPES)[number];
 
-/** A manual extra cost line (TZ 5.1): type and amount in UZS. */
+/** A manual extra cost line (TZ 5.1): native amount + currency (UZS or USD). */
 export class ProductionExtraCostDto {
   @IsIn(PRODUCTION_COST_TYPES)
   costType: ProductionCostTypeValue;
@@ -33,6 +33,16 @@ export class ProductionExtraCostDto {
   @Min(0.01)
   @Type(() => Number)
   amount: number;
+
+  @IsOptional()
+  @IsIn(['UZS', 'USD'])
+  currency?: 'UZS' | 'USD';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.0001)
+  @Type(() => Number)
+  exchangeRate?: number;
 
   @IsOptional()
   @IsString()

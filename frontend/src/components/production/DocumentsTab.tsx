@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDate, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { EmptyState, Pagination, SkeletonRows, SortHeader, stickyRight, tdStyle, thStyle, type SortDir } from './TableParts';
-import { localName, personName, STATUS_VARIANTS, type Locale, type ProductionDocument } from './types';
+import { documentNativeBreakdown, localName, personName, STATUS_VARIANTS, type Locale, type ProductionDocument } from './types';
 
 export type DocumentSortField = 'docNumber' | 'docDate' | 'product' | 'plannedQuantity' | 'status' | 'warehouse' | 'responsible' | 'totalCost';
 
@@ -45,7 +45,12 @@ export function StatusBadge({ status, locale }: { status: ProductionDocument['st
 export function DocumentsTab(props: DocumentsTabProps) {
   const { locale, documents, sortBy, sortDir, onSort } = props;
   const t = useTranslations('production');
-  const money = (value: number) => formatCurrency(value, locale, LEDGER_CURRENCY);
+  const money = (value: number, cur: 'UZS' | 'USD' = LEDGER_CURRENCY) => formatCurrency(value, locale, cur);
+  const renderDocCost = (doc: ProductionDocument) => {
+    const totals = documentNativeBreakdown(doc).totalByCurrency;
+    if (totals.length === 0) return money(doc.displayCost);
+    return totals.map((b) => <div key={b.currency}>{money(b.amount, b.currency)}</div>);
+  };
   const quantity = (doc: ProductionDocument) => `${formatQuantity(Number(doc.producedQuantity ?? doc.plannedQuantity))} ${unitLabel(doc.productUnit || doc.product.unitOfMeasure, locale)}`;
   const warehouseText = (doc: ProductionDocument) =>
     doc.outputWarehouse && doc.outputWarehouseId !== doc.warehouseId ? `${localName(doc.warehouse.name, locale)} → ${localName(doc.outputWarehouse.name, locale)}` : localName(doc.warehouse.name, locale);
@@ -110,7 +115,7 @@ export function DocumentsTab(props: DocumentsTabProps) {
                         </div>
                       </td>
                       <td style={tdStyle}>{personName(doc.responsible) || '—'}</td>
-                      <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{money(doc.displayCost)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">{renderDocCost(doc)}</td>
                       <td style={{ ...tdStyle, ...stickyRight, textAlign: 'right' }}>
                         <Button size="sm" variant="secondary" onClick={() => props.onOpen(doc)} style={{ minHeight: 40 }}>
                           {t('ochish')}
@@ -133,7 +138,7 @@ export function DocumentsTab(props: DocumentsTabProps) {
                   {doc.docNumber} · {formatDate(doc.docDate, locale)} · {quantity(doc)}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="tabular-nums" style={{ fontWeight: 600 }}>{money(doc.displayCost)}</span>
+                  <span className="tabular-nums" style={{ fontWeight: 600 }}>{renderDocCost(doc)}</span>
                   <Button size="sm" variant="secondary" onClick={() => props.onOpen(doc)} style={{ minHeight: 44 }}>
                     {t('ochish')}
                   </Button>
