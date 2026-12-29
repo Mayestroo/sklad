@@ -4,7 +4,7 @@ import { isSellable, productTypeLabel, semiFinishedLabel } from '@/lib/product-t
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
-import { readRemembered, remember, usePersistentState } from '@/lib/usePersistentState';
+import { readRemembered, remember } from '@/lib/usePersistentState';
 import { useDocumentShortcuts } from '@/lib/useDocumentShortcuts';
 import { DocChecklist, linesKeyDown } from '@/components/ui/DocChecklist';
 import { ActionsMenu } from '@/components/production/ActionsMenu';
@@ -143,10 +143,6 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const searchParams = useSearchParams();
   const isEditRequested = searchParams?.get('edit') === 'true';
   const tf = useTranslations('rd.docForm');
-  const [showDiscVatPref, setShowDiscVatPref] = usePersistentState<boolean>('docForm.showDiscVat', false);
-  const [showInitialVat, setShowInitialVat] = useState<boolean>(() =>
-    Boolean(initialData?.items?.some((i) => Number(i.vatRate) > 0))
-  );
 
   const isPriceOverrideAllowed =
     hasPermission('sales:override_price') ||
@@ -265,7 +261,6 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
   const [currentInvoiceData, setCurrentInvoiceData] = useState<SalesInvoice | null>(initialData || null);
 
   const isReadOnly = docStatus === 'POSTED' || docStatus === 'CANCELLED';
-  const showDiscVat = showDiscVatPref || showInitialVat || items.some((i) => Number(i.discount) > 0);
   /** Set on the first save/post attempt: missing required fields are then marked next to the field. */
   const [attempted, setAttempted] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -358,7 +353,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       const lineRaw = item.quantity * item.unitPrice;
       const discountVal = (lineRaw * item.discount) / 100;
       const afterDiscount = lineRaw - discountVal;
-      const effectiveVatRate = showDiscVat ? Number(item.vatRate || 0) : 0;
+      const effectiveVatRate = Number(item.vatRate || 0);
       const vatVal = (afterDiscount * effectiveVatRate) / 100;
 
       subtotal += lineRaw;
@@ -404,7 +399,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       belowCostCount,
       insufficientStockCount,
     };
-  }, [items, products, currentInvoiceData, warehouseStockMap, isReadOnly, showDiscVat, additionalChargeAmount, additionalChargeVatRate, currency, exchangeRate]);
+  }, [items, products, currentInvoiceData, warehouseStockMap, isReadOnly, additionalChargeAmount, additionalChargeVatRate, currency, exchangeRate]);
 
   const getProductPriceInDocumentCurrency = (
     pId: string,
@@ -485,12 +480,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
       const updated = [...prev];
       updated[index] = { ...updated[index], [field]: val };
       if (field === 'productId') {
-        const selectedProduct = products.find((product) => product.id === val);
         const unitPrice = getProductPriceInDocumentCurrency(String(val));
         const cp = counterparties.find((c) => c.id === counterpartyId);
         const custDiscount = Number(cp?.discountPercent || 0);
         updated[index].unitPrice = unitPrice ?? 0;
-        updated[index].vatRate = showDiscVat ? Number(selectedProduct?.vatRate ?? 0) : 0;
+        updated[index].vatRate = 0;
         if (custDiscount > 0 && (!updated[index].discount || updated[index].discount === 0)) {
           updated[index].discount = custDiscount;
         }
@@ -511,7 +505,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         quantity: 1,
         unitPrice,
         discount: custDiscount > 0 ? custDiscount : 0,
-        vatRate: showDiscVat ? Number(products.find((product) => product.id === productId)?.vatRate ?? 0) : 0,
+        vatRate: 0,
       },
     ]);
   };
@@ -634,7 +628,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
           quantity: Number(i.quantity),
           unitPrice: Number(i.unitPrice),
           discount: Number(i.discount) || 0,
-          vatRate: showDiscVat ? Number(i.vatRate || 0) : 0,
+          vatRate: Number(i.vatRate || 0),
         })),
       };
 
@@ -1339,34 +1333,30 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
         </div>
 
         {/* Table container */}
-        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '220px', paddingBottom: '40px' }}>
-          <table className="doc-lines" style={{ width: '100%', minWidth: showDiscVat ? '900px' : '680px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '220px', paddingBottom: '24px' }}>
+          <table className="doc-lines" style={{ width: '100%', minWidth: '820px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', width: '40px' }}>#</th>
-                <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', minWidth: '240px' }}>
+              <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'left', width: '36px' }}>#</th>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'left', minWidth: '240px' }}>
                   {tx('tovarMahsulot')}
                 </th>
-                <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '130px', whiteSpace: 'nowrap' }}>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'right', width: '120px', whiteSpace: 'nowrap' }}>
                   {tx('miqdor')}
                 </th>
-                <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'right', width: '140px', whiteSpace: 'nowrap' }}>
                   {tx('sotishNarxi', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {showDiscVat && (
-                  <>
-                    <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>
-                      {tx('chegirma')}
-                    </th>
-                    <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>
-                      {tx('qqs')}
-                    </th>
-                  </>
-                )}
-                <th scope="col" style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'right', width: '105px', whiteSpace: 'nowrap' }}>
+                  {tx('chegirma')}
+                </th>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'right', width: '90px', whiteSpace: 'nowrap' }}>
+                  {tx('qqs')}
+                </th>
+                <th scope="col" style={{ padding: '10px 8px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
                   {tx('jamiSumma', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {!isReadOnly && <th scope="col" style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }}><span className="sr-only">{tx('amallar')}</span></th>}
+                {!isReadOnly && <th scope="col" style={{ padding: '10px 8px', textAlign: 'center', width: '40px' }}><span className="sr-only">{tx('amallar')}</span></th>}
               </tr>
             </thead>
             <tbody onKeyDown={linesKeyDown({ rowCount: items.length, addRow: () => addItemRow(), disabled: isReadOnly })}>
@@ -1375,10 +1365,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                 const qty = Number(item.quantity) || 0;
                 const price = Number(item.unitPrice) || 0;
                 const disc = Number(item.discount) || 0;
-                const vatR = showDiscVat ? Number(item.vatRate) || 0 : 0;
+                const vatR = Number(item.vatRate) || 0;
 
                 const lineSubtotal = qty * price;
-                const lineAfterDiscount = Math.max(0, lineSubtotal - (lineSubtotal * disc) / 100);
+                const lineDiscount = (lineSubtotal * disc) / 100;
+                const lineAfterDiscount = Math.max(0, lineSubtotal - lineDiscount);
                 const lineVat = (lineAfterDiscount * vatR) / 100;
                 const lineTotal = lineAfterDiscount + lineVat;
                 const costInUzs = prd ? productCostUzs(prd) : null;
@@ -1386,11 +1377,11 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                 const isBelowCost = costInUzs !== null && price > 0 && salePriceInUzs < costInUzs;
 
                 return (
-                  <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-light)', backgroundColor: isBelowCost ? 'rgba(239, 68, 68, 0.04)' : 'transparent' }}>
-                    <td style={{ padding: '10px 12px', color: 'var(--color-text-tertiary)' }}>{idx + 1}</td>
+                  <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-light)', backgroundColor: isBelowCost ? 'rgba(239, 68, 68, 0.04)' : 'transparent', verticalAlign: 'top' }}>
+                    <td style={{ padding: '14px 8px 10px', color: 'var(--color-text-tertiary)' }}>{idx + 1}</td>
 
                     {/* Product select */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <Select
                         options={productOptions}
                         value={item.productId}
@@ -1408,18 +1399,6 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                           })()}</span>
                           <span>•</span>
                           <span>{tx('birlik')}: {unitLabel(prd.unitOfMeasure, locale)}</span>
-                          {!showDiscVat && (
-                            <>
-                              <span>•</span>
-                              <span>{tx('qqs2')}: {vatR}%</span>
-                              {Number(item.discount) > 0 && (
-                                <>
-                                  <span>•</span>
-                                  <span>{tx('chegirma2')}: {Number(item.discount)}%</span>
-                                </>
-                              )}
-                            </>
-                          )}
                           {warehouseStockMap[item.productId] !== undefined && (
                             <>
                               <span>•</span>
@@ -1438,7 +1417,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                     </td>
 
                     {/* Quantity */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <QuantityInput
                         unit={prd?.unitOfMeasure}
                         value={item.quantity}
@@ -1457,7 +1436,7 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                     </td>
 
                     {/* Unit Price */}
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <CurrencyInput
                         value={item.unitPrice}
                         onChange={(val) => handleItemChange(idx, 'unitPrice', val)}
@@ -1472,9 +1451,8 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                       />
                     </td>
 
-                    {showDiscVat && (<>
-                    {/* Discount */}
-                    <td style={{ padding: '10px 12px' }}>
+                    {/* Discount % */}
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <Input
                         type="number"
                         min="0"
@@ -1486,10 +1464,15 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         aria-label={`${tx('chegirma3')} ${idx + 1}`}
                         style={{ textAlign: 'right' }}
                       />
+                      {lineDiscount > 0 && currency && (
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, whiteSpace: 'nowrap' }} className="tabular-nums">
+                          −{formatCurrency(lineDiscount, locale, currency)}
+                        </div>
+                      )}
                     </td>
 
-                    {/* VAT Rate */}
-                    <td style={{ padding: '10px 12px' }}>
+                    {/* VAT Rate % */}
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <Input
                         type="text"
                         inputMode="decimal"
@@ -1499,17 +1482,21 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
                         aria-label={`${tx('qqs3')} ${idx + 1}`}
                         style={{ textAlign: 'right' }}
                       />
+                      {lineVat > 0 && currency && (
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, whiteSpace: 'nowrap' }} className="tabular-nums">
+                          +{formatCurrency(lineVat, locale, currency)}
+                        </div>
+                      )}
                     </td>
 
-                    </>)}
                     {/* Line Total */}
-                    <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
+                    <td style={{ padding: '12px 8px 10px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
                       {currency ? formatCurrency(lineTotal, locale, currency) : '—'}
                     </td>
 
                     {/* Actions (Delete Row) */}
                     {!isReadOnly && (
-                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                      <td style={{ padding: '12px 8px 10px', textAlign: 'center' }}>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -1531,52 +1518,16 @@ export function SalesInvoiceForm({ initialData, mode }: SalesInvoiceFormProps) {
 
         {/* Add Row Button */}
         {!isReadOnly && (
-          <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => addItemRow()}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-              aria-label={tx('yangiQatorQoshish')}
-            >
-              <Plus size={16} /> {tx('qatorQoshish')}
-            </Button>
-            <label className="auth-check" style={{ marginLeft: 'auto' }}>
-              <input
-                type="checkbox"
-                checked={showDiscVat}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setShowDiscVatPref(checked);
-                  if (!checked) {
-                    setShowInitialVat(false);
-                    if (items.some((row) => Number(row.vatRate) !== 0)) {
-                      markDirty();
-                      setItems((prev) => prev.map((row) => ({ ...row, vatRate: 0 })));
-                    }
-                  } else {
-                    let changed = false;
-                    const next = items.map((row) => {
-                      if (!row.productId || Number(row.vatRate) !== 0) return row;
-                      const prd = products.find((p) => p.id === row.productId);
-                      const defaultVat = Number(prd?.vatRate ?? 0);
-                      if (defaultVat > 0) {
-                        changed = true;
-                        return { ...row, vatRate: defaultVat };
-                      }
-                      return row;
-                    });
-                    if (changed) {
-                      markDirty();
-                      setItems(next);
-                    }
-                  }
-                }}
-              />
-              {tf('showDiscVat')}
-            </label>
-          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => addItemRow()}
+            style={{ width: 'fit-content', display: 'flex', alignItems: 'center', gap: '6px' }}
+            aria-label={tx('yangiQatorQoshish')}
+          >
+            <Plus size={16} /> {tx('qatorQoshish')}
+          </Button>
         )}
       </Card>
 

@@ -147,14 +147,27 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   useEffect(() => {
     const trimmed = name.trim();
     if (!isOpen || !token || !company?.id || trimmed.length < 2) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
       const query = new URLSearchParams({ name: trimmed });
       if (productToEdit?.id) query.set('excludeId', productToEdit.id);
-      apiFetch<Array<{ id: string; name: unknown; type: string }>>(`/inventory/products/name-check?${query.toString()}`, { token, tenantId: company.id, locale })
-        .then((rows) => setDuplicates((rows ?? []).map((row) => productTypeLabel(row.type, locale))))
-        .catch(() => setDuplicates([]));
+      apiFetch<Array<{ id: string; name: unknown; sku?: string; type: string }>>(`/inventory/products/name-check?${query.toString()}`, { token, tenantId: company.id, locale })
+        .then((rows) => {
+          if (cancelled) return;
+          setDuplicates(
+            (rows ?? []).map((row) =>
+              row.sku ? `${productTypeLabel(row.type, locale)} · ${row.sku}` : productTypeLabel(row.type, locale),
+            ),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setDuplicates([]);
+        });
     }, 350);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [name, isOpen, token, company, locale, productToEdit?.id]);
 
   useSyncOnChange([isOpen, productToEdit, initialType, initialSkuOrBarcode, locale, token, company, salesDefault], () => {
@@ -585,7 +598,11 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           </label>
           <Input
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setName(next);
+              setDuplicates([]);
+            }}
             placeholder={(itemType === 'SERVICE' ? tr('masalanTransportXizmati') : (itemType === 'RAW_MATERIAL' ? tr('masalanAlyuminProfil60x40') : tr('masalanFutbolkaZaraM')))}
             autoFocus
             aria-required="true"

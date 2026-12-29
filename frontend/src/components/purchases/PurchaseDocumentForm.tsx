@@ -2,7 +2,7 @@
 
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
-import { readRemembered, remember, usePersistentState } from '@/lib/usePersistentState';
+import { readRemembered, remember } from '@/lib/usePersistentState';
 import { useDocumentShortcuts } from '@/lib/useDocumentShortcuts';
 import { DocChecklist, linesKeyDown } from '@/components/ui/DocChecklist';
 import { ActionsMenu } from '@/components/production/ActionsMenu';
@@ -83,9 +83,16 @@ interface ItemRow {
   productId: string;
   quantity: number;
   unitPrice: number;
+  /** Discount percentage (0–100). Converted to currency amount for the API. */
   discount: number;
   vatRate: number;
 }
+
+const clampPercent = (val: number) => Math.max(0, Math.min(100, Number.isFinite(val) ? val : 0));
+const percentToAmount = (subtotal: number, percent: number) =>
+  Math.round(((subtotal * clampPercent(percent)) / 100) * 100) / 100;
+const amountToPercent = (subtotal: number, amount: number) =>
+  subtotal > 0 && amount > 0 ? Math.round((amount / subtotal) * 10000) / 100 : 0;
 
 interface PurchaseDocumentFormProps {
   initialData?: PurchaseReceipt | null;
@@ -97,7 +104,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const locale = useLocale() as 'uz' | 'ru';
   const tIn = useTranslations('rd.inline');
   const tf = useTranslations('rd.docForm');
-  const [showDiscVatPref, setShowDiscVatPref] = usePersistentState<boolean>('docForm.showDiscVat', false);
   const { token, company } = useAuth();
   const router = useRouter();
   const confirm = useConfirm();
@@ -139,14 +145,18 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   // Items
   const [items, setItems] = useState<ItemRow[]>(
     initialData?.items && initialData.items.length > 0
-      ? initialData.items.map((i) => ({
-          productId: i.productId,
-          quantity: Number(i.quantity),
-          unitPrice: Number(i.unitPrice),
-          discount: Number(i.discount) || 0,
-          vatRate: Number(i.vatRate) || 0,
-        }))
-      : [{ productId: '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 12 }]
+      ? initialData.items.map((i) => {
+          const qty = Number(i.quantity);
+          const price = Number(i.unitPrice);
+          return {
+            productId: i.productId,
+            quantity: qty,
+            unitPrice: price,
+            discount: amountToPercent(qty * price, Number(i.discount) || 0),
+            vatRate: Number(i.vatRate) || 0,
+          };
+        })
+      : [{ productId: '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 0 }]
   );
 
   // Barcode input
@@ -338,7 +348,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             quantity: qty,
             unitPrice: price,
             discount: 0,
-            vatRate: 12,
+            vatRate: 0,
           },
         ]);
       }
@@ -385,7 +395,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     markDirty();
     setItems((prev) => [
       ...prev,
-      { productId: products.length > 0 ? products[0].id : '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 12 },
+      { productId: '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 0 },
     ]);
   };
 
@@ -444,7 +454,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               quantity: 1,
               unitPrice: documentUnitPriceFromProductCost(matched, currency, Number(exchangeRate)),
               discount: 0,
-              vatRate: 12,
+              vatRate: 0,
             },
           ]);
         }
@@ -465,15 +475,16 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     items.forEach((item) => {
       const qty = Number(item.quantity) || 0;
       const price = Number(item.unitPrice) || 0;
-      const disc = Number(item.discount) || 0;
-      const vatR = Number(item.vatRate) || 0;
+      const discPct = clampPercent(Number(item.discount) || 0);
+      const vatR = clampPercent(Number(item.vatRate) || 0);
 
       const lineSubtotal = qty * price;
-      const lineAfterDiscount = Math.max(0, lineSubtotal - disc);
+      const lineDiscount = percentToAmount(lineSubtotal, discPct);
+      const lineAfterDiscount = Math.max(0, lineSubtotal - lineDiscount);
       const lineVat = (lineAfterDiscount * vatR) / 100;
 
       subtotal += lineSubtotal;
-      discountTotal += disc;
+      discountTotal += lineDiscount;
       vatTotal += lineVat;
     });
 
@@ -535,13 +546,17 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       gtdNumber: gtdNumber || undefined,
       gtdDate: gtdDate || undefined,
       customsPost: customsPost || undefined,
-      items: items.map((i) => ({
-        productId: i.productId,
-        quantity: Number(i.quantity),
-        unitPrice: Number(i.unitPrice),
-        discount: Number(i.discount) || 0,
-        vatRate: Number(i.vatRate) || 0,
-      })),
+      items: items.map((i) => {
+        const qty = Number(i.quantity);
+        const unitPrice = Number(i.unitPrice);
+        return {
+          productId: i.productId,
+          quantity: qty,
+          unitPrice,
+          discount: percentToAmount(qty * unitPrice, Number(i.discount) || 0),
+          vatRate: clampPercent(Number(i.vatRate) || 0),
+        };
+      }),
     };
 
     try {
@@ -908,7 +923,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     }
   };
 
-  const showDiscVat = showDiscVatPref || items.some((i) => Number(i.discount) > 0);
   // Ctrl+S saves the draft, Ctrl+Enter posts and closes (only while the document is editable).
   useDocumentShortcuts({ enabled: !isReadOnly && !loading, onSave: handleSaveDraft, onPost: () => handlePost(true) });
 
@@ -1650,57 +1664,51 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
         </div>
 
         {/* Table container */}
-        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '320px', paddingBottom: '40px' }}>
-          <table className="doc-lines" style={{ width: '100%', minWidth: showDiscVat ? '900px' : '700px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '260px', paddingBottom: '24px' }}>
+          <table className="doc-lines" style={{ width: '100%', minWidth: '820px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <th style={{ padding: '10px 12px', textAlign: 'left', width: '40px' }}>#</th>
-                <th style={{ padding: '10px 12px', textAlign: 'left', minWidth: '240px' }}>
+              <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+                <th style={{ padding: '10px 8px', textAlign: 'left', width: '36px' }}>#</th>
+                <th style={{ padding: '10px 8px', textAlign: 'left', minWidth: '240px' }}>
                   {tx('nomenklaturaMahsulot')}
                 </th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '115px', whiteSpace: 'nowrap' }}>
                   {tx('miqdor')}
                 </th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '140px', whiteSpace: 'nowrap' }}>
                   {tx('birlikNarxi', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {showDiscVat && (
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '130px', whiteSpace: 'nowrap' }}>
-                  {tx('chegirma', { value: String(currency ? ` (${currency})` : '') })}
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '105px', whiteSpace: 'nowrap' }}>
+                  {tx('chegirma', { value: '' })}
                 </th>
-                )}
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '90px', whiteSpace: 'nowrap' }}>
                   {tx('qqs')}
                 </th>
-                {showDiscVat && (
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '140px', whiteSpace: 'nowrap' }}>
-                  {tx('qqsSummasi', { value: String(currency ? ` (${currency})` : '') })}
-                </th>
-                )}
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
                   {tx('jamiSumma', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {!isReadOnly && <th style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }}></th>}
+                {!isReadOnly && <th style={{ padding: '10px 8px', textAlign: 'center', width: '40px' }}></th>}
               </tr>
             </thead>
             <tbody onKeyDown={linesKeyDown({ rowCount: items.length, addRow: handleAddItem, disabled: isReadOnly })}>
               {items.map((item, idx) => {
                 const qty = Number(item.quantity) || 0;
                 const price = Number(item.unitPrice) || 0;
-                const disc = Number(item.discount) || 0;
-                const vatR = Number(item.vatRate) || 0;
+                const discPct = clampPercent(Number(item.discount) || 0);
+                const vatR = clampPercent(Number(item.vatRate) || 0);
 
                 const lineSubtotal = qty * price;
-                const lineAfterDiscount = Math.max(0, lineSubtotal - disc);
+                const lineDiscount = percentToAmount(lineSubtotal, discPct);
+                const lineAfterDiscount = Math.max(0, lineSubtotal - lineDiscount);
                 const lineVat = (lineAfterDiscount * vatR) / 100;
                 const lineTotal = lineAfterDiscount + lineVat;
 
                 return (
-                  <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
-                    <td style={{ padding: '10px 12px', color: 'var(--color-text-tertiary)' }}>{idx + 1}</td>
+                  <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-light)', verticalAlign: 'top' }}>
+                    <td style={{ padding: '14px 8px 10px', color: 'var(--color-text-tertiary)' }}>{idx + 1}</td>
                     
                     {/* Product select */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <Select
                         options={productOptions}
                         value={item.productId}
@@ -1722,7 +1730,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     </td>
 
                     {/* Quantity */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <QuantityInput
                         unit={products.find((product) => product.id === item.productId)?.unitOfMeasure}
                         value={item.quantity}
@@ -1733,7 +1741,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     </td>
 
                     {/* Unit Price */}
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <CurrencyInput
                         value={item.unitPrice}
                         onChange={(val) => handleItemChange(idx, 'unitPrice', val)}
@@ -1742,44 +1750,51 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                       />
                     </td>
 
-                    {/* Discount */}
-                    {showDiscVat && (
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                      <CurrencyInput
-                        value={item.discount}
-                        onChange={(val) => handleItemChange(idx, 'discount', val)}
-                        disabled={isReadOnly}
-                        aria-label={tx('chegirma2', { value: String(idx + 1) })}
-                      />
-                    </td>
-                    )}
-
-                    {/* VAT Rate */}
-                    <td style={{ padding: '10px 12px' }}>
+                    {/* Discount % */}
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <Input
                         type="number"
                         min="0"
                         max="100"
-                        value={item.vatRate}
-                        aria-label={`${tx('qqs2')} ${idx + 1}`}
-                        onChange={(e) => handleItemChange(idx, 'vatRate', Number(e.target.value))}
+                        step="any"
+                        value={item.discount}
+                        aria-label={tx('chegirma2', { value: String(idx + 1) })}
+                        onChange={(e) => handleItemChange(idx, 'discount', clampPercent(Number(e.target.value)))}
                         style={{ textAlign: 'right' }}
                         disabled={isReadOnly}
                       />
+                      {lineDiscount > 0 && currency && (
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, whiteSpace: 'nowrap' }} className="tabular-nums">
+                          −{formatCurrency(lineDiscount, locale, currency)}
+                        </div>
+                      )}
                     </td>
 
-                    {/* VAT Amount */}
-                    {showDiscVat && (
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 500, whiteSpace: 'nowrap' }} className="tabular-nums">
-                      {currency ? formatCurrency(lineVat, locale, currency) : '—'}
+                    {/* VAT Rate % */}
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="any"
+                        value={item.vatRate}
+                        aria-label={`${tx('qqs2')} ${idx + 1}`}
+                        onChange={(e) => handleItemChange(idx, 'vatRate', clampPercent(Number(e.target.value)))}
+                        style={{ textAlign: 'right' }}
+                        disabled={isReadOnly}
+                      />
+                      {lineVat > 0 && currency && (
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, whiteSpace: 'nowrap' }} className="tabular-nums">
+                          +{formatCurrency(lineVat, locale, currency)}
+                        </div>
+                      )}
                     </td>
-                    )}
 
                     {/* Line Total */}
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
+                    <td style={{ padding: '12px 8px 10px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
                       <div style={{ whiteSpace: 'nowrap' }}>{currency ? formatCurrency(lineTotal, locale, currency) : '—'}</div>
                       {currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
-                        <div style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', fontWeight: 400, whiteSpace: 'nowrap' }}>
                           ≈ {formatCurrency(lineTotal * exchangeRate, locale, LEDGER_CURRENCY)}
                         </div>
                       )}
@@ -1787,7 +1802,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
                     {/* Remove button */}
                     {!isReadOnly && (
-                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                      <td style={{ padding: '12px 8px 10px', textAlign: 'center' }}>
                         <button aria-label={tx('ochirish')} title={tx('ochirish')}
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
@@ -1820,10 +1835,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <Plus size={16} /> {tx('qatorQoshish')}
           </Button>
         )}
-        <label className="auth-check" style={{ alignSelf: 'flex-end' }}>
-          <input type="checkbox" checked={showDiscVat} onChange={(e) => setShowDiscVatPref(e.target.checked)} />
-          {tf('showDiscVat')}
-        </label>
       </Card>
 
       </div>

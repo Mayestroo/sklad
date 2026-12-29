@@ -130,11 +130,13 @@ describe("CreateProductDrawer finished product (TZ Ishlab chiqarish 3.2, 3.3)", 
     expect(body.costPrice).toBeUndefined();
   });
 
-  it("warns about a product with the same name", async () => {
+  it("warns about a product with the same name and shows its SKU", async () => {
     apiFetch.mockImplementation(async (url: string) =>
-      String(url).startsWith("/inventory/products/name-check") ? [{ id: "x", name: { uz: "Osh" }, type: "FINISHED_PRODUCT" }] : [],
+      String(url).startsWith("/inventory/products/name-check")
+        ? [{ id: "x", name: { uz: "Osh" }, sku: "FIN-ABC123", type: "FINISHED_PRODUCT" }]
+        : [],
     );
     renderPage(<CreateProductDrawer isOpen onClose={vi.fn()} initialType="FINISHED_PRODUCT" lockType initialSkuOrBarcode="Osh" />);
-    expect(await screen.findByText(/Bunday nomli pozitsiya allaqachon bor/)).toBeTruthy();
+    expect(await screen.findByText(/FIN-ABC123/)).toBeTruthy();
   });
 });
