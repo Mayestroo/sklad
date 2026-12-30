@@ -10,6 +10,11 @@ import {
   TransactionStatus,
 } from '@prisma/client';
 import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
+import {
+  computeOrderPaymentMetrics,
+  computeOrderShippingMetrics,
+  computeDeliveryOverdue,
+} from '../../../../shared/sales/order-status';
 import type { TranslatableField } from '../../../../shared/types/i18n';
 import type {
   ReportAttentionItem,
@@ -305,6 +310,8 @@ export class ReportsRunnerService {
         return this.runSalesByCustomer(ctx);
       case 'sales-by-product-profit':
         return this.runSalesByProductProfit(ctx);
+      case 'sales-orders':
+        return this.runSalesOrders(ctx);
       case 'purchases-journal':
         return this.runPurchasesJournal(ctx);
       case 'inventory-stock':
@@ -402,6 +409,107 @@ export class ReportsRunnerService {
       });
 
     return { rows, kpis: [] };
+  }
+
+  private async runSalesOrders(ctx: {
+    tenantId: string;
+    locale: ReportLocale;
+    currencyMode: ReportCurrencyMode;
+    period: ReturnType<typeof resolveCurrencyPeriod>;
+    params: ReportRunParams;
+  }) {
+    const orders = await this.prisma.salesOrder.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        orderDate: { gte: ctx.period.from, lte: ctx.period.to },
+        ...(ctx.params.warehouseId
+          ? { warehouseId: ctx.params.warehouseId }
+          : {}),
+        ...(ctx.params.counterpartyId
+          ? { counterpartyId: ctx.params.counterpartyId }
+          : {}),
+        ...(ctx.params.managerId
+          ? { assignedSellerId: ctx.params.managerId }
+          : {}),
+        ...(ctx.currencyMode !== 'ALL_SEPARATED'
+          ? { currency: ctx.currencyMode }
+          : {}),
+      },
+      include: {
+        counterparty: { select: { name: true } },
+        items: { select: { quantity: true, shippedQty: true } },
+      },
+      orderBy: { orderDate: 'desc' },
+      take: ctx.params.limit ?? 100000,
+    });
+
+    const q = ctx.params.search?.trim().toLowerCase() ?? '';
+    let overdueCount = 0;
+    let unpaidOrPartialCount = 0;
+    const rows: ReportRow[] = orders
+      .filter((ord) => {
+        if (!q) return true;
+        return (
+          ord.orderNumber.toLowerCase().includes(q) ||
+          ord.counterparty.name.toLowerCase().includes(q)
+        );
+      })
+      .map((ord) => {
+        const pm = computeOrderPaymentMetrics({
+          totalAmount: ord.totalAmount,
+          paidAmount: ord.paidAmount,
+          currency: ord.currency,
+        });
+        const sm = computeOrderShippingMetrics(ord.items);
+        const delivery = computeDeliveryOverdue(ord.deliveryDate, ord.status);
+        if (delivery.isOverdue) overdueCount++;
+        if (
+          ord.status !== 'CANCELLED' &&
+          (pm.paymentStatus === 'UNPAID' ||
+            pm.paymentStatus === 'PARTIALLY_PAID')
+        ) {
+          unpaidOrPartialCount++;
+        }
+        return {
+          id: ord.id,
+          href: `/sales/orders/${ord.id}`,
+          cells: {
+            date: businessIsoDate(ord.orderDate),
+            docNumber: ord.orderNumber,
+            counterparty: ord.counterparty.name,
+            status: ord.status,
+            shippingStatus: sm.shippingStatus,
+            paymentStatus: pm.paymentStatus,
+            overdueDays: delivery.daysOverdue,
+            currency: ord.currency,
+            totalAmount: pm.totalAmount,
+            paidAmount: pm.paidAmount,
+            remainingAmount:
+              ord.status === 'CANCELLED' ? 0 : pm.remainingAmount,
+          },
+        };
+      });
+
+    return {
+      rows,
+      kpis: [
+        {
+          key: 'ordersCount',
+          label: { uz: 'Jami buyurtmalar', ru: 'Всего заказов' },
+          values: [{ value: rows.length }],
+        },
+        {
+          key: 'overdueOrders',
+          label: { uz: 'Kechikkan', ru: 'Просроченные' },
+          values: [{ value: overdueCount }],
+        },
+        {
+          key: 'pendingPayments',
+          label: { uz: 'To‘lov kutilmoqda', ru: 'Ожидают оплаты' },
+          values: [{ value: unpaidOrPartialCount }],
+        },
+      ],
+    };
   }
 
   private async runSalesByCustomer(ctx: {

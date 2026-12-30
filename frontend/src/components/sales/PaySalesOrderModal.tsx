@@ -9,7 +9,11 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, SelectOption } from '@/components/ui/Select';
-import { formatCurrency } from '@/lib/utils';
+import {
+  formatCurrency,
+  CURRENCY_OPTIONS,
+} from '@/lib/utils';
+import { computePaymentAppliedAmount, roundMoney2 } from '@shared/sales/order-status';
 import {
   CashAccount,
 } from '@shared/types';
@@ -58,11 +62,20 @@ export function PaySalesOrderModal({
   const [cashAccountId, setCashAccountId] = useState<string>('');
   const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
   const [method, setMethod] = useState<PaymentMethod>('CASH');
+  const [paymentCurrency, setPaymentCurrency] = useState<string>('');
   const [exchangeRate, setExchangeRate] = useState('');
+  const [paymentDate, setPaymentDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
   const [amountOverride, setAmountOverride] = useState<AmountOverride | null>(null);
+  const [allowOverpayment, setAllowOverpayment] = useState(false);
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const orderCurrency = order?.currency || '';
+  const activeCurrency = paymentCurrency || orderCurrency;
+  const isCrossCurrency = Boolean(orderCurrency && activeCurrency && activeCurrency !== orderCurrency);
 
   const total = Number(order?.totalAmount ?? 0);
   const paid = Number(order?.paidAmount ?? 0);
@@ -77,10 +90,25 @@ export function PaySalesOrderModal({
 
   const minNeededForDispatch = Math.max(0, minRequired - paid);
   const orderId = order?.id;
-  const orderCurrency = order?.currency;
-  const amountVersion = `${orderId ?? ''}:${order?.paidAmount ?? ''}`;
-  const defaultAmount = minNeededForDispatch > 0 ? minNeededForDispatch : remaining;
+  const amountVersion = `${orderId ?? ''}:${order?.paidAmount ?? ''}:${activeCurrency}`;
+  const defaultAmount = !isCrossCurrency ? (minNeededForDispatch > 0 ? minNeededForDispatch : remaining) : 0;
   const amount = amountOverride?.version === amountVersion ? amountOverride.value : defaultAmount;
+  const equivalentInOrderCurrency = isCrossCurrency
+    ? computePaymentAppliedAmount({
+        amount,
+        paymentCurrency: activeCurrency,
+        documentCurrency: orderCurrency,
+        exchangeRate: Number(exchangeRate),
+      })
+    : amount;
+  const isOverpaying =
+    equivalentInOrderCurrency !== null &&
+    equivalentInOrderCurrency > remaining + 0.01 &&
+    amount > 0;
+  const excessAmount =
+    equivalentInOrderCurrency !== null && isOverpaying
+      ? roundMoney2(equivalentInOrderCurrency - remaining)
+      : 0;
 
   const setPaymentAmount = (value: number) => {
     setAmountOverride({ version: amountVersion, value });
@@ -89,7 +117,9 @@ export function PaySalesOrderModal({
   const handleClose = () => {
     setAmountOverride(null);
     setCashAccountId('');
+    setPaymentCurrency('');
     setExchangeRate('');
+    setAllowOverpayment(false);
     setNote('');
     setError('');
     onClose();
@@ -120,7 +150,7 @@ export function PaySalesOrderModal({
   if (!order) return null;
 
   const cashAccountOptions: SelectOption[] = cashAccounts
-    .filter((account) => isCashAccountCompatibleWithSalesPayment(account, method, order.currency))
+    .filter((account) => isCashAccountCompatibleWithSalesPayment(account, method, activeCurrency))
     .map((account) => ({
       value: account.id,
       label: `${account.name[locale] || account.name.uz || account.name.ru} (${formatCurrency(Number(account.balance), locale, account.currency)})`,
@@ -147,8 +177,16 @@ export function PaySalesOrderModal({
       setError(tr('buyurtmaValyutasidagiHisobniTanlang'));
       return;
     }
-    if (order.currency === 'USD' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
+    if ((isCrossCurrency || activeCurrency === 'USD') && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
       setError(tr('tolovKursiniKiriting1Usd'));
+      return;
+    }
+    if (isOverpaying && !allowOverpayment) {
+      setError(
+        locale === 'ru'
+          ? 'Сумма превышает остаток заказа. Подтвердите сохранение переплаты как аванса.'
+          : 'To‘lov summasi qoldiqdan katta. Ortiqcha summani avans sifatida qoldirishni tasdiqlang.',
+      );
       return;
     }
 
@@ -164,11 +202,13 @@ export function PaySalesOrderModal({
         body: JSON.stringify({
           counterpartyId: order.counterpartyId,
           orderId: order.id,
-          currency: order.currency,
-          ...(order.currency === 'USD' ? { exchangeRate: Number(exchangeRate) } : {}),
+          currency: activeCurrency,
+          ...(isCrossCurrency || activeCurrency === 'USD' ? { exchangeRate: Number(exchangeRate) } : {}),
+          ...(isOverpaying && allowOverpayment ? { allowOverpayment: true } : {}),
           cashAccountId: selectedCashAccountId,
           method,
           amount: Number(amount),
+          ...(paymentDate ? { paymentDate } : {}),
           comment: note.trim() || undefined,
         }),
       });
@@ -286,7 +326,23 @@ export function PaySalesOrderModal({
           )}
         </div>
 
-        {order.currency === 'USD' && (
+        {/* Payment Currency */}
+        <div>
+          <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
+            {locale === 'ru' ? 'Валюта оплаты' : 'To‘lov valyutasi'}
+          </label>
+          <Select
+            options={CURRENCY_OPTIONS}
+            value={activeCurrency}
+            onChange={(val) => {
+              setPaymentCurrency(val);
+              setCashAccountId('');
+              setAllowOverpayment(false);
+            }}
+          />
+        </div>
+
+        {(isCrossCurrency || activeCurrency === 'USD') && (
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
               {tr('tolovKursi1UsdUzs')}
@@ -298,7 +354,42 @@ export function PaySalesOrderModal({
               decimals={4}
               placeholder="12,800"
             />
+            {isCrossCurrency && equivalentInOrderCurrency !== null && amount > 0 && (
+              <div style={{ marginTop: 4, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }} className="tabular-nums">
+                {locale === 'ru' ? 'Эквивалент в валюте заказа' : 'Buyurtma valyutasidagi ekvivalent'}:{' '}
+                <strong>{formatCurrency(roundMoney2(equivalentInOrderCurrency), locale, order.currency)}</strong>
+              </div>
+            )}
           </div>
+        )}
+
+        {isOverpaying && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'rgba(59, 130, 246, 0.08)',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
+              fontSize: 'var(--text-xs)',
+              color: 'var(--color-text-primary)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={allowOverpayment}
+              onChange={(e) => setAllowOverpayment(e.target.checked)}
+              style={{ marginTop: 2 }}
+            />
+            <span>
+              {locale === 'ru'
+                ? `Переплата ${formatCurrency(excessAmount, locale, order.currency)} — сохранить как аванс клиента.`
+                : `Ortiqcha to‘lov ${formatCurrency(excessAmount, locale, order.currency)} — mijoz avansi sifatida qoldirish.`}
+            </span>
+          </label>
         )}
 
         {/* Payment Method */}
@@ -358,6 +449,29 @@ export function PaySalesOrderModal({
             aria-label={tr('tolovSummasi2')}
             value={amount || ''}
             onValueChange={(value) => setPaymentAmount(Number(value) || 0)}
+          />
+        </div>
+
+        {/* Payment Date */}
+        <div>
+          <label htmlFor="pay-order-date" style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
+            {locale === 'ru' ? 'Дата оплаты' : 'To‘lov sanasi'}
+          </label>
+          <input
+            id="pay-order-date"
+            type="date"
+            value={paymentDate}
+            onChange={(e) => setPaymentDate(e.target.value)}
+            style={{
+              width: '100%',
+              height: 38,
+              padding: '0 10px',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-bg-primary)',
+              color: 'var(--color-text-primary)',
+              fontSize: 'var(--text-sm)',
+            }}
           />
         </div>
 

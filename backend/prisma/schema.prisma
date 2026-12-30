@@ -157,6 +157,7 @@ enum InvoiceStatus {
 }
 
 enum SalesOrderStatus {
+  DRAFT
   NEW
   PENDING_APPROVAL
   APPROVED
@@ -172,6 +173,7 @@ enum SalesOrderStatus {
   READY_FOR_SHIPMENT
   PARTIALLY_SHIPPED
   SHIPPED
+  DELIVERED
   COMPLETED
   CANCELLED
 }
@@ -364,6 +366,7 @@ model Company {
   documentSequences  DocumentSequence[]
   accountingPeriods  AccountingPeriod[]
   salesOrders        SalesOrder[]
+  orderStatusHistory OrderStatusHistory[]
   salesInvoices      SalesInvoice[]
   purchaseOrders     PurchaseOrder[]
   deals              Deal[]
@@ -553,6 +556,7 @@ model User {
   postedSalesExpenses       SalesExpense[]      @relation("PostedSalesExpenses")
   assignedSalesOrders       SalesOrder[]        @relation("AssignedSalesOrders")
   createdSalesOrders        SalesOrder[]        @relation("CreatedSalesOrders")
+  orderStatusHistory        OrderStatusHistory[]
   assignedProductionOrders  ProductionOrder[]   @relation("AssignedProductionOrders")
   createdProductionRecipes  ProductionRecipe[]   @relation("CreatedProductionRecipes")
   createdProductionDocuments ProductionDocument[] @relation("CreatedProductionDocuments")
@@ -1178,6 +1182,7 @@ model SalesOrder {
   totalAmount             Decimal            @default(0) @db.Decimal(15, 2) @map("total_amount")
   paidAmount              Decimal            @default(0) @db.Decimal(15, 2) @map("paid_amount")
   comment                 String?
+  cancelReason            String?            @map("cancel_reason")
   priceListId             String?            @map("price_list_id")
   warehouseId             String?            @map("warehouse_id")
   assignedSellerId        String?            @map("assigned_seller_id")
@@ -1196,6 +1201,7 @@ model SalesOrder {
   payments       Payment[]
   salesInvoices  SalesInvoice[]
   reservations   StockReservation[]
+  statusHistory  OrderStatusHistory[]
 
   @@unique([tenantId, orderNumber])
   @@index([tenantId])
@@ -1243,6 +1249,25 @@ model StockReservation {
   @@index([tenantId, productId, warehouseId])
   @@index([orderId])
   @@map("stock_reservations")
+}
+
+model OrderStatusHistory {
+  id         String            @id @default(uuid())
+  tenantId   String            @map("tenant_id")
+  orderId    String            @map("order_id")
+  fromStatus SalesOrderStatus? @map("from_status")
+  toStatus   SalesOrderStatus  @map("to_status")
+  userId     String?           @map("user_id")
+  comment    String?
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  company Company    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order   SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user    User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([orderId])
+  @@map("order_status_history")
 }
 
 model ProductionOrder {

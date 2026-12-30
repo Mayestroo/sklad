@@ -66,6 +66,19 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
   const [allowWarehouseImport, setAllowWarehouseImport] = useState(() =>
     initial?.purchases?.allowWarehouseCreateProductsOnImport !== false,
   );
+  const initialSales = initial?.sales as Record<string, unknown> | undefined;
+  const [enableDeliveredStep, setEnableDeliveredStep] = useState(() =>
+    Boolean(initialSales?.enableDeliveredStep),
+  );
+  const [autoCloseOnDeliveredAndPaid, setAutoCloseOnDeliveredAndPaid] = useState(() =>
+    Boolean(initialSales?.autoCloseOnDeliveredAndPaid),
+  );
+  const [allowSellerApproveOrder, setAllowSellerApproveOrder] = useState(() =>
+    Boolean(initialSales?.allowSellerApproveOrder),
+  );
+  const [allowSkipPickingSteps, setAllowSkipPickingSteps] = useState(() =>
+    Boolean(initialSales?.allowSkipPickingSteps),
+  );
 
   const tset = useTranslations('rd.settings');
   // What is saved on the server now; the bar compares the form with it.
@@ -73,19 +86,35 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
     multi: Boolean(initial?.sales?.enableMultiTierPriceLists),
     override: Boolean(initial?.sales?.allowSellerPriceOverride),
     warehouseImport: initial?.purchases?.allowWarehouseCreateProductsOnImport !== false,
+    deliveredStep: Boolean(initialSales?.enableDeliveredStep),
+    autoClose: Boolean(initialSales?.autoCloseOnDeliveredAndPaid),
+    sellerApprove: Boolean(initialSales?.allowSellerApproveOrder),
+    skipPicking: Boolean(initialSales?.allowSkipPickingSteps),
   }));
   const multiName = tset('f_multi');
   const overrideName = tset('f_override');
   const warehouseImportName = tr('allowWarehouseImportTitle');
+  const deliveredLabel = locale === 'ru' ? 'Шаг «Доставлен»' : '«Yetkazilgan» bosqichi';
+  const autoCloseLabel = locale === 'ru' ? 'Автозакрытие доставленных и оплаченных' : 'Avtomatik yopish';
+  const sellerApproveLabel = locale === 'ru' ? 'Подтверждение заказов продавцом' : 'Sotuvchi tasdiqlashi';
+  const skipPickingLabel = locale === 'ru' ? 'Пропуск этапов сборки' : 'Yig‘ishni o‘tkazib yuborish';
   const changes = [
     ...(enableMultiTierPriceLists !== baseline.multi ? [tset(enableMultiTierPriceLists ? 'willTurnOn' : 'willTurnOff', { name: multiName })] : []),
     ...(allowSellerPriceOverride !== baseline.override ? [tset(allowSellerPriceOverride ? 'willTurnOn' : 'willTurnOff', { name: overrideName })] : []),
     ...(allowWarehouseImport !== baseline.warehouseImport ? [tset(allowWarehouseImport ? 'willTurnOn' : 'willTurnOff', { name: warehouseImportName })] : []),
+    ...(enableDeliveredStep !== baseline.deliveredStep ? [tset(enableDeliveredStep ? 'willTurnOn' : 'willTurnOff', { name: deliveredLabel })] : []),
+    ...(autoCloseOnDeliveredAndPaid !== baseline.autoClose ? [tset(autoCloseOnDeliveredAndPaid ? 'willTurnOn' : 'willTurnOff', { name: autoCloseLabel })] : []),
+    ...(allowSellerApproveOrder !== baseline.sellerApprove ? [tset(allowSellerApproveOrder ? 'willTurnOn' : 'willTurnOff', { name: sellerApproveLabel })] : []),
+    ...(allowSkipPickingSteps !== baseline.skipPicking ? [tset(allowSkipPickingSteps ? 'willTurnOn' : 'willTurnOff', { name: skipPickingLabel })] : []),
   ];
   const discard = () => {
     setEnableMultiTierPriceLists(baseline.multi);
     setAllowSellerPriceOverride(baseline.override);
     setAllowWarehouseImport(baseline.warehouseImport);
+    setEnableDeliveredStep(baseline.deliveredStep);
+    setAutoCloseOnDeliveredAndPaid(baseline.autoClose);
+    setAllowSellerApproveOrder(baseline.sellerApprove);
+    setAllowSkipPickingSteps(baseline.skipPicking);
   };
 
   const handleSave = async () => {
@@ -104,6 +133,10 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
           sales: {
             enableMultiTierPriceLists,
             allowSellerPriceOverride,
+            enableDeliveredStep,
+            autoCloseOnDeliveredAndPaid,
+            allowSellerApproveOrder,
+            allowSkipPickingSteps,
           },
           purchases: {
             allowWarehouseCreateProductsOnImport: allowWarehouseImport,
@@ -118,6 +151,10 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
         multi: enableMultiTierPriceLists,
         override: allowSellerPriceOverride,
         warehouseImport: allowWarehouseImport,
+        deliveredStep: enableDeliveredStep,
+        autoClose: autoCloseOnDeliveredAndPaid,
+        sellerApprove: allowSellerApproveOrder,
+        skipPicking: allowSkipPickingSteps,
       });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -322,6 +359,43 @@ function SalesSettingsForm({ initial }: { initial: CompanySettings | null | unde
                 {tr('allowWarehouseImportDesc')}
               </span>
             }
+          />
+        </div>
+      </Card>
+
+      {/* Orders Workflow Settings (TZ §4 & §13) */}
+      <Card style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        <div style={{ fontWeight: 'var(--font-semibold)', fontSize: 'var(--text-base)' }}>
+          {locale === 'ru' ? 'Процесс обработки заказов' : 'Buyurtmalar jarayoni sozlamalari'}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <Checkbox
+            id="enable-delivered-step"
+            size="md"
+            checked={enableDeliveredStep}
+            onChange={(e) => setEnableDeliveredStep(e.target.checked)}
+            label={deliveredLabel}
+          />
+          <Checkbox
+            id="auto-close-delivered-paid"
+            size="md"
+            checked={autoCloseOnDeliveredAndPaid}
+            onChange={(e) => setAutoCloseOnDeliveredAndPaid(e.target.checked)}
+            label={autoCloseLabel}
+          />
+          <Checkbox
+            id="allow-seller-approve-order"
+            size="md"
+            checked={allowSellerApproveOrder}
+            onChange={(e) => setAllowSellerApproveOrder(e.target.checked)}
+            label={sellerApproveLabel}
+          />
+          <Checkbox
+            id="allow-skip-picking-steps"
+            size="md"
+            checked={allowSkipPickingSteps}
+            onChange={(e) => setAllowSkipPickingSteps(e.target.checked)}
+            label={skipPickingLabel}
           />
         </div>
       </Card>

@@ -21,11 +21,36 @@ import { RequirePermissions } from '../../../common/decorators/require-permissio
 import { CurrentTenant } from '../../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import {
   UpdateReadyQtyDto,
   UpdateSalesOrderDto,
 } from '../dto/update-sales-order.dto';
+
+class CancelOrderDto {
+  @IsString()
+  @IsNotEmpty()
+  reason: string;
+
+  @IsOptional()
+  @IsEnum(['KEEP_ADVANCE', 'REFUND'])
+  paymentAction?: 'KEEP_ADVANCE' | 'REFUND';
+
+  @IsOptional()
+  @IsString()
+  refundCashAccountId?: string;
+}
+
+class DeliverOrderDto {
+  @IsOptional()
+  @IsString()
+  comment?: string;
+}
 
 class TransitionDto {
   @IsEnum(['SUBMIT', 'APPROVE', 'REJECT', 'SEND_TO_PRODUCTION', 'CANCEL'])
@@ -67,6 +92,12 @@ export class SalesOrdersController {
     return this.service.getDashboardStats(tenantId);
   }
 
+  @Post('recalculate')
+  @RequirePermissions('sales:delete')
+  recalculateAll(@CurrentTenant() tenantId: string) {
+    return this.service.recalculateAllOrdersPayments(tenantId);
+  }
+
   // ─── PRODUCTION ORDERS LIST ────────────────────────────────────
 
   @Get('production')
@@ -97,9 +128,11 @@ export class SalesOrdersController {
   @RequirePermissions('sales:view')
   findAll(
     @CurrentTenant() tenantId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[],
     @Query() filters: FilterSalesOrdersDto,
   ) {
-    return this.service.findAll(tenantId, filters);
+    return this.service.findAll(tenantId, filters, userId, roles || []);
   }
 
   @Post()
@@ -200,6 +233,64 @@ export class SalesOrdersController {
     );
   }
 
+  @Post(':id/deliver')
+  @RequirePermissions('sales:edit')
+  deliverOrder(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[],
+    @Param('id') id: string,
+    @Body() dto: DeliverOrderDto,
+  ) {
+    return this.service.deliverOrder(
+      tenantId,
+      userId,
+      id,
+      roles || [],
+      dto?.comment,
+    );
+  }
+
+  @Post(':id/cancel')
+  @RequirePermissions('sales:create')
+  cancelOrder(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[],
+    @Param('id') id: string,
+    @Body() dto: CancelOrderDto,
+  ) {
+    return this.service.cancelOrder(
+      tenantId,
+      userId,
+      id,
+      roles || [],
+      dto,
+    );
+  }
+
+  @Post(':id/duplicate')
+  @RequirePermissions('sales:create')
+  duplicateOrder(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[],
+    @Param('id') id: string,
+  ) {
+    return this.service.duplicateOrder(tenantId, userId, roles || [], id);
+  }
+
+  @Post(':id/ship')
+  @RequirePermissions('inventory:create')
+  shipAlias(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() dto: DispatchSalesOrderDto,
+  ) {
+    return this.service.dispatch(tenantId, userId, id, dto);
+  }
+
   @Post(':id/complete')
   @RequirePermissions('sales:edit')
   completeOrder(
@@ -209,6 +300,15 @@ export class SalesOrdersController {
     @Param('id') id: string,
   ) {
     return this.service.completeOrder(tenantId, userId, id, roles || []);
+  }
+
+  @Post(':id/recalculate')
+  @RequirePermissions('sales:delete')
+  recalculateOne(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.service.recalculateOrderPayment(tenantId, id);
   }
 
   // ─── DISPATCH ─────────────────────────────────────────────────

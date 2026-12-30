@@ -36,6 +36,9 @@ export function PartialDispatchModal({
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
+  const [dispatchDate, setDispatchDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10),
+  );
   const [dispatchQuantities, setDispatchQuantities] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const invalidateApi = useInvalidateApi();
@@ -168,6 +171,7 @@ export function PartialDispatchModal({
         locale,
         body: JSON.stringify({
           warehouseId: selectedWarehouseId,
+          ...(dispatchDate ? { dispatchDate: new Date(dispatchDate).toISOString() } : {}),
           items: itemsPayload,
         }),
       });
@@ -210,6 +214,27 @@ export function PartialDispatchModal({
         onSubmit={handleSubmit}
         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}
       >
+        <div
+          style={{
+            padding: '10px 14px',
+            backgroundColor: 'var(--color-bg-subtle)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-md)',
+            color: 'var(--color-text-secondary)',
+            fontSize: 'var(--text-xs)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+          }}
+        >
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>
+            {locale === 'ru'
+              ? 'Будет создан документ продажи, товар спишется со склада (FIFO), а долг клиента отразится за вычетом предоплат.'
+              : 'Sotuv hujjati yaratiladi, ombordan chiqim bo‘ladi (FIFO) va mijoz qarzi oldindan to‘lovlar hisobga olingan holda yoziladi.'}
+          </span>
+        </div>
+
         {error && (
           <div
             style={{
@@ -229,19 +254,86 @@ export function PartialDispatchModal({
           </div>
         )}
 
-        {/* Warehouse Selector */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <WarehouseIcon size={16} color="var(--color-primary)" />
-            {tx('chiqimQilinadiganOmbor')}
-          </label>
-          <Select
-            options={warehouseOptions}
-            value={selectedWarehouseId}
-            onChange={(val) => setSelectedWarehouseId(val)}
-            placeholder={tx('omborniTanlang')}
-          />
+        {/* Warehouse & Date */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <WarehouseIcon size={16} color="var(--color-primary)" />
+              {tx('chiqimQilinadiganOmbor')}
+            </label>
+            <Select
+              options={warehouseOptions}
+              value={selectedWarehouseId}
+              onChange={(val) => setSelectedWarehouseId(val)}
+              placeholder={tx('omborniTanlang')}
+            />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label htmlFor="dispatch-date-input" style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>
+              {locale === 'ru' ? 'Дата отгрузки' : 'Jo‘natish sanasi'}
+            </label>
+            <input
+              id="dispatch-date-input"
+              type="date"
+              value={dispatchDate}
+              onChange={(e) => setDispatchDate(e.target.value)}
+              style={{
+                height: 38,
+                padding: '0 10px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-bg-primary)',
+                color: 'var(--color-text-primary)',
+                fontSize: 'var(--text-sm)',
+              }}
+            />
+          </div>
         </div>
+
+        {/* Shortage warning with "ship available" option (TZ §7) */}
+        {!loadingStock && (order.items || []).some((item) => {
+          const qty = dispatchQuantities[item.id] || 0;
+          const physical = Number(stockMap[item.productId]?.physical || 0);
+          return qty > 0 && physical < qty;
+        }) && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 'var(--space-2)',
+              flexWrap: 'wrap',
+              fontSize: 'var(--text-xs)',
+            }}
+          >
+            <span>
+              {locale === 'ru'
+                ? 'На складе недостаточно товара для полной отгрузки.'
+                : 'Omborda to‘liq jo‘natish uchun qoldiq yetarli emas.'}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const clamped: Record<string, number> = {};
+                for (const item of order.items || []) {
+                  const unshipped = Math.max(0, Number(item.quantity) - Number(item.shippedQty || 0));
+                  const physical = Math.max(0, Number(stockMap[item.productId]?.physical || 0));
+                  clamped[item.id] = Math.min(unshipped, physical);
+                }
+                setDispatchQuantities(clamped);
+                setError('');
+              }}
+            >
+              {locale === 'ru' ? 'Отгрузить доступное' : 'Yetgancha jo‘natish'}
+            </Button>
+          </div>
+        )}
 
         {stockQuery.isError && (
           <LoadError error={stockQuery.error} onRetry={() => void stockQuery.refetch()} retrying={stockQuery.isFetching} />

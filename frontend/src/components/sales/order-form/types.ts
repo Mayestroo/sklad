@@ -26,13 +26,60 @@ export interface SalesOrderInvoiceRef {
   invoiceDate: string | Date;
   status?: string;
   totalAmount: number | string;
+  paidAmount?: number | string;
+  paymentStatus?: string;
   createdAt?: string | Date;
+}
+
+export interface SalesOrderPaymentRef {
+  id: string;
+  paymentNumber?: string;
+  amount: number | string;
+  currency?: string | null;
+  exchangeRate?: number | string | null;
+  appliedAmount?: number | string | null;
+  method?: string;
+  paymentDate?: string | Date;
+  createdAt?: string | Date;
+  cancelledAt?: string | Date | null;
+  comment?: string | null;
+}
+
+export interface SalesOrderAuditLogRef {
+  id: string;
+  action: string;
+  oldValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
+  createdAt: string | Date;
+  user?: { id: string; firstName: string; lastName: string } | null;
+}
+
+export interface SalesOrderStatusHistoryRef {
+  id: string;
+  fromStatus?: string | null;
+  toStatus: string;
+  comment?: string | null;
+  createdAt: string | Date;
+  user?: { id: string; firstName: string; lastName: string } | null;
 }
 
 export interface SalesOrderDetail {
   id: string;
   orderNumber: string;
   status: string;
+  cancelReason?: string | null;
+  paymentStatus?: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERPAID';
+  shippingStatus?: 'NOT_SHIPPED' | 'PARTIALLY_SHIPPED' | 'SHIPPED';
+  totalQty?: number;
+  totalShippedQty?: number;
+  remainingQty?: number;
+  remainingAmount?: number;
+  debtAmount?: number;
+  overpaidAmount?: number;
+  paymentPercent?: number;
+  isOverdue?: boolean;
+  daysOverdue?: number;
+  daysUntilDue?: number | null;
   orderDate?: string | Date;
   createdAt: string | Date;
   counterpartyId: string;
@@ -52,10 +99,18 @@ export interface SalesOrderDetail {
   totalAmount: number;
   paidAmount: number;
   counterparty?: { name: string; phone?: string; inn?: string; address?: string } | null;
+  counterpartyBalancesByCurrency?: Array<{
+    currency: string;
+    customerDebt: number;
+    supplierDebt: number;
+  }>;
   warehouse?: { name: string | Record<string, string>; address?: string } | null;
   assignedSeller?: { firstName: string; lastName: string } | null;
   items?: SalesOrderItemDetail[];
   salesInvoices?: SalesOrderInvoiceRef[];
+  payments?: SalesOrderPaymentRef[];
+  auditLogs?: SalesOrderAuditLogRef[];
+  statusHistory?: SalesOrderStatusHistoryRef[];
 }
 
 /** Per product: physical stock, reserved, and free to sell, in one warehouse. */

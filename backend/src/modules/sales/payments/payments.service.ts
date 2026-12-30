@@ -22,6 +22,10 @@ import {
   isCashAccountCompatibleWithSalesPayment,
   requiredAccountTypeForSalesPayment,
 } from '../../../../../shared/types/cash-account-policy';
+import {
+  computePaymentAppliedAmount,
+  roundMoney2,
+} from '../../../../../shared/sales/order-status';
 import { requireExchangeRateForCurrency } from '../../../common/utils/transaction-exchange-rate';
 
 @Injectable()
@@ -107,17 +111,39 @@ export class PaymentsService {
           counterpartyId: dto.counterpartyId,
         },
       });
-      if (!order || order.currency !== dto.currency) {
-        throw new BadRequestException(
-          "Buyurtma topilmadi yoki to'lov valyutasi mos emas",
-        );
+      if (!order) {
+        throw new BadRequestException('Buyurtma topilmadi');
+      }
+      appliedCurrency = order.currency;
+      if (order.currency !== dto.currency) {
+        // Cross-currency order payment (TZ §5.2 & §8): convert using explicit exchange rate.
+        const rateCandidate = Number(dto.exchangeRate ?? order.exchangeRate);
+        if (!Number.isFinite(rateCandidate) || rateCandidate <= 0) {
+          throw new BadRequestException(
+            `Boshqa valyutada to‘lov qilish uchun kurs kiritilishi shart (${dto.currency} → ${order.currency})`,
+          );
+        }
+        const computed = computePaymentAppliedAmount({
+          amount: dto.amount,
+          paymentCurrency: dto.currency,
+          documentCurrency: order.currency,
+          exchangeRate: rateCandidate,
+        });
+        if (computed === null) {
+          throw new BadRequestException(
+            `Valyuta konvertatsiyasi imkonsiz (${dto.currency} → ${order.currency})`,
+          );
+        }
+        effectiveRateInput = rateCandidate;
+        appliedAmount = roundMoney2(computed);
       }
       if (
-        Number(order.paidAmount) + Number(dto.amount) >
-        Number(order.totalAmount)
+        !dto.allowOverpayment &&
+        Number(order.paidAmount) + appliedAmount >
+          Number(order.totalAmount) + 0.01
       ) {
         throw new BadRequestException(
-          "To'lov buyurtmaning qolgan summasidan oshishi mumkin emas",
+          "To'lov buyurtmaning qolgan summasidan oshishi mumkin emas. Ortiqcha to'lovni avans sifatida qabul qilish uchun tasdiqlang.",
         );
       }
     }
@@ -159,6 +185,7 @@ export class PaymentsService {
     await this.accountsService.ensureDefaultAccounts(tenantId);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      const paymentDate = dto.paymentDate ? new Date(dto.paymentDate) : undefined;
       // 1. Create Payment record
       const payment = await tx.payment.create({
         data: {
@@ -173,6 +200,9 @@ export class PaymentsService {
           currency: dto.currency,
           exchangeRate: effectiveRateInput ?? exchangeRate,
           appliedAmount,
+          ...(paymentDate && !Number.isNaN(paymentDate.getTime())
+            ? { paymentDate }
+            : {}),
           comment: dto.comment,
         },
         include: {
@@ -199,6 +229,9 @@ export class PaymentsService {
           amount: dto.amount,
           currency: dto.currency,
           exchangeRate,
+          ...(paymentDate && !Number.isNaN(paymentDate.getTime())
+            ? { transactionDate: paymentDate }
+            : {}),
           comment: dto.comment || `To'lov ${paymentNumber} qabul qilindi`,
           docNumber: paymentNumber,
           sourceDocType: 'PAYMENT',
@@ -255,9 +288,17 @@ export class PaymentsService {
           });
         }
       } else if (dto.orderId) {
+        // Row-lock the order so concurrent payments never lose an update (TZ §5.3 & test O).
+        if (typeof tx.$queryRaw === 'function') {
+          await tx.$queryRaw`
+            SELECT "id" FROM "sales_orders"
+            WHERE "id" = ${dto.orderId} AND "tenant_id" = ${tenantId}
+            FOR UPDATE
+          `;
+        }
         await tx.salesOrder.update({
           where: { tenantId, id: dto.orderId },
-          data: { paidAmount: { increment: dto.amount } },
+          data: { paidAmount: { increment: appliedAmount } },
         });
       }
 
@@ -271,17 +312,22 @@ export class PaymentsService {
       return payment;
     });
 
-    // 5. If linked to a Sales Order, trigger dispatch gate evaluation
-    if (dto.orderId) {
+    // 5. If linked to a Sales Order (or an invoice created from one), recalculate order payment status
+    const targetOrderId =
+      dto.orderId ||
+      (result as { invoice?: { salesOrderId?: string | null } | null }).invoice
+        ?.salesOrderId ||
+      null;
+    if (targetOrderId) {
       try {
         await this.salesOrdersService.onPaymentRegistered(
           tenantId,
           userId,
-          dto.orderId,
+          targetOrderId,
         );
       } catch (err) {
         this.logger.error(
-          `Order payment gate not evaluated for order ${dto.orderId}`,
+          `Order payment gate not evaluated for order ${targetOrderId}`,
           err instanceof Error ? err.stack : String(err),
         );
       }

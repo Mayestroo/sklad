@@ -52,6 +52,7 @@ import {
   startOfBusinessMonth,
 } from '../../common/utils/business-day';
 import { LEDGER_CURRENCY } from '../../../../shared/constants/currency';
+import { sumOrderEffectivePayments } from '../../../../shared/sales/order-status';
 
 interface FinanceSettlementContext {
   side: CounterpartySettlementSide | null;
@@ -2620,6 +2621,75 @@ export class FinanceService {
           where: { id: existing.sourceDocId, tenantId, cancelledAt: null },
           data: { cancelledAt: new Date() },
         });
+        // Immediately recalculate the linked order's paidAmount on payment storno (TZ §5.3 & Scenario E).
+        const cancelledPayment =
+          typeof tx.payment?.findFirst === 'function'
+            ? await tx.payment.findFirst({
+                where: { id: existing.sourceDocId, tenantId },
+                select: {
+                  orderId: true,
+                  invoice: { select: { salesOrderId: true } },
+                },
+              })
+            : null;
+        const linkedOrderId =
+          cancelledPayment?.orderId ??
+          cancelledPayment?.invoice?.salesOrderId ??
+          null;
+        if (linkedOrderId && typeof tx.payment?.findMany === 'function') {
+          const effectiveOrderPayments = await tx.payment.findMany({
+            where: {
+              tenantId,
+              OR: [
+                { orderId: linkedOrderId },
+                { invoice: { salesOrderId: linkedOrderId } },
+              ],
+            },
+            select: {
+              id: true,
+              amount: true,
+              appliedAmount: true,
+              currency: true,
+              exchangeRate: true,
+              cancelledAt: true,
+            },
+          });
+          const linkedOrder = await tx.salesOrder.findFirst({
+            where: { id: linkedOrderId, tenantId },
+            select: {
+              currency: true,
+              exchangeRate: true,
+              totalAmount: true,
+              paymentCondition: true,
+              requiredPaymentPercent: true,
+              status: true,
+            },
+          });
+          if (linkedOrder) {
+            const { paidAmount: recomputedPaid } = sumOrderEffectivePayments({
+              orderCurrency: linkedOrder.currency,
+              orderExchangeRate: linkedOrder.exchangeRate,
+              orderPayments: effectiveOrderPayments,
+            });
+            const total = Number(linkedOrder.totalAmount);
+            const required =
+              linkedOrder.paymentCondition === 'PREPAID_100'
+                ? total
+                : linkedOrder.paymentCondition === 'PARTIAL'
+                  ? (total * Number(linkedOrder.requiredPaymentPercent ?? 0)) /
+                    100
+                  : 0;
+            const nextStatus =
+              linkedOrder.status === 'PAYMENT_CONFIRMED' &&
+              recomputedPaid < required
+                ? 'AWAITING_PAYMENT'
+                : linkedOrder.status;
+            await tx.salesOrder.update({
+              where: { tenantId, id: linkedOrderId },
+              data: { paidAmount: recomputedPaid, status: nextStatus },
+            });
+          }
+        }
       }
     } else if (existing.direction === TransactionDirection.EXPENSE) {
       // Return money to account

@@ -11,6 +11,7 @@ import { AccountingModule } from '../accounting/accounting.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { SalesOrdersController } from './orders/sales-orders.controller';
 import { SalesOrdersService } from './orders/sales-orders.service';
+import { SalesOrderReconcileService } from './orders/sales-order-reconcile.service';
 import { SalesExpensesController } from './expenses/sales-expenses.controller';
 import { SalesExpensesService } from './expenses/sales-expenses.service';
 import { SettlementsModule } from '../settlements/settlements.module';
@@ -31,6 +32,7 @@ import { SettlementsModule } from '../settlements/settlements.module';
     CrmService,
     PaymentsService,
     SalesOrdersService,
+    SalesOrderReconcileService,
     SalesExpensesService,
   ],
   exports: [
@@ -39,6 +41,7 @@ import { SettlementsModule } from '../settlements/settlements.module';
     CrmService,
     PaymentsService,
     SalesOrdersService,
+    SalesOrderReconcileService,
     SalesExpensesService,
   ],
 })
