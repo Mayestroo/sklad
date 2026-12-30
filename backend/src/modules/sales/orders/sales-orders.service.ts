@@ -396,7 +396,11 @@ export class SalesOrdersService {
         where.deliveryDate.lte = new Date(filters.deliveryDateTo);
     }
 
-    if (filters.overdue === 'true' || filters.overdue === '1' || filters.deliveryDue === 'overdue') {
+    if (
+      filters.overdue === 'true' ||
+      filters.overdue === '1' ||
+      filters.deliveryDue === 'overdue'
+    ) {
       andConditions.push(this.buildOverdueWhere());
     } else if (filters.deliveryDue === 'today') {
       const start = this.startOfTodayUtc();
@@ -1288,7 +1292,10 @@ export class SalesOrdersService {
       }
       case 'APPROVE': {
         const salesSettings = await this.getSalesSettings(tenantId);
-        if (!isManagerOrAbove(userRoles) && !salesSettings.allowSellerApproveOrder) {
+        if (
+          !isManagerOrAbove(userRoles) &&
+          !salesSettings.allowSellerApproveOrder
+        ) {
           throw new ForbiddenException(
             'Tasdiqlash uchun menejer yoki admin roli talab qilinadi',
           );
@@ -1714,9 +1721,7 @@ export class SalesOrdersService {
     },
   ) {
     if (!input.reason || !input.reason.trim()) {
-      throw new BadRequestException(
-        'Buyurtmani bekor qilish sababi majburiy',
-      );
+      throw new BadRequestException('Buyurtmani bekor qilish sababi majburiy');
     }
 
     const order = await this.prisma.salesOrder.findFirst({
@@ -2124,7 +2129,10 @@ export class SalesOrdersService {
       );
 
       let newPaidAmount: number;
-      let skippedPayments: Array<{ id: string; reason: 'CANCELLED' | 'MISSING_RATE' }> = [];
+      let skippedPayments: Array<{
+        id: string;
+        reason: 'CANCELLED' | 'MISSING_RATE';
+      }> = [];
 
       if (orderPayments.length > 0 || invoicePayments.length > 0) {
         const effective = sumOrderEffectivePayments({
@@ -2280,7 +2288,11 @@ export class SalesOrdersService {
     };
   }
 
-  async onPaymentRegistered(tenantId: string, _userId: string, orderId: string) {
+  async onPaymentRegistered(
+    tenantId: string,
+    _userId: string,
+    orderId: string,
+  ) {
     await this.recalculateOrderPayment(tenantId, orderId);
   }
 
@@ -2681,7 +2693,9 @@ export class SalesOrdersService {
           counterpartyId: order.counterpartyId,
           salesOrderId: id,
           invoiceNumber,
-          ...(dto.dispatchDate ? { invoiceDate: new Date(dto.dispatchDate) } : {}),
+          ...(dto.dispatchDate
+            ? { invoiceDate: new Date(dto.dispatchDate) }
+            : {}),
           currency: order.currency,
           exchangeRate: order.exchangeRate,
           comment: `Buyurtma ${order.orderNumber} bo'yicha chiqim`,

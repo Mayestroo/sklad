@@ -1851,11 +1851,12 @@ export class ProductionService {
         (c) => c.currency === 'USD' && c.originalAmount != null,
       );
       const isPureUsd =
-        allMaterialsUsd && allCostsUsd && (allConsumptions.length > 0 || costs.length > 0);
+        allMaterialsUsd &&
+        allCostsUsd &&
+        (allConsumptions.length > 0 || costs.length > 0);
       const usdTotal = isPureUsd
         ? allConsumptions.reduce(
-            (sum, c) =>
-              sum + Number(c.quantity) * Number(c.batch!.unitCostOrig),
+            (sum, c) => sum + Number(c.quantity) * Number(c.batch.unitCostOrig),
             0,
           ) + costs.reduce((sum, c) => sum + Number(c.originalAmount), 0)
         : 0;
@@ -1864,7 +1865,9 @@ export class ProductionService {
           ? roundUnitCost(usdTotal / producedQuantity)
           : 0;
       const effectiveUsdRate =
-        isPureUsd && usdUnitCost > 0 ? roundUnitCost(cost.unitCost / usdUnitCost) : 1;
+        isPureUsd && usdUnitCost > 0
+          ? roundUnitCost(cost.unitCost / usdUnitCost)
+          : 1;
       const outputCurrency = isPureUsd ? 'USD' : LEDGER_CURRENCY;
       const outputCardCost = isPureUsd ? usdUnitCost : cost.unitCost;
       const outputExchangeRate = isPureUsd ? effectiveUsdRate : 1;

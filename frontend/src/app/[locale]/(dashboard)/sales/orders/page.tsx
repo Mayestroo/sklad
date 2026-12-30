@@ -49,7 +49,6 @@ import { OrderPickListModal } from '@/components/sales/OrderPickListModal';
 import { OrderDeliveryNoteModal } from '@/components/sales/OrderDeliveryNoteModal';
 import { invalidateApiCache } from '@/lib/cache';
 import { apiFetch } from '@/lib/api';
-import { useConfirm } from '@/context/ConfirmContext';
 import { toast } from '@/context/ToastContext';
 import { usePersistentState } from '@/lib/usePersistentState';
 import { totalsByCurrency } from '@/lib/currency-totals';
@@ -199,7 +198,6 @@ export default function SalesOrdersPage() {
   const { token, company, hasRole, hasPermission } = useAuth();
   const locale = useLocale() as 'uz' | 'ru';
   const tIn = useTranslations('rd.inline');
-  const confirm = useConfirm();
   const router = useRouter();
   const tl = useTranslations('rd.list');
   const td = useTranslations('rd.doc');

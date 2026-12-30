@@ -32,7 +32,11 @@ function makeDeps() {
       fields: { totalAmount: string };
     };
     salesOrderItem: { deleteMany: jest.Mock; findMany: jest.Mock };
-    payment: { findMany: jest.Mock; updateMany: jest.Mock; aggregate: jest.Mock };
+    payment: {
+      findMany: jest.Mock;
+      updateMany: jest.Mock;
+      aggregate: jest.Mock;
+    };
     cashAccount: { findFirst: jest.Mock; update: jest.Mock };
     financeTransaction: { create: jest.Mock };
     orderStatusHistory: { create: jest.Mock; findMany: jest.Mock };
@@ -56,26 +60,48 @@ function makeDeps() {
       groupBy: jest.fn().mockResolvedValue([]),
       fields: { totalAmount: 'totalAmount' },
     },
-    salesOrderItem: { deleteMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
-    payment: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn(), aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }) },
+    salesOrderItem: {
+      deleteMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    payment: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn(),
+      aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+    },
     cashAccount: { findFirst: jest.fn(), update: jest.fn() },
     financeTransaction: { create: jest.fn().mockResolvedValue({ id: 'ft-1' }) },
-    orderStatusHistory: { create: jest.fn().mockResolvedValue({ id: 'h-1' }), findMany: jest.fn().mockResolvedValue([]) },
-    auditLog: { create: jest.fn().mockResolvedValue({ id: 'a-1' }), findMany: jest.fn().mockResolvedValue([]) },
+    orderStatusHistory: {
+      create: jest.fn().mockResolvedValue({ id: 'h-1' }),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    auditLog: {
+      create: jest.fn().mockResolvedValue({ id: 'a-1' }),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     counterpartyBalance: { findMany: jest.fn().mockResolvedValue([]) },
-    product: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', vatRate: 0, costPrice: 0 }]) },
+    product: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'p1', vatRate: 0, costPrice: 0 }]),
+    },
     warehouse: { findFirst: jest.fn().mockResolvedValue({ id: 'wh-1' }) },
     $queryRaw: jest.fn().mockResolvedValue([]),
-    $transaction: jest.fn(async (cb: (tx: unknown) => unknown): Promise<unknown> =>
-      Promise.resolve(cb(prisma)),
+    $transaction: jest.fn(
+      async (cb: (tx: unknown) => unknown): Promise<unknown> =>
+        Promise.resolve(cb(prisma)),
     ),
   };
   const reservation = {
     reserveStockForOrder: jest.fn().mockResolvedValue([]),
     releaseOrderReservations: jest.fn().mockResolvedValue(undefined),
   };
-  const settlement = { recordMovement: jest.fn().mockResolvedValue({ created: true }) };
-  const allocation = { recordAllocation: jest.fn().mockResolvedValue({ created: true }) };
+  const settlement = {
+    recordMovement: jest.fn().mockResolvedValue({ created: true }),
+  };
+  const allocation = {
+    recordAllocation: jest.fn().mockResolvedValue({ created: true }),
+  };
   const dashboardCache = { invalidate: jest.fn() };
   const service = new SalesOrdersService(
     prisma as unknown as PrismaService,
@@ -92,13 +118,25 @@ describe('Sales Orders full TZ coverage (scenarios J, K, P, R, S, reports & cons
   it('TZ §4.1: DRAFT order does not reserve stock', async () => {
     const { prisma, reservation, service } = makeDeps();
     prisma.salesOrder.create.mockImplementation(
-      ({ data }: { data: { items: { create: Array<Record<string, unknown>> } } & Record<string, unknown> }) => ({
-      id: 'draft-1',
-      ...data,
-      items: data.items.create.map((i: Record<string, unknown>, idx: number) => ({ id: `item-${idx}`, ...i })),
-      payments: [],
-      salesInvoices: [],
-    }),
+      ({
+        data,
+      }: {
+        data: { items: { create: Array<Record<string, unknown>> } } & Record<
+          string,
+          unknown
+        >;
+      }) => ({
+        id: 'draft-1',
+        ...data,
+        items: data.items.create.map(
+          (i: Record<string, unknown>, idx: number) => ({
+            id: `item-${idx}`,
+            ...i,
+          }),
+        ),
+        payments: [],
+        salesInvoices: [],
+      }),
     );
     prisma.salesOrder.findFirst.mockResolvedValue({
       id: 'draft-1',
@@ -171,7 +209,9 @@ describe('Sales Orders full TZ coverage (scenarios J, K, P, R, S, reports & cons
     ).rejects.toThrow(BadRequestException);
 
     await expect(
-      service.cancelOrder('tenant-1', 'u1', 'o1', ['manager'], { reason: 'Client cancelled' }),
+      service.cancelOrder('tenant-1', 'u1', 'o1', ['manager'], {
+        reason: 'Client cancelled',
+      }),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -270,7 +310,9 @@ describe('Sales Orders full TZ coverage (scenarios J, K, P, R, S, reports & cons
 
   it('TZ §5.3 & Scenario P: nightly reconcile fixes corrupted paidAmount', async () => {
     const { prisma, service } = makeDeps();
-    prisma.salesOrder.findMany.mockResolvedValue([{ id: 'o1', orderNumber: 'Z-2026-0001' }]);
+    prisma.salesOrder.findMany.mockResolvedValue([
+      { id: 'o1', orderNumber: 'Z-2026-0001' },
+    ]);
     prisma.salesOrder.findFirst.mockResolvedValue({
       id: 'o1',
       orderNumber: 'Z-2026-0001',
@@ -284,10 +326,17 @@ describe('Sales Orders full TZ coverage (scenarios J, K, P, R, S, reports & cons
       salesInvoices: [],
     });
 
-    const job = new SalesOrderReconcileService(prisma as unknown as PrismaService, service);
+    const job = new SalesOrderReconcileService(
+      prisma as unknown as PrismaService,
+      service,
+    );
     const summary = await job.reconcileAllTenants();
 
-    expect(summary).toEqual({ tenantsChecked: 1, totalFixed: 1, totalSkipped: 0 });
+    expect(summary).toEqual({
+      tenantsChecked: 1,
+      totalFixed: 1,
+      totalSkipped: 0,
+    });
     expect(prisma.salesOrder.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { paidAmount: 20 } }),
     );
@@ -298,14 +347,23 @@ describe('Sales Orders full TZ coverage (scenarios J, K, P, R, S, reports & cons
     expect(def).toBeDefined();
     expect(def?.department).toBe('sales');
     expect(def?.columns.map((c) => c.key)).toEqual(
-      expect.arrayContaining(['status', 'shippingStatus', 'paymentStatus', 'overdueDays', 'remainingAmount']),
+      expect.arrayContaining([
+        'status',
+        'shippingStatus',
+        'paymentStatus',
+        'overdueDays',
+        'remainingAmount',
+      ]),
     );
   });
 
   it('TZ §14 consistency invariant: order paid sum matches Finance payments without double counting', () => {
     const effective = sumOrderEffectivePayments({
       orderCurrency: 'USD',
-      orderPayments: [{ id: 'p1', amount: 12, currency: 'USD' }, { id: 'p2', amount: 8, currency: 'USD' }],
+      orderPayments: [
+        { id: 'p1', amount: 12, currency: 'USD' },
+        { id: 'p2', amount: 8, currency: 'USD' },
+      ],
       invoicePayments: [{ id: 'p1', amount: 12, currency: 'USD' }],
     });
     const metrics = computeOrderPaymentMetrics({

@@ -210,9 +210,15 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     slug: 'manager',
     name: { uz: 'Rahbar', ru: 'Руководитель' },
     grants: (p) =>
-      ['dashboard', 'analytics', 'reports', 'inventory', 'production', 'sales', 'finance'].includes(
-        p.module,
-      ) ||
+      [
+        'dashboard',
+        'analytics',
+        'reports',
+        'inventory',
+        'production',
+        'sales',
+        'finance',
+      ].includes(p.module) ||
       (['accounting', 'settings', 'users', 'billing'].includes(p.module) &&
         p.action === 'VIEW'),
   },
