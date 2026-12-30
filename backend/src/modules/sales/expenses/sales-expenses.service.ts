@@ -264,6 +264,17 @@ export class SalesExpensesService {
         : existing.cashAccountId
       : null;
 
+    await assertTenantOwned(this.prisma, tenantId, {
+      counterparty: dto.counterpartyId ?? undefined,
+    });
+    if (dto.invoiceId) {
+      const inv = await this.prisma.salesInvoice.findFirst({
+        where: { id: dto.invoiceId, tenantId },
+        select: { id: true },
+      });
+      if (!inv) throw new NotFoundException('Sotuv hujjati topilmadi');
+    }
+
     if (isPaid) {
       if (!cashAccountId) {
         throw new BadRequestException(
