@@ -10,7 +10,7 @@ import { FilterBar, useFilterState, type FilterDef } from '@/components/ui/filte
 import { StatCard, StatCardGrid } from '@/components/ui/stats/StatCard';
 import { DataTable, type Column } from '@/components/ui/list/DataTable';
 import { Pager } from '@/components/ui/list/Pager';
-import { Button, buttonStyle } from '@/components/ui/Button';
+import { buttonStyle } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { LoadError } from '@/components/ui/LoadError';
 import { MultiCurrencyValue, type CurrencyAmountItem } from '@/components/ui/MultiCurrencyValue';

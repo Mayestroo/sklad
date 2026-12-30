@@ -10,7 +10,7 @@ import { apiFetch } from '@/lib/api';
 import { CURRENCY_OPTIONS, errorMessage, formatCurrency, formatDate, formatPercent, formatQuantity, formatUnitCost, LEDGER_CURRENCY } from '@/lib/utils';
 import { unitLabel } from '@/lib/units';
 import { formatRange } from '@/lib/date-range';
-import { computeProductionCost, deviationPercent, parseDecimal, roundMoney } from '@/lib/production-recipe';
+import { deviationPercent, parseDecimal, roundMoney } from '@/lib/production-recipe';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -101,17 +101,6 @@ export function ProductionDocumentDetailsModal(props: ProductionDocumentDetailsM
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([currency, amount]) => ({ currency, amount }));
   })();
-  const extraTotal = roundMoney(
-    costs.reduce((sum, c) => {
-      const amt = parseDecimal(c.amount) ?? 0;
-      if (amt <= 0) return sum;
-      if (c.currency === 'USD') {
-        const rate = parseDecimal(c.exchangeRate) ?? 0;
-        return rate > 0 ? sum + amt * rate : sum;
-      }
-      return sum + amt;
-    }, 0),
-  );
   const producedValue = parseDecimal(produced) ?? 0;
   const activeExtraByCurrency = running ? extraTotalByCurrency : nativeBreakdown.extraByCurrency;
   const activeTotalByCurrency = mergeCurrencyBuckets(nativeBreakdown.materialByCurrency, activeExtraByCurrency);
@@ -226,13 +215,6 @@ export function ProductionDocumentDetailsModal(props: ProductionDocumentDetailsM
 
   const cancelDocument = () =>
     run(() => call('/cancel', 'POST', { reason: reason.trim() }), t('hujjatBekorQilindiOmborHarakatlari'));
-
-  // Plan vs actual; for a completed one the planned unit cost is not shown (actual is final).
-  const totals = computeProductionCost(
-    materials.reduce((sum, m) => sum + Number(m.totalCost), 0),
-    costs.map((c) => parseDecimal(c.amount) ?? 0),
-    running ? producedValue : Number(doc.producedQuantity ?? 0),
-  );
 
   return (
     <>

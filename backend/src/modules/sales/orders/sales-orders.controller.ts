@@ -21,12 +21,7 @@ import { RequirePermissions } from '../../../common/decorators/require-permissio
 import { CurrentTenant } from '../../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import {
-  IsEnum,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-} from 'class-validator';
+import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import {
   UpdateReadyQtyDto,
   UpdateSalesOrderDto,
@@ -260,13 +255,7 @@ export class SalesOrdersController {
     @Param('id') id: string,
     @Body() dto: CancelOrderDto,
   ) {
-    return this.service.cancelOrder(
-      tenantId,
-      userId,
-      id,
-      roles || [],
-      dto,
-    );
+    return this.service.cancelOrder(tenantId, userId, id, roles || [], dto);
   }
 
   @Post(':id/duplicate')
@@ -304,10 +293,7 @@ export class SalesOrdersController {
 
   @Post(':id/recalculate')
   @RequirePermissions('sales:delete')
-  recalculateOne(
-    @CurrentTenant() tenantId: string,
-    @Param('id') id: string,
-  ) {
+  recalculateOne(@CurrentTenant() tenantId: string, @Param('id') id: string) {
     return this.service.recalculateOrderPayment(tenantId, id);
   }
 

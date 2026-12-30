@@ -185,7 +185,9 @@ export class PaymentsService {
     await this.accountsService.ensureDefaultAccounts(tenantId);
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const paymentDate = dto.paymentDate ? new Date(dto.paymentDate) : undefined;
+      const paymentDate = dto.paymentDate
+        ? new Date(dto.paymentDate)
+        : undefined;
       // 1. Create Payment record
       const payment = await tx.payment.create({
         data: {
