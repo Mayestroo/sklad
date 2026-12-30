@@ -52,9 +52,24 @@ describe('SalesExpensesService', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         { expenseType: 'DELIVERY', currency: 'USD', amount: 40, vatAmount: 0 },
-        { expenseType: 'DELIVERY', currency: 'UZS', amount: 150000, vatAmount: 0 },
-        { expenseType: 'COMMISSION', currency: 'USD', amount: 10, vatAmount: 0 },
-        { expenseType: 'MARKETING', currency: 'UZS', amount: 50000, vatAmount: 0 },
+        {
+          expenseType: 'DELIVERY',
+          currency: 'UZS',
+          amount: 150000,
+          vatAmount: 0,
+        },
+        {
+          expenseType: 'COMMISSION',
+          currency: 'USD',
+          amount: 10,
+          vatAmount: 0,
+        },
+        {
+          expenseType: 'MARKETING',
+          currency: 'UZS',
+          amount: 50000,
+          vatAmount: 0,
+        },
       ]);
     mockPrisma.salesExpense.count.mockResolvedValue(0);
 

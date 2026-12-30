@@ -913,7 +913,7 @@ export class SalesInvoicesService {
       );
     }
 
-    const nextStatus = dispatchStatus as SalesDispatchStatus;
+    const nextStatus = dispatchStatus;
     const isShipped = nextStatus === SalesDispatchStatus.SHIPPED;
 
     return this.prisma.$transaction(async (tx) => {

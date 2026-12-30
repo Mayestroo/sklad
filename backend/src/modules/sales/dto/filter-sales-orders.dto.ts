@@ -50,12 +50,7 @@ export class FilterSalesOrdersDto {
 
   @IsOptional()
   @IsEnum(['PAID', 'PARTIALLY_PAID', 'UNPAID', 'OVERPAID', 'PENDING'])
-  paymentStatus?:
-    | 'PAID'
-    | 'PARTIALLY_PAID'
-    | 'UNPAID'
-    | 'OVERPAID'
-    | 'PENDING';
+  paymentStatus?: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | 'OVERPAID' | 'PENDING';
 
   @IsOptional()
   @IsEnum(['NOT_SHIPPED', 'PARTIALLY_SHIPPED', 'SHIPPED'])

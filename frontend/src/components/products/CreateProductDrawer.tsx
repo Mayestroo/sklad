@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { CURRENCY_OPTIONS, errorMessage, formatCurrency, LEDGER_CURRENCY } from '@/lib/utils';
+import { CURRENCY_OPTIONS, errorMessage, formatCurrency, formatNumber, LEDGER_CURRENCY } from '@/lib/utils';
 import { useSalesDefaultCurrency } from '@/hooks/useSalesDefaultCurrency';
 import { toast } from '@/context/ToastContext';
 import { PackagePlus, AlertCircle, CheckCircle2, Plus, Tag, Ruler } from 'lucide-react';
@@ -862,7 +862,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
                   }
                   if (salePriceCurrency === costCur && saleVal > 0 && costVal > 0) {
                     const diff = saleVal - costVal;
-                    const pct = ((diff / costVal) * 100).toFixed(1);
+                    const pct = formatNumber((diff / costVal) * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
                     const below = diff < 0;
                     return (
                       <div
