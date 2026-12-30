@@ -16,7 +16,7 @@ import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { SelectOption } from '@/components/ui/Select';
-import { formatCurrency, getLocalizedName, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
+import { formatCurrency, formatDate, getLocalizedName, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
 import {
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -1275,7 +1275,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
                         {logComment && <span style={{ color: 'var(--color-text-secondary)' }}> — {logComment}</span>}
                       </div>
                       <span style={{ color: 'var(--color-text-secondary)' }}>
-                        {new Date(log.createdAt).toLocaleString(locale)}
+                        {formatDate(log.createdAt, locale)}
                       </span>
                     </div>
                   );

@@ -1080,6 +1080,7 @@ export default function SalesOrdersPage() {
       <StatCardGrid label={tl('summary')} count={4}>
         <button
           type="button"
+          aria-label={to('sigNew')}
           style={cardButtonStyle(isNewCardActive)}
           onClick={() =>
             applyCardFilter(
@@ -1097,6 +1098,7 @@ export default function SalesOrdersPage() {
 
         <button
           type="button"
+          aria-label={to('sigReady')}
           style={cardButtonStyle(isReadyCardActive)}
           onClick={() =>
             applyCardFilter(
@@ -1116,6 +1118,7 @@ export default function SalesOrdersPage() {
 
         <button
           type="button"
+          aria-label={to('sigOverdue')}
           style={cardButtonStyle(isOverdueCardActive)}
           onClick={() =>
             applyCardFilter(isOverdueCardActive ? {} : { overdue: '1' })
@@ -1132,6 +1135,7 @@ export default function SalesOrdersPage() {
 
         <button
           type="button"
+          aria-label={to('sigActive')}
           style={cardButtonStyle(isPendingPayCardActive)}
           onClick={() =>
             applyCardFilter(

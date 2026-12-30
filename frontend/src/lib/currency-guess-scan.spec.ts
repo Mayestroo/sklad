@@ -29,6 +29,10 @@ const PATTERNS: Record<string, RegExp> = {
 
 const ALLOWED: Array<{ file: string; pattern: keyof typeof PATTERNS; count: number; reason: string }> = [
   { file: 'lib/opening-balance-lines.ts', pattern: 'objectDefault', count: 1, reason: 'defined, not guessed: the fixed-asset register is kept in UZS (D6)' },
+  { file: 'components/production/ProductionDocumentDetailsModal.tsx', pattern: 'objectDefault', count: 2, reason: 'TypeScript union type annotation (UZS | USD), not a default value' },
+  { file: 'components/production/ProductionDocumentFormModal.tsx', pattern: 'objectDefault', count: 2, reason: 'TypeScript union type annotation (UZS | USD), not a default value' },
+  { file: 'components/production/types.ts', pattern: 'objectDefault', count: 2, reason: 'TypeScript union type annotation (UZS | USD), not a default value' },
+  { file: 'lib/production-recipe.ts', pattern: 'objectDefault', count: 2, reason: 'TypeScript union type annotation (UZS | USD), not a default value' },
 ];
 
 function walk(dir: string): string[] {

@@ -36,7 +36,12 @@ const USER_SUMMARY = {
 const EXPENSE_INCLUDE = {
   counterparty: { select: { id: true, name: true } },
   invoice: {
-    select: { id: true, invoiceNumber: true, currency: true, totalAmount: true },
+    select: {
+      id: true,
+      invoiceNumber: true,
+      currency: true,
+      totalAmount: true,
+    },
   },
   cashAccount: {
     select: { id: true, name: true, currency: true, accountType: true },
@@ -60,7 +65,7 @@ export class SalesExpensesService {
       const rate = Number(exchangeRate);
       if (!Number.isFinite(rate) || rate <= 0) {
         throw new BadRequestException(
-          "USD sotuv xarajati uchun 0 dan katta kurs kiriting / Укажите курс больше 0 для расхода в USD",
+          'USD sotuv xarajati uchun 0 dan katta kurs kiriting / Укажите курс больше 0 для расхода в USD',
         );
       }
       return rate;
@@ -68,7 +73,11 @@ export class SalesExpensesService {
     return 1;
   }
 
-  private addByCurrency(map: Map<string, number>, currency: string, amount: number) {
+  private addByCurrency(
+    map: Map<string, number>,
+    currency: string,
+    amount: number,
+  ) {
     if (!Number.isFinite(amount) || amount === 0) return;
     map.set(currency, round2((map.get(currency) ?? 0) + amount));
   }
@@ -85,9 +94,9 @@ export class SalesExpensesService {
     const skip = (page - 1) * limit;
 
     const where: Prisma.SalesExpenseWhereInput = { tenantId };
-    if (filters.status) where.status = filters.status as SalesDocStatus;
+    if (filters.status) where.status = filters.status;
     if (filters.expenseType) {
-      where.expenseType = filters.expenseType as SalesExpenseType;
+      where.expenseType = filters.expenseType;
     }
     if (filters.invoiceId) where.invoiceId = filters.invoiceId;
     if (filters.search?.trim()) {
@@ -128,7 +137,10 @@ export class SalesExpensesService {
     for (const row of postedRows) {
       const rowTotal = Number(row.amount) + Number(row.vatAmount);
       this.addByCurrency(all, row.currency, rowTotal);
-      if (row.expenseType === SalesExpenseType.DELIVERY || row.expenseType === SalesExpenseType.LOADING) {
+      if (
+        row.expenseType === SalesExpenseType.DELIVERY ||
+        row.expenseType === SalesExpenseType.LOADING
+      ) {
         this.addByCurrency(delivery, row.currency, rowTotal);
       } else if (row.expenseType === SalesExpenseType.COMMISSION) {
         this.addByCurrency(commission, row.currency, rowTotal);
@@ -164,7 +176,10 @@ export class SalesExpensesService {
   }
 
   async create(tenantId: string, userId: string, dto: CreateSalesExpenseDto) {
-    const exchangeRate = this.validateCurrencyAndRate(dto.currency, dto.exchangeRate);
+    const exchangeRate = this.validateCurrencyAndRate(
+      dto.currency,
+      dto.exchangeRate,
+    );
     const vatRate = Number(dto.vatRate ?? 0);
     const amount = round2(Number(dto.amount));
     const vatAmount = round2((amount * vatRate) / 100);
@@ -189,7 +204,11 @@ export class SalesExpensesService {
       const cash = await this.prisma.cashAccount.findFirst({
         where: { id: dto.cashAccountId, tenantId },
       });
-      if (!cash || !isCashAccountCurrencyValid(cash) || cash.currency !== dto.currency) {
+      if (
+        !cash ||
+        !isCashAccountCurrencyValid(cash) ||
+        cash.currency !== dto.currency
+      ) {
         throw new BadRequestException(
           `Tanlangan kassa valyutasi xarajat valyutasiga (${dto.currency}) mos kelmaydi`,
         );
@@ -204,7 +223,7 @@ export class SalesExpensesService {
           docNumber,
           docDate: dto.docDate ? new Date(dto.docDate) : new Date(),
           status: SalesDocStatus.DRAFT,
-          expenseType: dto.expenseType as SalesExpenseType,
+          expenseType: dto.expenseType,
           counterpartyId: dto.counterpartyId || null,
           invoiceId: dto.invoiceId || null,
           amount,
@@ -222,11 +241,7 @@ export class SalesExpensesService {
     });
   }
 
-  async update(
-    tenantId: string,
-    id: string,
-    dto: UpdateSalesExpenseDto,
-  ) {
+  async update(tenantId: string, id: string, dto: UpdateSalesExpenseDto) {
     const existing = await this.findOne(tenantId, id);
     if (existing.status !== SalesDocStatus.DRAFT) {
       throw new BadRequestException(
@@ -258,7 +273,11 @@ export class SalesExpensesService {
       const cash = await this.prisma.cashAccount.findFirst({
         where: { id: cashAccountId, tenantId },
       });
-      if (!cash || !isCashAccountCurrencyValid(cash) || cash.currency !== currency) {
+      if (
+        !cash ||
+        !isCashAccountCurrencyValid(cash) ||
+        cash.currency !== currency
+      ) {
         throw new BadRequestException(
           `Tanlangan kassa valyutasi xarajat valyutasiga (${currency}) mos kelmaydi`,
         );
@@ -269,10 +288,13 @@ export class SalesExpensesService {
       where: { tenantId, id },
       data: {
         docDate: dto.docDate ? new Date(dto.docDate) : undefined,
-        expenseType: dto.expenseType as SalesExpenseType | undefined,
+        expenseType: dto.expenseType,
         counterpartyId:
-          dto.counterpartyId !== undefined ? dto.counterpartyId || null : undefined,
-        invoiceId: dto.invoiceId !== undefined ? dto.invoiceId || null : undefined,
+          dto.counterpartyId !== undefined
+            ? dto.counterpartyId || null
+            : undefined,
+        invoiceId:
+          dto.invoiceId !== undefined ? dto.invoiceId || null : undefined,
         amount,
         currency,
         exchangeRate,
@@ -280,7 +302,8 @@ export class SalesExpensesService {
         vatAmount,
         isPaid,
         cashAccountId,
-        comment: dto.comment !== undefined ? dto.comment?.trim() || null : undefined,
+        comment:
+          dto.comment !== undefined ? dto.comment?.trim() || null : undefined,
       },
       include: EXPENSE_INCLUDE,
     });
@@ -294,13 +317,20 @@ export class SalesExpensesService {
       );
     }
 
-    const totalAmount = round2(Number(expense.amount) + Number(expense.vatAmount));
-    const rate = expense.currency === LEDGER_CURRENCY ? 1 : Number(expense.exchangeRate);
+    const totalAmount = round2(
+      Number(expense.amount) + Number(expense.vatAmount),
+    );
+    const rate =
+      expense.currency === LEDGER_CURRENCY ? 1 : Number(expense.exchangeRate);
 
     return this.prisma.$transaction(async (tx) => {
       await assertPeriodOpen(tx, tenantId, expense.docDate, 'post');
 
-      let paidCashAccount: { id: string; accountType: string; currency: string } | null = null;
+      let paidCashAccount: {
+        id: string;
+        accountType: string;
+        currency: string;
+      } | null = null;
       if (expense.isPaid) {
         if (!expense.cashAccountId) {
           throw new BadRequestException(
@@ -310,7 +340,11 @@ export class SalesExpensesService {
         const cash = await tx.cashAccount.findFirst({
           where: { id: expense.cashAccountId, tenantId },
         });
-        if (!cash || !isCashAccountCurrencyValid(cash) || cash.currency !== expense.currency) {
+        if (
+          !cash ||
+          !isCashAccountCurrencyValid(cash) ||
+          cash.currency !== expense.currency
+        ) {
           throw new BadRequestException(
             `Tanlangan kassa valyutasi xarajat valyutasiga (${expense.currency}) mos kelmaydi`,
           );
@@ -324,7 +358,11 @@ export class SalesExpensesService {
           where: { tenantId, id: cash.id },
           data: { balance: { decrement: totalAmount } },
         });
-        const txNumber = await nextDocumentNumber(tx, tenantId, 'FINANCE_TRANSACTION');
+        const txNumber = await nextDocumentNumber(
+          tx,
+          tenantId,
+          'FINANCE_TRANSACTION',
+        );
         await tx.financeTransaction.create({
           data: {
             tenantId,
@@ -335,8 +373,7 @@ export class SalesExpensesService {
             exchangeRate: rate,
             transactionDate: expense.docDate,
             comment:
-              expense.comment ||
-              `Sotuv xarajati to‘lovi: ${expense.docNumber}`,
+              expense.comment || `Sotuv xarajati to‘lovi: ${expense.docNumber}`,
             accountId: cash.id,
             counterpartyId: expense.counterpartyId,
             sourceDocType: 'SalesExpense',
@@ -368,7 +405,7 @@ export class SalesExpensesService {
         where: { tenantId, code: '4410' },
       });
       const cashCode = paidCashAccount
-        ? ledgerAccountCodeForCashAccount(paidCashAccount as never)
+        ? ledgerAccountCodeForCashAccount(paidCashAccount)
         : null;
       const creditAcc = expense.isPaid
         ? await tx.account.findFirst({
@@ -428,7 +465,9 @@ export class SalesExpensesService {
       );
     }
 
-    const totalAmount = round2(Number(expense.amount) + Number(expense.vatAmount));
+    const totalAmount = round2(
+      Number(expense.amount) + Number(expense.vatAmount),
+    );
 
     return this.prisma.$transaction(async (tx) => {
       await assertPeriodOpen(tx, tenantId, expense.docDate, 'cancel');
