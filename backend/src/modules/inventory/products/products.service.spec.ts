@@ -496,6 +496,64 @@ describe('ProductsService', () => {
       expect(String(created.data.sku)).toMatch(/^FIN-/);
     });
 
+    it('refuses a nonzero sale price on a new finished product until cost is calculated', async () => {
+      mockPrisma.product.findFirst.mockResolvedValue(null);
+      await expect(
+        service.create('t-1', {
+          name: { uz: 'LED chiroq', ru: 'LED лампа' },
+          type: 'FINISHED_PRODUCT',
+          salePrice: 50000,
+          salePriceCurrency: 'UZS',
+        }),
+      ).rejects.toThrow(/tannarx hisoblangandan keyin/i);
+    });
+
+    it('only lets a finished product sale price be set after cost is calculated', async () => {
+      mockPrisma.product.findFirst
+        .mockResolvedValueOnce({
+          id: 'p-1',
+          tenantId: 't-1',
+          type: 'FINISHED_PRODUCT',
+          sku: 'FIN-1',
+          costPrice: 0,
+          costPriceCurrency: 'UZS',
+          costPriceExchangeRate: 1,
+          costSource: 'MANUAL',
+          salePrice: 0,
+          salePriceCurrency: 'UZS',
+          isSemiFinished: false,
+        })
+        .mockResolvedValueOnce({
+          id: 'p-1',
+          tenantId: 't-1',
+          type: 'FINISHED_PRODUCT',
+          sku: 'FIN-1',
+          costPrice: 12000,
+          costPriceCurrency: 'UZS',
+          costPriceExchangeRate: 1,
+          costSource: 'PRODUCTION_ACTUAL',
+          salePrice: 0,
+          salePriceCurrency: 'UZS',
+          isSemiFinished: false,
+        });
+      mockPrisma.product.update.mockImplementation(
+        async (args: { data: Record<string, unknown> }) => args.data,
+      );
+
+      await expect(
+        service.update('t-1', 'p-1', {
+          salePrice: 20000,
+          salePriceCurrency: 'UZS',
+        }),
+      ).rejects.toThrow(/tannarx hisoblangandan keyin/i);
+
+      const updated = (await service.update('t-1', 'p-1', {
+        salePrice: 20000,
+        salePriceCurrency: 'UZS',
+      })) as unknown as Record<string, unknown>;
+      expect(updated.salePrice).toBe(20000);
+    });
+
     it('the semi-finished flag only exists on finished products', async () => {
       mockPrisma.product.findFirst.mockResolvedValue(null);
       const created = (await service.create('t-1', {

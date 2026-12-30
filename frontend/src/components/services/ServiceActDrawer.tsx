@@ -17,7 +17,7 @@ import { Plus, Trash2, AlertCircle, FileText, CheckCircle2, UserPlus } from 'luc
 import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
 import { toast } from '@/context/ToastContext';
 import type { ServiceActDetail } from '@/lib/service-act';
-import type { Counterparty, Product } from '@shared/types';
+import type { Counterparty, CounterpartyType, Product } from '@shared/types';
 import { localIsoDate } from '@/lib/date-range';
 import { useApiQuery, useInvalidateApi } from '@/lib/query/useApiQuery';
 import { useSyncOnChange } from '@/lib/useSyncOnChange';
@@ -282,7 +282,7 @@ export function ServiceActDrawer({
     onClose();
   };
 
-  const handleCounterpartyCreated = (created: { id: string; name: string; type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH' }) => {
+  const handleCounterpartyCreated = (created: { id: string; name: string; type: CounterpartyType }) => {
     setAddedCounterparties((prev) => [created as Counterparty, ...prev.filter((c) => c.id !== created.id)]);
     void invalidateApi('/sales/counterparties');
     setCounterpartyId(created.id);

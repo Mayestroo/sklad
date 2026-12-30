@@ -128,6 +128,8 @@ enum CounterpartyType {
   CUSTOMER
   SUPPLIER
   BOTH
+  SALES_AGENT
+  DEALER
 }
 
 enum CounterpartySettlementSide {
@@ -155,6 +157,7 @@ enum InvoiceStatus {
 }
 
 enum SalesOrderStatus {
+  DRAFT
   NEW
   PENDING_APPROVAL
   APPROVED
@@ -170,6 +173,7 @@ enum SalesOrderStatus {
   READY_FOR_SHIPMENT
   PARTIALLY_SHIPPED
   SHIPPED
+  DELIVERED
   COMPLETED
   CANCELLED
 }
@@ -271,6 +275,15 @@ enum ExpenseType {
   OTHER
 }
 
+enum SalesExpenseType {
+  DELIVERY
+  LOADING
+  COMMISSION
+  MARKETING
+  PACKAGING
+  OTHER
+}
+
 enum ExpenseAllocationMethod {
   BY_AMOUNT
   BY_QUANTITY
@@ -300,6 +313,11 @@ enum SalesReturnStatus {
   NONE
   PARTIALLY_RETURNED
   FULLY_RETURNED
+}
+
+enum SalesDispatchStatus {
+  NOT_SHIPPED
+  SHIPPED
 }
 
 enum SalesReturnDocStatus {
@@ -348,6 +366,7 @@ model Company {
   documentSequences  DocumentSequence[]
   accountingPeriods  AccountingPeriod[]
   salesOrders        SalesOrder[]
+  orderStatusHistory OrderStatusHistory[]
   salesInvoices      SalesInvoice[]
   purchaseOrders     PurchaseOrder[]
   deals              Deal[]
@@ -370,6 +389,7 @@ model Company {
   salesReturns         SalesReturn[]
   priceLists           PriceList[]
   additionalExpenses   AdditionalExpense[]
+  salesExpenses        SalesExpense[]
   batchConsumptions    BatchConsumption[]
   productionOrders     ProductionOrder[]
   productionRecipes    ProductionRecipe[]
@@ -528,11 +548,15 @@ model User {
   createdPurchaseReturns  PurchaseReturn[]  @relation("CreatedPurchaseReturns")
   createdSalesInvoices SalesInvoice[] @relation("CreatedSalesInvoices")
   postedSalesInvoices  SalesInvoice[] @relation("PostedSalesInvoices")
+  dispatchedSalesInvoices SalesInvoice[] @relation("DispatchedSalesInvoices")
   createdSalesReturns  SalesReturn[]  @relation("CreatedSalesReturns")
   createdAdditionalExpenses AdditionalExpense[] @relation("CreatedAdditionalExpenses")
   postedAdditionalExpenses  AdditionalExpense[] @relation("PostedAdditionalExpenses")
+  createdSalesExpenses      SalesExpense[]      @relation("CreatedSalesExpenses")
+  postedSalesExpenses       SalesExpense[]      @relation("PostedSalesExpenses")
   assignedSalesOrders       SalesOrder[]        @relation("AssignedSalesOrders")
   createdSalesOrders        SalesOrder[]        @relation("CreatedSalesOrders")
+  orderStatusHistory        OrderStatusHistory[]
   assignedProductionOrders  ProductionOrder[]   @relation("AssignedProductionOrders")
   createdProductionRecipes  ProductionRecipe[]   @relation("CreatedProductionRecipes")
   createdProductionDocuments ProductionDocument[] @relation("CreatedProductionDocuments")
@@ -1033,6 +1057,7 @@ model Counterparty {
   purchaseExpenses    PurchaseExpense[]
   salesReturns        SalesReturn[]
   additionalExpenses  AdditionalExpense[]
+  salesExpenses       SalesExpense[]
   serviceActs         ServiceAct[]
   settlementEntries  CounterpartySettlementEntry[]
   settlementAllocations SettlementAllocation[]
@@ -1157,6 +1182,7 @@ model SalesOrder {
   totalAmount             Decimal            @default(0) @db.Decimal(15, 2) @map("total_amount")
   paidAmount              Decimal            @default(0) @db.Decimal(15, 2) @map("paid_amount")
   comment                 String?
+  cancelReason            String?            @map("cancel_reason")
   priceListId             String?            @map("price_list_id")
   warehouseId             String?            @map("warehouse_id")
   assignedSellerId        String?            @map("assigned_seller_id")
@@ -1175,6 +1201,7 @@ model SalesOrder {
   payments       Payment[]
   salesInvoices  SalesInvoice[]
   reservations   StockReservation[]
+  statusHistory  OrderStatusHistory[]
 
   @@unique([tenantId, orderNumber])
   @@index([tenantId])
@@ -1222,6 +1249,25 @@ model StockReservation {
   @@index([tenantId, productId, warehouseId])
   @@index([orderId])
   @@map("stock_reservations")
+}
+
+model OrderStatusHistory {
+  id         String            @id @default(uuid())
+  tenantId   String            @map("tenant_id")
+  orderId    String            @map("order_id")
+  fromStatus SalesOrderStatus? @map("from_status")
+  toStatus   SalesOrderStatus  @map("to_status")
+  userId     String?           @map("user_id")
+  comment    String?
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  company Company    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order   SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user    User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([orderId])
+  @@map("order_status_history")
 }
 
 model ProductionOrder {
@@ -1360,12 +1406,17 @@ model ProductionMaterialLine {
   @@map("production_material_lines")
 }
 
-/// A manual extra cost of a production document (UZS), added to the output cost.
+/// A manual extra cost of a production document. `amount` is the ledger value
+/// in UZS; `originalAmount`, `currency`, and `exchangeRate` preserve what the
+/// user entered (e.g. 100 USD at 12 800).
 model ProductionDocumentCost {
   id                   String             @id @default(uuid())
   productionDocumentId String             @map("production_document_id")
   costType             ProductionCostType @map("cost_type")
   amount               Decimal            @db.Decimal(15, 2)
+  originalAmount       Decimal?           @db.Decimal(15, 2) @map("original_amount")
+  currency             String             @default("UZS")
+  exchangeRate         Decimal            @default(1) @db.Decimal(15, 4) @map("exchange_rate")
   comment              String?
 
   productionDocument   ProductionDocument @relation(fields: [productionDocumentId], references: [id], onDelete: Cascade)
@@ -1423,6 +1474,7 @@ model SalesInvoice {
   status         SalesDocStatus     @default(DRAFT)
   paymentStatus  SalesPaymentStatus @default(UNPAID) @map("payment_status")
   returnStatus   SalesReturnStatus  @default(NONE) @map("return_status")
+  dispatchStatus SalesDispatchStatus @default(NOT_SHIPPED) @map("dispatch_status")
   invoiceDate    DateTime           @default(now()) @map("invoice_date")
   currency       String             @default("UZS")
   exchangeRate   Decimal            @default(1) @db.Decimal(15, 4) @map("exchange_rate")
@@ -1444,6 +1496,8 @@ model SalesInvoice {
   createdById    String?            @map("created_by_id")
   postedById     String?            @map("posted_by_id")
   postedAt       DateTime?          @map("posted_at")
+  dispatchedById String?            @map("dispatched_by_id")
+  dispatchedAt   DateTime?          @map("dispatched_at")
   createdAt      DateTime           @default(now()) @map("created_at")
   updatedAt      DateTime           @updatedAt @map("updated_at")
 
@@ -1454,14 +1508,17 @@ model SalesInvoice {
   salesOrder   SalesOrder?        @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   createdBy    User?              @relation("CreatedSalesInvoices", fields: [createdById], references: [id], onDelete: SetNull)
   postedBy     User?              @relation("PostedSalesInvoices", fields: [postedById], references: [id], onDelete: SetNull)
+  dispatchedBy User?              @relation("DispatchedSalesInvoices", fields: [dispatchedById], references: [id], onDelete: SetNull)
   items        SalesInvoiceItem[]
   payments     Payment[]
   returns      SalesReturn[]
+  expenses     SalesExpense[]
 
   @@unique([tenantId, invoiceNumber])
   @@index([tenantId])
   @@index([tenantId, counterpartyId])
   @@index([tenantId, status])
+  @@index([tenantId, dispatchStatus])
   @@map("sales_invoices")
 }
 
@@ -1763,6 +1820,7 @@ model CashAccount {
   exchangesFrom      CurrencyExchange[]   @relation("ExchangeFromAccount")
   exchangesTo        CurrencyExchange[]   @relation("ExchangeToAccount")
   additionalExpenses AdditionalExpense[]
+  salesExpenses      SalesExpense[]
   payments           Payment[]
 
   @@unique([tenantId, accountType])
@@ -2156,6 +2214,44 @@ model AdditionalExpenseItem {
   product           Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("additional_expense_items")
+}
+
+/// Standalone selling expense document (NAS 9410). Never modifies inventory landed cost.
+model SalesExpense {
+  id             String           @id @default(uuid())
+  tenantId       String           @map("tenant_id")
+  docNumber      String           @map("doc_number")
+  docDate        DateTime         @default(now()) @map("doc_date")
+  status         SalesDocStatus   @default(DRAFT)
+  expenseType    SalesExpenseType @map("expense_type")
+  counterpartyId String?          @map("counterparty_id")
+  invoiceId      String?          @map("invoice_id")
+  amount         Decimal          @db.Decimal(15, 2)
+  currency       String           @default("UZS")
+  exchangeRate   Decimal          @default(1) @db.Decimal(15, 4) @map("exchange_rate")
+  vatRate        Decimal          @default(0) @db.Decimal(5, 2) @map("vat_rate")
+  vatAmount      Decimal          @default(0) @db.Decimal(15, 2) @map("vat_amount")
+  isPaid         Boolean          @default(false) @map("is_paid")
+  cashAccountId  String?          @map("cash_account_id")
+  comment        String?
+  createdById    String?          @map("created_by_id")
+  postedById     String?          @map("posted_by_id")
+  postedAt       DateTime?        @map("posted_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  company      Company       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  counterparty Counterparty? @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
+  invoice      SalesInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  cashAccount  CashAccount?  @relation(fields: [cashAccountId], references: [id], onDelete: SetNull)
+  createdBy    User?         @relation("CreatedSalesExpenses", fields: [createdById], references: [id], onDelete: SetNull)
+  postedBy     User?         @relation("PostedSalesExpenses", fields: [postedById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, docNumber])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, invoiceId])
+  @@map("sales_expenses")
 }
 
 model BatchConsumption {

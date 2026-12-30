@@ -109,7 +109,7 @@ export default function NewProductPage() {
       setLoading(false);
       return;
     }
-    if (salePrice > 0 && !salePriceCurrency) {
+    if (!isFinished && salePrice > 0 && !salePriceCurrency) {
       setError(tr('sotishNarxiValyutasiniTanlang'));
       setLoading(false);
       return;
@@ -129,16 +129,16 @@ export default function NewProductPage() {
           categoryId: categoryId || undefined,
           type,
           unitOfMeasure,
-          // TZ "Ishlab chiqarish" 3.3: a finished product's cost comes from its recipe and production.
+          // TZ "Ishlab chiqarish" 3.3: a finished product's cost comes from its recipe and production; sale price is set after cost is calculated.
           ...(isFinished
             ? { isSemiFinished }
             : {
                 costPrice: Number(costPrice),
                 costPriceCurrency: costPriceCurrency || undefined,
                 costPriceExchangeRate: costPriceCurrency === 'USD' ? Number(costPriceExchangeRate) : 1,
+                salePrice: Number(salePrice),
+                salePriceCurrency: salePriceCurrency || undefined,
               }),
-          salePrice: Number(salePrice),
-          salePriceCurrency: salePriceCurrency || undefined,
           vatRate: Number(vatRate),
           minStockAlert: Number(minStockAlert),
         }),
@@ -259,13 +259,33 @@ export default function NewProductPage() {
               options={unitOptions}
             />
 
-            <MoneyInput
-              id="prod-sale-price"
-              label={tr('sotuvNarxi')}
-              value={salePrice || ''}
-              onValueChange={(value) => setSalePrice(Number(value) || 0)}
-            />
-            <Select label={tr('sotishNarxiValyutasi')} options={CURRENCY_OPTIONS} value={salePriceCurrency} onChange={(value) => setSalePriceCurrency(value as SupportedCurrency)} />
+            {isFinished ? (
+              <div style={{ gridColumn: 'span 1' }}>
+                <label htmlFor="prod-sale-price-locked" style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                  {tr('sotuvNarxi')}
+                </label>
+                <input
+                  id="prod-sale-price-locked"
+                  readOnly
+                  aria-readonly="true"
+                  value="—"
+                  style={{ width: '100%', minHeight: 40, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', cursor: 'not-allowed' }}
+                />
+                <div style={{ marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  {tr('sotishNarxiTannarxdanKeyin')}
+                </div>
+              </div>
+            ) : (
+              <>
+                <MoneyInput
+                  id="prod-sale-price"
+                  label={tr('sotuvNarxi')}
+                  value={salePrice || ''}
+                  onValueChange={(value) => setSalePrice(Number(value) || 0)}
+                />
+                <Select label={tr('sotishNarxiValyutasi')} options={CURRENCY_OPTIONS} value={salePriceCurrency} onChange={(value) => setSalePriceCurrency(value as SupportedCurrency)} />
+              </>
+            )}
 
             </div>
           </Card>

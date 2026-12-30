@@ -7,8 +7,8 @@ import {
 } from 'class-validator';
 
 export class CreateCounterpartyDto {
-  @IsEnum(['CUSTOMER', 'SUPPLIER', 'BOTH'])
-  type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  @IsEnum(['CUSTOMER', 'SUPPLIER', 'BOTH', 'SALES_AGENT', 'DEALER'])
+  type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH' | 'SALES_AGENT' | 'DEALER';
 
   @IsString()
   @IsNotEmpty()

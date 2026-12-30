@@ -32,6 +32,7 @@ export interface OrderItemsTableProps {
   onItemChange: (index: number, field: keyof OrderItemRow, value: OrderItemRow[keyof OrderItemRow]) => void;
   onAddItem: () => void;
   onRemoveItem: (index: number) => void;
+  onQuickProductOpen?: (rowIndex: number) => void;
 }
 
 
@@ -48,6 +49,7 @@ export function OrderItemsTable({
   onItemChange,
   onAddItem,
   onRemoveItem,
+  onQuickProductOpen,
 }: OrderItemsTableProps) {
   const tx = useTranslations('screens.OrderItemsTable');
 
@@ -114,6 +116,8 @@ export function OrderItemsTable({
                       onChange={(val) => onItemChange(idx, 'productId', val)}
                       placeholder={tx('tovarniTanlang')}
                       disabled={isLocked}
+                      onCreateNew={!isLocked && onQuickProductOpen ? () => onQuickProductOpen(idx) : undefined}
+                      createNewLabel={tx('yangiNomenklaturaQoshish')}
                     />
                   </td>
 

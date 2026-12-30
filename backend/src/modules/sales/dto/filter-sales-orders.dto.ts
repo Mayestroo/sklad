@@ -34,6 +34,10 @@ export class FilterSalesOrdersDto {
 
   @IsOptional()
   @IsString()
+  statuses?: string; // comma-separated SalesOrderStatus values
+
+  @IsOptional()
+  @IsString()
   assignedSellerId?: string;
 
   @IsOptional()
@@ -41,8 +45,33 @@ export class FilterSalesOrdersDto {
   productId?: string;
 
   @IsOptional()
-  @IsEnum(['PAID', 'PARTIALLY_PAID', 'UNPAID'])
-  paymentStatus?: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID';
+  @IsString()
+  currency?: string;
+
+  @IsOptional()
+  @IsEnum(['PAID', 'PARTIALLY_PAID', 'UNPAID', 'OVERPAID', 'PENDING'])
+  paymentStatus?:
+    | 'PAID'
+    | 'PARTIALLY_PAID'
+    | 'UNPAID'
+    | 'OVERPAID'
+    | 'PENDING';
+
+  @IsOptional()
+  @IsEnum(['NOT_SHIPPED', 'PARTIALLY_SHIPPED', 'SHIPPED'])
+  shippingStatus?: 'NOT_SHIPPED' | 'PARTIALLY_SHIPPED' | 'SHIPPED';
+
+  @IsOptional()
+  @IsString()
+  overdue?: string;
+
+  @IsOptional()
+  @IsEnum(['today', 'this_week', 'overdue'])
+  deliveryDue?: 'today' | 'this_week' | 'overdue';
+
+  @IsOptional()
+  @IsString()
+  activeOnly?: string;
 
   @IsOptional()
   @IsDateString()

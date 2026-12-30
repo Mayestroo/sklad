@@ -84,4 +84,40 @@ describe('Inventory page', () => {
     expect(await screen.findByText('Shakar')).toBeTruthy();
     await waitFor(() => expect(calls().filter((e) => e === '/tenants/warehouses')).toHaveLength(2));
   });
+
+  it('collapses columns when there are many warehouses and opens the breakdown drawer', async () => {
+    const manyWarehouses = Array.from({ length: 6 }, (_, i) => ({
+      id: `w${i + 1}`,
+      name: { uz: `Ombor ${i + 1}`, ru: `Склад ${i + 1}` },
+    }));
+    const item = {
+      ...product('LED chiroq'),
+      totalStock: 15,
+      unitOfMeasure: 'piece',
+      stockLevels: [
+        { warehouseId: 'w1', quantity: 10 },
+        { warehouseId: 'w3', quantity: 3 },
+        { warehouseId: 'w6', quantity: 2 },
+      ],
+    };
+    apiFetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === '/tenants/warehouses') return manyWarehouses;
+      if (endpoint.startsWith('/inventory/products?')) return [item];
+      return [];
+    });
+
+    renderPage(<InventoryPage />);
+    expect(await screen.findByText('LED chiroq')).toBeTruthy();
+    // Should NOT render 6 separate warehouse header columns.
+    expect(screen.queryByRole('columnheader', { name: 'Ombor 6' })).toBeNull();
+    // Compact column summarizes top warehouses and opens drawer showing all 6.
+    expect(screen.getByRole('columnheader', { name: 'byWarehouseCol' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Ombor 1: 10/ }));
+
+    expect(await screen.findByText('Ombor 6')).toBeTruthy();
+    expect(screen.getByText('Ombor 4')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('drawerSearchPh'), { target: { value: 'Ombor 6' } });
+    expect(screen.queryByText('Ombor 4')).toBeNull();
+    expect(screen.getByText('Ombor 6')).toBeTruthy();
+  });
 });

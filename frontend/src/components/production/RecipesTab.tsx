@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDate, formatQuantity, LEDGER_CURRENCY } from '@/lib/utils';
+import { estimateRecipeFormNative, type MaterialCard, type NativeCurrencyTotal } from '@/lib/production-recipe';
 import { unitLabel } from '@/lib/units';
 import { semiFinishedLabel } from '@/lib/product-types';
 import { ActionsMenu } from './ActionsMenu';
@@ -113,7 +114,28 @@ export function RecipesTab(props: RecipesTabProps) {
       return next;
     });
 
-  const money = (value: number | null) => formatCurrency(value ?? 0, locale, LEDGER_CURRENCY);
+  const money = (value: number | null, cur: 'UZS' | 'USD' | null = LEDGER_CURRENCY) =>
+    formatCurrency(value ?? 0, locale, cur ?? LEDGER_CURRENCY);
+  const nativeEstimate = (recipe: Recipe) => {
+    const materials = new Map<string, MaterialCard>();
+    for (const item of recipe.items) {
+      if (item.product) materials.set(item.productId, item.product);
+    }
+    return estimateRecipeFormNative(
+      recipe.items.map((item) => ({
+        productId: item.productId,
+        quantity: String(Number(item.quantity)),
+        unit: item.unit ?? '',
+        lossPercent: String(Number(item.lossPercent ?? 0)),
+      })),
+      materials,
+      recipe.outputQuantity,
+    );
+  };
+  const renderTotals = (items: NativeCurrencyTotal[]) =>
+    items.length > 0
+      ? items.map((item) => <div key={item.currency}>{money(item.amount, item.currency)}</div>)
+      : money(0, LEDGER_CURRENCY);
   const unitOf = (recipe: Recipe) => unitLabel(recipe.product.unitOfMeasure, locale);
   const lineUnit = (line: Recipe['items'][number]) => unitLabel(line.unit || line.product?.unitOfMeasure, locale);
 
@@ -177,19 +199,22 @@ export function RecipesTab(props: RecipesTabProps) {
         </tr>
       </thead>
       <tbody>
-        {recipe.items.map((line, i) => (
-          <tr key={line.productId}>
-            <td style={{ ...tdStyle, height: 44 }}>
-              {localName(line.product?.name, locale)}
-              {line.product?.isSemiFinished && <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-info-700)' }}>{semiFinishedLabel(locale)}</span>}
-            </td>
-            <td style={{ ...tdStyle, height: 44, textAlign: 'right' }} className="tabular-nums">{formatQuantity(Number(line.quantity))}</td>
-            <td style={{ ...tdStyle, height: 44 }}>{lineUnit(line)}</td>
-            <td style={{ ...tdStyle, height: 44, textAlign: 'right' }} className="tabular-nums">{Number(line.lossPercent ?? 0) ? `${formatQuantity(Number(line.lossPercent))} %` : '—'}</td>
-            <td style={{ ...tdStyle, height: 44, textAlign: 'right' }} className="tabular-nums">{money(recipe.estimate.lines[i]?.entryUnitCost ?? 0)}</td>
-            <td style={{ ...tdStyle, height: 44, textAlign: 'right', fontWeight: 600 }} className="tabular-nums">{money(recipe.estimate.lines[i]?.total ?? 0)}</td>
-          </tr>
-        ))}
+        {(() => {
+          const ne = nativeEstimate(recipe);
+          return recipe.items.map((line, i) => (
+            <tr key={line.productId}>
+              <td style={{ ...tdStyle, height: 44 }}>
+                {localName(line.product?.name, locale)}
+                {line.product?.isSemiFinished && <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-info-700)' }}>{semiFinishedLabel(locale)}</span>}
+              </td>
+              <td style={{ ...tdStyle, height: 44, textAlign: 'right' }} className="tabular-nums">{formatQuantity(Number(line.quantity))}</td>
+              <td style={{ ...tdStyle, height: 44 }}>{lineUnit(line)}</td>
+              <td style={{ ...tdStyle, height: 44, textAlign: 'right' }} className="tabular-nums">{Number(line.lossPercent ?? 0) ? `${formatQuantity(Number(line.lossPercent))} %` : '—'}</td>
+              <td style={{ ...tdStyle, height: 44, textAlign: 'right' }} className="tabular-nums">{money(ne.lines[i]?.entryUnitCost ?? 0, ne.lines[i]?.currency ?? null)}</td>
+              <td style={{ ...tdStyle, height: 44, textAlign: 'right', fontWeight: 600 }} className="tabular-nums">{money(ne.lines[i]?.total ?? 0, ne.lines[i]?.currency ?? null)}</td>
+            </tr>
+          ));
+        })()}
       </tbody>
     </table>
   );
@@ -235,6 +260,7 @@ export function RecipesTab(props: RecipesTabProps) {
                 ) : (
                   pageRows.map((recipe) => {
                     const open = expanded.has(recipe.id);
+                    const ne = nativeEstimate(recipe);
                     return (
                       <Fragment key={recipe.id}>
                         <tr id={`recipe-${recipe.id}`} className={recipe.id === highlightId ? 'prod-row-highlight' : undefined} onClick={() => toggle(recipe.id)} style={{ cursor: 'pointer' }}>
@@ -264,10 +290,10 @@ export function RecipesTab(props: RecipesTabProps) {
                           </td>
                           <td style={{ ...tdStyle, maxWidth: 320 }}>{chips(recipe)}</td>
                           <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">
-                            {money(recipe.estimate.normTotal)}
+                            {renderTotals(ne.normTotalByCurrency)}
                           </td>
                           <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }} className="tabular-nums">
-                            <div style={{ fontWeight: 600 }}>{money(recipe.estimate.perUnit)}</div>
+                            <div style={{ fontWeight: 600 }}>{renderTotals(ne.perUnitByCurrency)}</div>
                             {estimateBadge(recipe)}
                           </td>
                           <td style={tdStyle}>{statusBadge(recipe)}</td>

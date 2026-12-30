@@ -110,6 +110,39 @@ export interface PurchaseReceipt {
   returns?: PurchaseReturn[];
 }
 
+export type BatchConsumerType =
+  | 'SALES_INVOICE'
+  | 'PRODUCTION'
+  | 'STOCK_TRANSFER'
+  | 'INVENTORY_DOCUMENT'
+  | 'PURCHASE_RETURN'
+  | 'UNKNOWN';
+
+export interface PurchaseReceiptConsumer {
+  type: BatchConsumerType;
+  documentId: string | null;
+  documentNumber: string | null;
+  documentDate: string | null;
+  status: string | null;
+  docType?: string | null;
+  productId: string;
+  productName: TranslatableField | string | null;
+  quantity: number;
+  href: string | null;
+  /** True when the consuming document type supports cancellation directly in the app. */
+  cancellable: boolean;
+}
+
+export interface PurchaseReceiptDependencies {
+  hasUsedBatches: boolean;
+  usedItems: {
+    productId: string;
+    productName: TranslatableField | string | null;
+    usedQuantity: number;
+  }[];
+  consumers: PurchaseReceiptConsumer[];
+}
+
 export interface PurchaseReturnItem {
   id: string;
   returnId: string;

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -19,8 +20,13 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import {
+  CurrentLocale,
+  type AppLocale,
+} from '../../common/decorators/current-locale.decorator';
 import type { AuthenticatedUser } from '../../common/auth/request-context';
 import { CreatePurchaseReceiptDto } from './dto/create-purchase-receipt.dto';
+import { UpdatePurchaseReceiptMetadataDto } from './dto/update-purchase-receipt-metadata.dto';
 import { FilterPurchaseReceiptsDto } from './dto/filter-purchase-receipts.dto';
 import { CreatePurchaseExpenseDto } from './dto/create-purchase-expense.dto';
 import { CreatePurchaseReturnDto } from './dto/create-purchase-return.dto';
@@ -93,6 +99,31 @@ export class PurchasesController {
     return this.purchasesService.createReceipt(tenantId, user?.id, dto);
   }
 
+  @Get('receipts/:id/dependencies')
+  @RequirePermissions('inventory:view')
+  async getReceiptDependencies(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.purchasesService.getReceiptDependencies(tenantId, id);
+  }
+
+  @Patch('receipts/:id/metadata')
+  @RequirePermissions('inventory:edit')
+  async updateReceiptMetadata(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdatePurchaseReceiptMetadataDto,
+  ) {
+    return this.purchasesService.updateReceiptMetadata(
+      tenantId,
+      user?.id,
+      id,
+      dto,
+    );
+  }
+
   @Put('receipts/:id')
   @RequirePermissions('inventory:edit')
   async updateReceipt(
@@ -119,8 +150,9 @@ export class PurchasesController {
     @CurrentTenant() tenantId: string,
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
+    @CurrentLocale() locale: AppLocale,
   ) {
-    return this.purchasesService.unpostReceipt(tenantId, user?.id, id);
+    return this.purchasesService.unpostReceipt(tenantId, user?.id, id, locale);
   }
 
   @Post('receipts/:id/pay')

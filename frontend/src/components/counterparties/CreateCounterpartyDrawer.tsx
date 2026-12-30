@@ -12,13 +12,14 @@ import { Select } from '@/components/ui/Select';
 import { UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { errorMessage } from '@/lib/utils';
 import { useSyncOnChange } from '@/lib/useSyncOnChange';
+import type { CounterpartyType } from '@shared/types';
 
 /** The fields of a counterparty this drawer edits (callers pass list rows of several shapes). */
 /** The saved counterparty handed back to the caller (the API returns more). */
 interface CreatedCounterparty {
   id: string;
   name: string;
-  type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  type: CounterpartyType;
 }
 
 interface EditableCounterparty {
@@ -45,7 +46,7 @@ export interface CreateCounterpartyDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   counterpartyToEdit?: EditableCounterparty | null;
-  defaultType?: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  defaultType?: CounterpartyType;
   defaultFolderId?: string;
   folders?: CounterpartyFolder[];
   onSuccess?(createdCounterparty: CreatedCounterparty): void;
@@ -66,7 +67,7 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
   const isEdit = Boolean(counterpartyToEdit);
 
   const [name, setName] = useState('');
-  const [type, setType] = useState<'CUSTOMER' | 'SUPPLIER' | 'BOTH'>(defaultType);
+  const [type, setType] = useState<CounterpartyType>(defaultType);
   const [folderId, setFolderId] = useState<string>(defaultFolderId);
   const [discountPercent, setDiscountPercent] = useState<string>('0');
   const [inn, setInn] = useState('');
@@ -176,6 +177,8 @@ export const CreateCounterpartyDrawer: React.FC<CreateCounterpartyDrawerProps> =
     { value: 'CUSTOMER', label: tr('xaridorMijoz') },
     { value: 'SUPPLIER', label: tr('yetkazibBeruvchi') },
     { value: 'BOTH', label: tr('hamkorIkkisiHam') },
+    { value: 'SALES_AGENT', label: tr('sotuvAgenti') },
+    { value: 'DEALER', label: tr('diller') },
   ];
 
   const folderOptions = [

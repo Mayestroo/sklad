@@ -27,8 +27,13 @@ import {
   PackageMinus,
   ClipboardCheck,
   Plus,
-  Printer, ClipboardList } from 'lucide-react';
+  Printer,
+  ClipboardList,
+  XCircle,
+} from 'lucide-react';
 import { InventoryDocument, Product, Warehouse } from '@shared/types';
+import { useConfirm } from '@/context/ConfirmContext';
+import { toast } from '@/context/ToastContext';
 
 /** Inventory documents have no currency: their prices are FIFO batch cost, kept in UZS. */
 const INVENTORY_COST_CURRENCY = LEDGER_CURRENCY;
@@ -42,6 +47,7 @@ export default function InventoryDocumentsPage() {
   const tdoc = useTranslations('rd.invdocs');
   const tIn = useTranslations('rd.inline');
   const { token, company } = useAuth();
+  const confirm = useConfirm();
 
   // The type filter lives in the URL and is remembered per user.
   const lf = useFilterState('invdocs.list', FILTER_DEFAULTS);
@@ -149,6 +155,31 @@ export default function InventoryDocumentsPage() {
     window.print();
   };
 
+  const handleCancelDocument = async (doc: InventoryDocument) => {
+    if (!token || !company) return;
+    const ok = await confirm({
+      title: tx('hujjatniBekorQilishSarlavha'),
+      description: tx('hujjatniBekorQilishTavsif', { docNumber: doc.docNumber }),
+      variant: 'warning',
+      confirmText: tx('bekorQilish'),
+      cancelText: tCommon('cancel'),
+    });
+    if (!ok) return;
+
+    try {
+      await apiFetch(`/inventory/documents/${doc.id}/cancel`, {
+        method: 'POST',
+        token,
+        tenantId: company.id,
+        locale,
+      });
+      toast.success(tx('hujjatBekorQilindi'));
+      fetchData();
+    } catch (err) {
+      toast.error(errorMessage(err) || tx('hujjatniBekorQilishdaXatolik'));
+    }
+  };
+
   const getDocTypeBadge = (type: string) => {
     switch (type) {
       case 'INBOUND':
@@ -208,7 +239,12 @@ export default function InventoryDocumentsPage() {
       ),
       footer: <span>{tl('total')} · {tl('results', { count: shownDocs.length })}</span>,
     },
-    { key: 'type', label: tx('turi'), sortValue: (d) => d.docType, render: (d) => getDocTypeBadge(d.docType) },
+    { key: 'type', label: tx('turi'), sortValue: (d) => d.docType, render: (d) => (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+        {getDocTypeBadge(d.docType)}
+        {d.docStatus === 'CANCELLED' && <Badge variant="neutral">{tx('bekorQilingan')}</Badge>}
+      </div>
+    ) },
     { key: 'warehouse', label: tl('warehouse'), render: (d) => getLocalizedName(d.warehouse?.name, locale) || '—' },
     {
       key: 'amount',
@@ -226,6 +262,20 @@ export default function InventoryDocumentsPage() {
           <button type="button" className="rd-next-btn" onClick={() => setPrintDoc(d)}>
             <Printer size={14} aria-hidden /> {tx('chopEtish')}
           </button>
+          {d.docStatus === 'POSTED' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleCancelDocument(d);
+              }}
+              aria-label={tx('bekorQilish')}
+              title={tx('bekorQilish')}
+            >
+              <XCircle size={14} aria-hidden /> {tx('bekorQilish')}
+            </Button>
+          )}
         </div>
       ),
     },

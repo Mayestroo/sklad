@@ -43,4 +43,11 @@ export class CreatePaymentDto {
   @IsString()
   @IsOptional()
   comment?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentDate?: string;
+
+  @IsOptional()
+  allowOverpayment?: boolean;
 }

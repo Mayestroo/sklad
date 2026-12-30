@@ -5,15 +5,20 @@
  * function, never repeated).
  */
 import {
+  cardNativeUnitCost,
   cardUnitCostUzs,
   computeRecipeCost,
+  grossConsumption,
   isValidLossPercent,
   resolveUnitFactor,
+  roundMoney,
+  toBaseQuantity,
   unitOptionsFor,
   type RecipeCostResult,
 } from '../../../shared/production/costing.ts';
 
 export {
+  cardNativeUnitCost,
   cardUnitCostUzs,
   computeProductionCost,
   computeRecipeCost,
@@ -100,6 +105,94 @@ export function estimateRecipeForm(
     parseDecimal(outputQuantity) ?? 0,
   );
   return { ...result, info };
+}
+
+export interface NativeCurrencyTotal {
+  currency: 'UZS' | 'USD';
+  amount: number;
+}
+
+export interface NativeRecipeLineResult {
+  entryUnitCost: number;
+  total: number | null;
+  currency: 'UZS' | 'USD' | null;
+  hasPrice: boolean;
+}
+
+export interface NativeRecipeEstimate {
+  lines: NativeRecipeLineResult[];
+  info: RecipeLineInfo[];
+  normTotalByCurrency: NativeCurrencyTotal[];
+  perUnitByCurrency: NativeCurrencyTotal[];
+  missingPrice: boolean;
+}
+
+/**
+ * Live estimate keeping EVERY material in its own native currency (USD stays
+ * USD, UZS stays UZS — never converted or mixed).
+ */
+export function estimateRecipeFormNative(
+  lines: ReadonlyArray<RecipeFormLine>,
+  materials: ReadonlyMap<string, MaterialCard>,
+  outputQuantity: string | number,
+): NativeRecipeEstimate {
+  const info: RecipeLineInfo[] = [];
+  const totalsRaw = new Map<'UZS' | 'USD', number>();
+  let missingPrice = false;
+
+  const out: NativeRecipeLineResult[] = lines.map((line) => {
+    const material = materials.get(line.productId);
+    const factor = material
+      ? resolveUnitFactor(
+          material.unitOfMeasure,
+          line.unit && line.unit !== material.unitOfMeasure ? line.unit : null,
+          (material.units ?? []).map((u) => ({ name: u.name, factor: Number(u.factor) })),
+        )
+      : null;
+    const card = cardNativeUnitCost(material ?? null);
+    const quantity = parseDecimal(line.quantity);
+    const loss = line.lossPercent.trim() === '' ? 0 : parseDecimal(line.lossPercent);
+    info.push({ factor, hasPrice: card.hasPrice, quantity, loss });
+    const entryUnitCost = card.unitCost * (factor ?? 1);
+    const usable =
+      material &&
+      factor !== null &&
+      quantity !== null &&
+      quantity > 0 &&
+      loss !== null &&
+      isValidLossPercent(loss);
+    if (!usable) {
+      return { entryUnitCost, total: null, currency: card.currency, hasPrice: card.hasPrice };
+    }
+    if (!card.hasPrice || !card.currency) {
+      missingPrice = true;
+      return { entryUnitCost, total: null, currency: card.currency, hasPrice: card.hasPrice };
+    }
+    const baseQuantity = toBaseQuantity(quantity, factor);
+    const consumption = grossConsumption(baseQuantity, loss);
+    const raw = consumption * card.unitCost;
+    totalsRaw.set(card.currency, (totalsRaw.get(card.currency) ?? 0) + raw);
+    return {
+      entryUnitCost,
+      total: roundMoney(raw),
+      currency: card.currency,
+      hasPrice: true,
+    };
+  });
+
+  const norm = Number(outputQuantity);
+  const normTotalByCurrency: NativeCurrencyTotal[] = [...totalsRaw.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, raw]) => ({ currency, amount: roundMoney(raw) }));
+  const perUnitByCurrency: NativeCurrencyTotal[] =
+    Number.isFinite(norm) && norm > 0
+      ? normTotalByCurrency.map(({ currency, amount }) => ({
+          currency,
+          amount: roundMoney(amount / norm),
+        }))
+      : [];
+
+  return { lines: out, info, normTotalByCurrency, perUnitByCurrency, missingPrice };
 }
 
 /** Units a material can be typed in (base unit first, then sub-units and card units). */

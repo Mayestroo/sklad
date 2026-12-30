@@ -18,6 +18,7 @@ function makePrisma(overrides: Record<string, unknown> = {}) {
       findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(0),
     },
+    salesInvoiceItem: { findMany: jest.fn().mockResolvedValue([]) },
     salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
     purchaseReceipt: { findMany: jest.fn().mockResolvedValue([]) },
     counterpartyBalance: { findMany: jest.fn().mockResolvedValue([]) },
@@ -369,5 +370,59 @@ describe('DashboardSummaryService (TZ v1.2)', () => {
       to: '2026-12-17',
     });
     expect(prisma.cashAccount.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns topProducts in native sale currency while ranking by UZS equivalent', async () => {
+    const prisma = makePrisma({
+      salesInvoiceItem: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            quantity: 510,
+            totalPrice: 362.1,
+            invoice: { currency: 'USD', exchangeRate: 12090 },
+            product: {
+              id: 'p-mama',
+              name: { uz: '10*10*40 qora mama', ru: '10*10*40 чёрная мама' },
+              sku: 'PRD-8C7B089A',
+              unitOfMeasure: 'piece',
+            },
+          },
+          {
+            quantity: 480,
+            totalPrice: 340.8,
+            invoice: { currency: 'USD', exchangeRate: 12090 },
+            product: {
+              id: 'p-papa',
+              name: { uz: '10*10*40 qora papa', ru: '10*10*40 чёрная папа' },
+              sku: 'PRD-9A345F47',
+              unitOfMeasure: 'piece',
+            },
+          },
+        ]),
+      },
+    });
+    const service = new DashboardSummaryService(
+      prisma as unknown as PrismaService,
+      makeReports() as unknown as AccountingReportsService,
+      new DashboardCacheService(),
+    );
+
+    const summary = await service.getSummary('t1', adminUser, {
+      from: '2026-12-01',
+      to: '2026-12-29',
+    });
+    expect(summary.widgets.topProducts?.status).toBe('ok');
+    if (summary.widgets.topProducts?.status === 'ok') {
+      expect(summary.widgets.topProducts.data[0]).toMatchObject({
+        productId: 'p-mama',
+        totalQuantity: 510,
+        revenueByCurrency: [{ currency: 'USD', amount: 362.1 }],
+      });
+      expect(summary.widgets.topProducts.data[1]).toMatchObject({
+        productId: 'p-papa',
+        totalQuantity: 480,
+        revenueByCurrency: [{ currency: 'USD', amount: 340.8 }],
+      });
+    }
   });
 });

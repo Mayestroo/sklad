@@ -258,6 +258,10 @@ export interface CreateFifoBatchParams {
   openingBalanceLineId?: string;
   /** The production document whose output this batch is (cancelling removes it). */
   productionDocumentId?: string;
+  /** Original unit cost when the batch was acquired/produced in a foreign currency. */
+  unitCostOrig?: number;
+  costCurrency?: string;
+  unitCostUzs?: number;
 }
 
 /** Adds a new cost layer (batch) to a warehouse. */
@@ -292,6 +296,13 @@ export async function createFifoBatch(
         : {}),
       ...(params.productionDocumentId
         ? { productionDocumentId: params.productionDocumentId }
+        : {}),
+      ...(params.costCurrency ? { costCurrency: params.costCurrency } : {}),
+      ...(params.unitCostOrig !== undefined
+        ? { unitCostOrig: round(params.unitCostOrig, 4) }
+        : {}),
+      ...(params.unitCostUzs !== undefined
+        ? { unitCostUzs: round(params.unitCostUzs, 4) }
         : {}),
     },
   });

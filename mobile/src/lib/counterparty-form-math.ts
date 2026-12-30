@@ -6,7 +6,7 @@
  * optional field goes out as null.
  */
 
-export const COUNTERPARTY_TYPES = ['CUSTOMER', 'SUPPLIER', 'BOTH'] as const;
+export const COUNTERPARTY_TYPES = ['CUSTOMER', 'SUPPLIER', 'BOTH', 'SALES_AGENT', 'DEALER'] as const;
 export type CounterpartyKind = (typeof COUNTERPARTY_TYPES)[number];
 
 export interface CounterpartyFormInput {

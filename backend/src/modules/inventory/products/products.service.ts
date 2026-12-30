@@ -134,6 +134,12 @@ export class ProductsService {
     }
 
     const isFinished = dto.type === 'FINISHED_PRODUCT';
+    if (isFinished && Number(dto.salePrice ?? 0) > 0) {
+      throw new BadRequestException(
+        "Tayyor mahsulot sotish narxi tannarx hisoblangandan keyin qo'yiladi / " +
+          'Цена продажи готовой продукции устанавливается после расчёта себестоимости',
+      );
+    }
     const unitOfMeasure = dto.unitOfMeasure || 'piece';
     const units = normalizeUnits(unitOfMeasure, dto.units) ?? [];
 
@@ -156,7 +162,7 @@ export class ProductsService {
         ...(units.length
           ? { units: { create: units.map((u) => ({ ...u, tenantId })) } }
           : {}),
-        salePrice: dto.salePrice || 0,
+        salePrice: isFinished ? 0 : dto.salePrice || 0,
         salePriceCurrency,
         vatRate: dto.vatRate !== undefined ? dto.vatRate : 12,
         minStockAlert: dto.minStockAlert || 0,
@@ -459,6 +465,27 @@ export class ProductsService {
       throw new BadRequestException(
         'Choose a sale-price currency before changing an unresolved product price',
       );
+    }
+    if (
+      isFinished &&
+      dto.salePrice !== undefined &&
+      nextSalePrice !== Number(product.salePrice) &&
+      nextSalePrice > 0
+    ) {
+      const effectiveCostSource =
+        product.type !== 'FINISHED_PRODUCT' ? 'MANUAL' : product.costSource;
+      const effectiveCostPrice =
+        product.type !== 'FINISHED_PRODUCT' ? 0 : Number(product.costPrice);
+      const hasCalculatedCost =
+        (effectiveCostSource === 'RECIPE_ESTIMATE' ||
+          effectiveCostSource === 'PRODUCTION_ACTUAL') &&
+        effectiveCostPrice > 0;
+      if (!hasCalculatedCost) {
+        throw new BadRequestException(
+          "Tayyor mahsulot sotish narxi tannarx hisoblangandan keyin qo'yiladi / " +
+            'Цена продажи готовой продукции устанавливается после расчёта себестоимости',
+        );
+      }
     }
 
     if (dto.sku && dto.sku !== product.sku) {

@@ -75,6 +75,13 @@ const SERIES = {
     table: 'additional_expenses',
     column: 'doc_number',
   },
+  SALES_EXPENSE: {
+    prefix: 'SEXP',
+    yearly: true,
+    pad: 4,
+    table: 'sales_expenses',
+    column: 'doc_number',
+  },
   SERVICE_ACT: {
     prefix: 'ACT',
     yearly: true,

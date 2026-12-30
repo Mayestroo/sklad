@@ -12,6 +12,7 @@ export interface StatusMeta {
 }
 
 export const ORDER_STATUS_LABELS: Record<string, StatusMeta> = {
+  DRAFT: { uz: 'Qoralama', ru: 'Черновик', variant: 'neutral' },
   NEW: { uz: 'Yangi', ru: 'Новый', variant: 'neutral' },
   PENDING_APPROVAL: { uz: 'Tasdiqlashda', ru: 'На согласовании', variant: 'warning' },
   APPROVED: { uz: 'Tasdiqlangan', ru: 'Согласован', variant: 'info' },
@@ -27,7 +28,8 @@ export const ORDER_STATUS_LABELS: Record<string, StatusMeta> = {
   READY_FOR_SHIPMENT: { uz: 'Jo‘natishga tayyor', ru: 'Готов к отгрузке', variant: 'success' },
   PARTIALLY_SHIPPED: { uz: 'Qisman jo‘natilgan', ru: 'Частично отгружен', variant: 'warning' },
   SHIPPED: { uz: 'Jo‘natilgan', ru: 'Отгружен', variant: 'success' },
-  COMPLETED: { uz: 'Bajarildi', ru: 'Завершён', variant: 'success' },
+  DELIVERED: { uz: 'Yetkazilgan', ru: 'Доставлен', variant: 'success' },
+  COMPLETED: { uz: 'Yopilgan', ru: 'Закрыт', variant: 'success' },
   CANCELLED: { uz: 'Bekor qilingan', ru: 'Отменён', variant: 'error' },
 };
 
@@ -41,7 +43,14 @@ export const DOCUMENT_STATUS_LABELS: Record<string, StatusMeta> = {
 export const PAYMENT_STATUS_LABELS: Record<string, StatusMeta> = {
   UNPAID: { uz: 'To‘lanmagan', ru: 'Не оплачен', variant: 'error' },
   PARTIALLY_PAID: { uz: 'Qisman to‘langan', ru: 'Частично оплачен', variant: 'warning' },
-  PAID: { uz: 'To‘liq to‘langan', ru: 'Оплачен', variant: 'success' },
+  PAID: { uz: 'To‘langan', ru: 'Оплачен', variant: 'success' },
+  OVERPAID: { uz: 'Ortiqcha to‘langan', ru: 'Переплата', variant: 'info' },
+};
+
+export const SHIPPING_STATUS_LABELS: Record<string, StatusMeta> = {
+  NOT_SHIPPED: { uz: 'Jo‘natilmagan', ru: 'Не отгружен', variant: 'neutral' },
+  PARTIALLY_SHIPPED: { uz: 'Qisman jo‘natilgan', ru: 'Частично отгружен', variant: 'warning' },
+  SHIPPED: { uz: 'To‘liq jo‘natilgan', ru: 'Полностью отгружен', variant: 'success' },
 };
 
 /** Subscription (billing) payment statuses. */

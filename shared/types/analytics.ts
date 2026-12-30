@@ -41,18 +41,24 @@ export interface TopProductItem {
   sku: string;
   totalQuantity: number;
   currency: LedgerCurrency;
+  /** Total revenue converted to UZS (used for ranking across mixed currencies). */
   totalRevenue: number;
+  /** Native-currency revenue breakdown (never converts USD sales to UZS). */
+  revenueByCurrency?: Array<{ currency: string; amount: number }>;
   unitOfMeasure: string;
 }
 
-/** GET /analytics/top-clients — posted invoices, converted at each invoice's rate. */
+/** GET /analytics/top-clients — posted invoices, ranked by UZS equivalent. */
 export interface TopClientItem {
   counterpartyId: string;
   name: string;
   inn?: string | null;
   invoiceCount: number;
   currency: LedgerCurrency;
+  /** Total spent converted to UZS (used for ranking across mixed currencies). */
   totalSpent: number;
+  /** Native-currency spend breakdown (never converts USD sales to UZS). */
+  spentByCurrency?: Array<{ currency: string; amount: number }>;
 }
 
 export interface FinancialRatios {

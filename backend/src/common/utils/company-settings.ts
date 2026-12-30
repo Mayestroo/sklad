@@ -7,6 +7,14 @@ export interface CompanySettings {
     enableMultiTierPriceLists?: boolean;
     allowSellerPriceOverride?: boolean;
     defaultCurrency?: string;
+    /** TZ §4.1 & §18: optional "Yetkazilgan" (DELIVERED) step between SHIPPED and COMPLETED. */
+    enableDeliveredStep?: boolean;
+    /** TZ §4.2: automatically close (COMPLETED) when order is DELIVERED and fully PAID. */
+    autoCloseOnDeliveredAndPaid?: boolean;
+    /** TZ §13: whether a sales manager/seller may approve (confirm) orders directly. */
+    allowSellerApproveOrder?: boolean;
+    /** TZ §4.2: allow skipping picking steps (APPROVED -> READY_TO_SHIP / SHIPPED directly). */
+    allowSkipPickingSteps?: boolean;
   };
   production?: {
     /** TZ 8.3: catalog cost from the last receipt (default) or the average. */

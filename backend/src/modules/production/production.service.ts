@@ -871,12 +871,42 @@ export class ProductionService {
     }
   }
 
-  private extraCostRows(costs: ProductionExtraCostDto[] | undefined) {
-    return (costs ?? []).map((cost) => ({
-      costType: cost.costType,
-      amount: roundMoney(Number(cost.amount)),
-      comment: cost.comment?.trim() || null,
-    }));
+  private extraCostRows(
+    costs: ProductionExtraCostDto[] | undefined,
+    locale: AppLocale = 'uz',
+  ) {
+    return (costs ?? []).map((cost) => {
+      const currency = cost.currency ?? LEDGER_CURRENCY;
+      const originalAmount = roundMoney(Number(cost.amount));
+      if (currency === 'USD') {
+        const rate = Number(cost.exchangeRate);
+        if (!Number.isFinite(rate) || rate <= 0) {
+          throw new BadRequestException(
+            tr(
+              locale,
+              "USD qo'shimcha xarajati uchun 0 dan katta kurs kiriting",
+              'Для дополнительного расхода в USD укажите курс больше 0',
+            ),
+          );
+        }
+        return {
+          costType: cost.costType,
+          originalAmount,
+          currency: 'USD',
+          exchangeRate: rate,
+          amount: roundMoney(originalAmount * rate),
+          comment: cost.comment?.trim() || null,
+        };
+      }
+      return {
+        costType: cost.costType,
+        originalAmount,
+        currency: LEDGER_CURRENCY,
+        exchangeRate: 1,
+        amount: originalAmount,
+        comment: cost.comment?.trim() || null,
+      };
+    });
   }
 
   async createDocument(
@@ -910,7 +940,7 @@ export class ProductionService {
       ? new Date(dto.plannedEndDate)
       : null;
     this.assertDates(plannedStartDate, plannedEndDate, locale);
-    const extraCosts = this.extraCostRows(dto.extraCosts);
+    const extraCosts = this.extraCostRows(dto.extraCosts, locale);
     const extraCost = roundMoney(
       extraCosts.reduce((sum, c) => sum + c.amount, 0),
     );
@@ -1058,7 +1088,9 @@ export class ProductionService {
     this.assertDates(plannedStartDate, plannedEndDate, locale);
 
     const extraCosts =
-      dto.extraCosts === undefined ? null : this.extraCostRows(dto.extraCosts);
+      dto.extraCosts === undefined
+        ? null
+        : this.extraCostRows(dto.extraCosts, locale);
     const extraCost =
       extraCosts === null
         ? Number(document.extraCost)
@@ -1780,7 +1812,7 @@ export class ProductionService {
         await tx.productionDocumentCost.deleteMany({
           where: { productionDocument: { tenantId }, productionDocumentId: id },
         });
-        const rows = this.extraCostRows(dto.extraCosts);
+        const rows = this.extraCostRows(dto.extraCosts, locale);
         if (rows.length) {
           await tx.productionDocumentCost.createMany({
             data: rows.map((row) => ({ ...row, productionDocumentId: id })),
@@ -1791,7 +1823,10 @@ export class ProductionService {
       const [lines, costs] = await Promise.all([
         tx.productionMaterialLine.findMany({
           where: { productionDocument: { tenantId }, productionDocumentId: id },
-          include: { product: { select: { type: true } } },
+          include: {
+            product: { select: { type: true } },
+            batchConsumptions: { include: { batch: true } },
+          },
         }),
         tx.productionDocumentCost.findMany({
           where: { productionDocument: { tenantId }, productionDocumentId: id },
@@ -1802,6 +1837,37 @@ export class ProductionService {
         costs.map((c) => Number(c.amount)),
         producedQuantity,
       )!;
+      // If every consumed material batch and every extra cost is in USD,
+      // preserve USD on the finished product card and output batch so users
+      // don't see an unexpected UZS conversion.
+      const allConsumptions = lines.flatMap((l) => l.batchConsumptions ?? []);
+      const allMaterialsUsd =
+        allConsumptions.length > 0 &&
+        allConsumptions.every(
+          (c) =>
+            c.batch?.costCurrency === 'USD' && c.batch.unitCostOrig != null,
+        );
+      const allCostsUsd = costs.every(
+        (c) => c.currency === 'USD' && c.originalAmount != null,
+      );
+      const isPureUsd =
+        allMaterialsUsd && allCostsUsd && (allConsumptions.length > 0 || costs.length > 0);
+      const usdTotal = isPureUsd
+        ? allConsumptions.reduce(
+            (sum, c) =>
+              sum + Number(c.quantity) * Number(c.batch!.unitCostOrig),
+            0,
+          ) + costs.reduce((sum, c) => sum + Number(c.originalAmount), 0)
+        : 0;
+      const usdUnitCost =
+        isPureUsd && producedQuantity > 0
+          ? roundUnitCost(usdTotal / producedQuantity)
+          : 0;
+      const effectiveUsdRate =
+        isPureUsd && usdUnitCost > 0 ? roundUnitCost(cost.unitCost / usdUnitCost) : 1;
+      const outputCurrency = isPureUsd ? 'USD' : LEDGER_CURRENCY;
+      const outputCardCost = isPureUsd ? usdUnitCost : cost.unitCost;
+      const outputExchangeRate = isPureUsd ? effectiveUsdRate : 1;
       const outputWarehouseId =
         document.outputWarehouseId ?? document.warehouseId;
 
@@ -1829,6 +1895,9 @@ export class ProductionService {
         unitCost: cost.unitCost,
         batchNumber: document.docNumber,
         productionDocumentId: document.id,
+        unitCostOrig: outputCardCost,
+        costCurrency: outputCurrency,
+        unitCostUzs: cost.unitCost,
       });
       await tx.productionDocument.update({
         where: { tenantId, id },
@@ -1840,13 +1909,13 @@ export class ProductionService {
           unitCost: cost.unitCost,
         },
       });
-      // TZ 3.4: the card now carries the actual cost.
+      // TZ 3.4: the card now carries the actual cost in its native currency.
       await tx.product.update({
         where: { tenantId, id: document.productId },
         data: {
-          costPrice: cost.unitCost,
-          costPriceCurrency: LEDGER_CURRENCY,
-          costPriceExchangeRate: 1,
+          costPrice: outputCardCost,
+          costPriceCurrency: outputCurrency,
+          costPriceExchangeRate: outputExchangeRate,
           ...(document.product.type === 'FINISHED_PRODUCT'
             ? { costSource: 'PRODUCTION_ACTUAL' as const }
             : {}),

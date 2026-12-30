@@ -8,7 +8,13 @@ import {
 import { PrismaService } from '../../common/prisma';
 import { lockDocumentStatus } from '../../common/prisma/lock-document';
 import { CreatePurchaseReceiptDto } from './dto/create-purchase-receipt.dto';
+import { UpdatePurchaseReceiptMetadataDto } from './dto/update-purchase-receipt-metadata.dto';
 import { FilterPurchaseReceiptsDto } from './dto/filter-purchase-receipts.dto';
+import {
+  findReceiptBatchDependencies,
+  formatReceiptUsedErrorMessage,
+} from './receipt-dependencies';
+import type { AppLocale } from '../../common/decorators/current-locale.decorator';
 import { CreatePurchaseExpenseDto } from './dto/create-purchase-expense.dto';
 import { CreatePurchaseReturnDto } from './dto/create-purchase-return.dto';
 import {
@@ -998,7 +1004,115 @@ export class PurchasesService {
     });
   }
 
-  async unpostReceipt(tenantId: string, userId: string, id: string) {
+  async getReceiptDependencies(tenantId: string, id: string) {
+    const receipt = await this.prisma.purchaseReceipt.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    });
+    if (!receipt) {
+      throw new NotFoundException('Xarid hujjati topilmadi');
+    }
+    return findReceiptBatchDependencies(this.prisma, tenantId, id);
+  }
+
+  async updateReceiptMetadata(
+    tenantId: string,
+    userId: string,
+    id: string,
+    dto: UpdatePurchaseReceiptMetadataDto,
+  ) {
+    const existing = await this.prisma.purchaseReceipt.findFirst({
+      where: { id, tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Xarid hujjati topilmadi');
+    }
+    if (existing.status === PurchaseDocStatus.CANCELLED) {
+      throw new BadRequestException(
+        'Bekor qilingan hujjat rekvizitlarini tahrirlab bo‘lmaydi',
+      );
+    }
+
+    const parseOptionalDate = (
+      value: string | null | undefined,
+      fieldLabel: string,
+    ): Date | null | undefined => {
+      if (value === undefined) return undefined;
+      if (value === null || value.trim() === '') return null;
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new BadRequestException(`${fieldLabel} sanasi noto‘g‘ri`);
+      }
+      return parsed;
+    };
+
+    const normalizeOptionalText = (
+      value: string | null | undefined,
+    ): string | null | undefined => {
+      if (value === undefined) return undefined;
+      if (value === null || value.trim() === '') return null;
+      return value.trim();
+    };
+
+    const data: Prisma.PurchaseReceiptUpdateInput = {
+      contractNumber: normalizeOptionalText(dto.contractNumber),
+      contractDate: parseOptionalDate(dto.contractDate, 'Shartnoma'),
+      comment: normalizeOptionalText(dto.comment),
+      gtdNumber: normalizeOptionalText(dto.gtdNumber),
+      gtdDate: parseOptionalDate(dto.gtdDate, 'GTD'),
+      customsPost: normalizeOptionalText(dto.customsPost),
+    };
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.purchaseReceipt.update({
+        where: { tenantId, id },
+        data,
+        include: {
+          counterparty: true,
+          warehouse: true,
+          items: { include: { product: true } },
+          expenses: { include: { supplier: true } },
+          returns: { include: { items: { include: { product: true } } } },
+          batches: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId,
+          entityType: 'PurchaseReceipt',
+          entityId: id,
+          action: 'UPDATE',
+          oldValue: {
+            contractNumber: existing.contractNumber,
+            contractDate: existing.contractDate,
+            comment: existing.comment,
+            gtdNumber: existing.gtdNumber,
+            gtdDate: existing.gtdDate,
+            customsPost: existing.customsPost,
+          },
+          newValue: {
+            contractNumber: updated.contractNumber,
+            contractDate: updated.contractDate,
+            comment: updated.comment,
+            gtdNumber: updated.gtdNumber,
+            gtdDate: updated.gtdDate,
+            customsPost: updated.customsPost,
+          },
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  async unpostReceipt(
+    tenantId: string,
+    userId: string,
+    id: string,
+    locale: AppLocale = 'uz',
+  ) {
     const receipt = await this.prisma.purchaseReceipt.findFirst({
       where: { id, tenantId },
       include: {
@@ -1052,27 +1166,13 @@ export class PurchasesService {
       // D4: nothing dated in a closed accounting period may change.
       await assertPeriodOpen(tx, tenantId, receipt.docDate, 'unpost');
       // TZ "Ishlab chiqarish" 7 (test J): goods already taken from this
-      // receipt's batches (production, sale, transfer) keep the receipt.
-      if (typeof tx.productBatch?.findMany === 'function') {
-        const batches = await tx.productBatch.findMany({
-          where: { tenantId, receiptId: id },
-          include: { product: { select: { name: true } } },
-        });
-        const used = (batches ?? []).filter(
-          (batch) =>
-            Number(batch.remainingQty) + 0.0005 < Number(batch.initialQty),
+      // receipt's batches (production, sale, transfer, outbound doc, return)
+      // keep the receipt and name the exact consuming documents.
+      const deps = await findReceiptBatchDependencies(tx, tenantId, id);
+      if (deps.hasUsedBatches) {
+        throw new BadRequestException(
+          formatReceiptUsedErrorMessage(deps, locale),
         );
-        if (used.length) {
-          const names = used
-            .map((batch) => {
-              const name = batch.product?.name as Record<string, string> | null;
-              return `${name?.uz ?? name?.ru ?? batch.productId} (${Number(batch.initialQty) - Number(batch.remainingQty)})`;
-            })
-            .join(', ');
-          throw new BadRequestException(
-            `Xaridni bekor qilib bo'lmaydi: ushbu kirimdagi tovar/xomashyo allaqachon ishlatilgan (ishlab chiqarish, sotuv yoki ko'chirish): ${names}. Avval o'sha hujjatlarni bekor qiling. / Нельзя отменить закупку: товар/сырьё из этого прихода уже использовано (производство, продажа или перемещение): ${names}. Сначала отмените эти документы.`,
-          );
-        }
       }
       // 1. Decrement stock levels & delete batches
       for (const item of receipt.items) {

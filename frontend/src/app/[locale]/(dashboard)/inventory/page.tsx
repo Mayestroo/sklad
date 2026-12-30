@@ -30,8 +30,10 @@ import { Product, Category } from '@shared/types';
 import type { Warehouse as WarehouseRow } from '@shared/types';
 import { unitLabel } from '@/lib/units';
 import { CreateProductDrawer } from '@/components/products/CreateProductDrawer';
+import { StockByWarehouseDrawer } from '@/components/warehouses/StockByWarehouseDrawer';
 
 const FILTER_DEFAULTS = { stock: '', warehouseId: '', type: '', categoryId: '' };
+const MAX_INLINE_WAREHOUSE_COLS = 3;
 
 export default function InventoryPage() {
   const tr = useTranslations('screens.inventoryPage');
@@ -40,6 +42,8 @@ export default function InventoryPage() {
   const canEditProducts = hasPermission('inventory:edit');
   // muammolar B10: the nomenclature list can open a product for editing.
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  // Scalable warehouse stock breakdown drawer when many warehouses exist.
+  const [stockDrawerProduct, setStockDrawerProduct] = useState<Product | null>(null);
 
   // Filters live in the URL and are remembered per user. Search and category go to the API; the rest
   // filter the loaded rows. TZ "Ishlab chiqarish" 7: finished products are filtered apart from raw materials.
@@ -120,8 +124,63 @@ export default function InventoryPage() {
     stockFocus === 'low' ? p.isLowStock : stockFocus === 'zero' ? total(p) <= 0 : stockFocus === 'instock' ? total(p) > 0 : true,
   );
   const visibleRows = shownRows.slice(0, limit);
-  // One column per warehouse (up to four) so stock in each place is visible at a glance.
-  const warehouseCols = (selectedWarehouse ? safeWarehouses.filter((w) => w.id === selectedWarehouse) : safeWarehouses).slice(0, 4);
+  // Show individual warehouse columns only when there are <= 3 warehouses (or one is filtered);
+  // otherwise collapse them into a compact summary column that opens StockByWarehouseDrawer.
+  const showInlineWarehouseCols = Boolean(selectedWarehouse) || safeWarehouses.length <= MAX_INLINE_WAREHOUSE_COLS;
+  const warehouseCols = showInlineWarehouseCols
+    ? (selectedWarehouse ? safeWarehouses.filter((w) => w.id === selectedWarehouse) : safeWarehouses)
+    : [];
+
+  const renderWarehouseSummary = (p: Product) => {
+    const breakdown = safeWarehouses
+      .map((w) => ({ id: w.id, name: getLocalizedName(w.name), qty: qtyIn(p, w.id) }))
+      .filter((w) => w.qty > 0)
+      .sort((a, b) => b.qty - a.qty);
+    const preview = breakdown.slice(0, 2);
+    const rest = breakdown.length - preview.length;
+
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setStockDrawerProduct(p);
+        }}
+        style={{
+          background: 'none',
+          border: 'none',
+          padding: 0,
+          cursor: 'pointer',
+          textAlign: 'left',
+          display: 'inline-flex',
+          flexDirection: 'column',
+          gap: 3,
+          color: 'var(--color-text-primary)',
+        }}
+      >
+        {breakdown.length === 0 ? (
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
+            {ti('inWarehousesCount', { count: 0 })}
+          </span>
+        ) : (
+          <>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', flexWrap: 'wrap', gap: '4px 8px' }}>
+              {preview.map((item) => (
+                <span key={item.id} className="tabular-nums">
+                  {item.name}: <strong style={{ color: 'var(--color-text-primary)' }}>{formatQuantity(item.qty)}</strong>
+                </span>
+              ))}
+            </span>
+            <span style={{ fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--color-primary-600)' }}>
+              {rest > 0
+                ? ti('moreWarehouses', { count: rest })
+                : ti('viewAllWarehouses', { count: safeWarehouses.length })}
+            </span>
+          </>
+        )}
+      </button>
+    );
+  };
 
   const columns: Column<Product>[] = [
     {
@@ -141,16 +200,25 @@ export default function InventoryPage() {
         </div>
       ),
     },
-    ...warehouseCols.map<Column<Product>>((w) => ({
-      key: `w-${w.id}`,
-      label: getLocalizedName(w.name),
-      numeric: true,
-      sortValue: (p: Product) => qtyIn(p, w.id),
-      render: (p: Product) => {
-        const q = qtyIn(p, w.id);
-        return <span style={{ color: q <= 0 ? 'var(--color-text-tertiary)' : undefined }}>{formatQuantity(q)}</span>;
-      },
-    })),
+    ...(showInlineWarehouseCols
+      ? warehouseCols.map<Column<Product>>((w) => ({
+          key: `w-${w.id}`,
+          label: getLocalizedName(w.name),
+          numeric: true,
+          sortValue: (p: Product) => qtyIn(p, w.id),
+          render: (p: Product) => {
+            const q = qtyIn(p, w.id);
+            return <span style={{ color: q <= 0 ? 'var(--color-text-tertiary)' : undefined }}>{formatQuantity(q)}</span>;
+          },
+        }))
+      : [
+          {
+            key: 'by-warehouse',
+            label: ti('byWarehouseCol'),
+            sortValue: (p: Product) => safeWarehouses.filter((w) => qtyIn(p, w.id) > 0).length,
+            render: renderWarehouseSummary,
+          } satisfies Column<Product>,
+        ]),
     {
       key: 'total',
       label: selectedWarehouse ? ti('inWarehouse') : ti('total'),
@@ -181,9 +249,15 @@ export default function InventoryPage() {
       label: tIn('amallar'),
       locked: true,
       render: (p) =>
-        canEditProducts ? (
+        canEditProducts || safeWarehouses.length > 1 ? (
           <div className="rd-row-actions">
-            <ActionsMenu label={tl('rowActions')} actions={[{ label: tl('edit'), onSelect: () => setEditingProduct(p) }]} />
+            <ActionsMenu
+              label={tl('rowActions')}
+              actions={[
+                { label: ti('viewByWarehouse'), onSelect: () => setStockDrawerProduct(p), hidden: safeWarehouses.length <= 1 },
+                { label: tl('edit'), onSelect: () => setEditingProduct(p), hidden: !canEditProducts },
+              ]}
+            />
           </div>
         ) : null,
     },
@@ -200,7 +274,7 @@ export default function InventoryPage() {
         { value: 'zero', label: ti('out') },
       ],
     },
-    { key: 'warehouseId', kind: 'select', label: tl('warehouse'), options: safeWarehouses.map((w) => ({ value: w.id, label: getLocalizedName(w.name) })) },
+    { key: 'warehouseId', kind: 'select', label: tl('warehouse'), searchable: true, options: safeWarehouses.map((w) => ({ value: w.id, label: getLocalizedName(w.name) })) },
     { key: 'type', kind: 'select', label: tIn('turi'), options: productTypeOptions(locale).filter((o) => o.value !== 'SERVICE') },
     { key: 'categoryId', kind: 'select', label: tr('kategoriya'), searchable: true, options: safeCategories.map((cat) => ({ value: cat.id, label: getLocalizedName(cat.name) })) },
   ];
@@ -263,6 +337,15 @@ export default function InventoryPage() {
           </div>
         )}
       </div>
+
+      {stockDrawerProduct && (
+        <StockByWarehouseDrawer
+          isOpen={Boolean(stockDrawerProduct)}
+          product={stockDrawerProduct}
+          warehouses={safeWarehouses}
+          onClose={() => setStockDrawerProduct(null)}
+        />
+      )}
 
       {editingProduct && (
         <CreateProductDrawer

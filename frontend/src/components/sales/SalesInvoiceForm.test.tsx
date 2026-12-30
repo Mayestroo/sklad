@@ -69,8 +69,11 @@ describe('SalesInvoiceForm VAT columns visibility', () => {
     });
   });
 
-  it('defaults VAT to 0 when QQS columns are hidden and resets to 0 when hidden again', async () => {
+  it('always shows discount % and VAT % columns without a toggle and defaults VAT to 0', async () => {
     renderPage(<SalesInvoiceForm mode="create" />);
+
+    // No "Chegirma va QQS ustunlari" checkbox should exist
+    expect(screen.queryByLabelText(/Chegirma va QQS ustunlari/i)).toBeNull();
 
     // Select customer
     const customerBtn = await screen.findByRole('combobox', { name: /Mijoz/i });
@@ -81,31 +84,26 @@ describe('SalesInvoiceForm VAT columns visibility', () => {
     const rateInput = screen.getByLabelText(/Valyuta kursi/i);
     fireEvent.change(rateInput, { target: { value: '12800' } });
 
-    // Select product (whose product card has vatRate: 12) while QQS columns are hidden
+    // Select product (whose product card has vatRate: 12)
     const productSelect = screen.getByRole('combobox', { name: /Tovarni tanlang/i });
     fireEvent.click(productSelect);
     fireEvent.click(await screen.findByText(/10\*10\*40 qora mama/i));
 
-    // VAT must be 0% and total must be 0,71 USD (not 0,80 USD)
-    expect(screen.getByText(/QQS: 0%/i)).toBeTruthy();
-    const row = screen.getByText(/QQS: 0%/i).closest('tr') as HTMLElement;
+    // VAT input defaults to 0% and total must be 0,71 USD (not 0,80 USD)
+    const vatInput = screen.getByLabelText(/QQS % 1/i) as HTMLInputElement;
+    expect(vatInput.value).toBe('0');
+    const row = vatInput.closest('tr') as HTMLElement;
     expect(row.textContent).toMatch(/0,71\s*USD/);
     expect(row.textContent).not.toMatch(/0,80\s*USD/);
 
-    // Toggle "Chegirma va QQS ustunlari" ON -> product's 12% VAT appears -> 0,80 USD
-    const toggle = screen.getByLabelText(/Chegirma va QQS ustunlari/i) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    fireEvent.click(toggle);
-    expect(toggle.checked).toBe(true);
+    // Typing 12 into QQS % updates total to 0,80 USD
+    fireEvent.change(vatInput, { target: { value: '12' } });
     await waitFor(() => expect(row.textContent).toMatch(/0,80\s*USD/));
 
-    // Toggle "Chegirma va QQS ustunlari" OFF -> VAT automatically resets to 0% -> 0,71 USD
-    fireEvent.click(toggle);
-    expect(toggle.checked).toBe(false);
-    await waitFor(() => expect(screen.getByText(/QQS: 0%/i)).toBeTruthy());
-    expect(row.textContent).toMatch(/0,71\s*USD/);
+    // Back to 0 -> total is 0,71 USD and POST payload sends vatRate: 0
+    fireEvent.change(vatInput, { target: { value: '0' } });
+    await waitFor(() => expect(row.textContent).toMatch(/0,71\s*USD/));
 
-    // Save draft and verify payload sends vatRate: 0
     fireEvent.click(screen.getAllByRole('button', { name: /Qoralama saqlash/i })[0]);
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith(

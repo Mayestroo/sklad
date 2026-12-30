@@ -3,6 +3,7 @@ import {
   IsString,
   IsOptional,
   IsArray,
+  IsDateString,
   ValidateNested,
   IsNumber,
   Min,
@@ -24,6 +25,10 @@ export class DispatchSalesOrderDto {
   @IsOptional()
   @IsString()
   warehouseId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dispatchDate?: string;
 
   @IsOptional()
   @IsArray()

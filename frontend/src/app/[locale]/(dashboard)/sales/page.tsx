@@ -27,7 +27,7 @@ import { DataTable, type Column, type SortState } from '@/components/ui/list/Dat
 import { Pager } from '@/components/ui/list/Pager';
 import { DOCUMENT_PAGE_SIZE, listPageOf, pageFor, withPage, type PagedOrArray } from '@/lib/paged-list';
 import { Facts, PaidProgress, PreviewHead, SectionTitle } from '@/components/ui/list/Preview';
-import { CreditCard, Plus, RotateCcw, ShoppingCart, ExternalLink, FileText, Trash2 } from 'lucide-react';
+import { CreditCard, Plus, RotateCcw, ShoppingCart, ExternalLink, FileText, Trash2, PackageCheck } from 'lucide-react';
 import { SalesInvoice, SalesSummaryStats } from '@shared/types';
 import { PaySalesInvoiceModal } from '@/components/sales/PaySalesInvoiceModal';
 import { CreateSalesReturnModal } from '@/components/sales/CreateSalesReturnModal';
@@ -52,6 +52,7 @@ type InvoiceRow = SalesInvoice & {
 const FILTER_DEFAULTS = {
   status: '',
   paymentStatus: '',
+  dispatchStatus: '',
   counterpartyId: '',
   warehouseId: '',
   period: '',
@@ -71,7 +72,8 @@ const dueOf = (inv: InvoiceRow) => Math.max(0, Number(inv.totalAmount || 0) - Nu
 
 export default function SalesPage() {
   const tx = useTranslations('screens.salesPage');
-  const { token, company } = useAuth();
+  const { token, company, hasPermission } = useAuth();
+  const canDispatch = hasPermission('inventory:edit');
   const locale = useLocale() as 'uz' | 'ru';
   const tIn = useTranslations('rd.inline');
   const router = useRouter();
@@ -93,12 +95,13 @@ export default function SalesPage() {
         search: debouncedSearch,
         status: filters.status,
         paymentStatus: filters.paymentStatus,
+        dispatchStatus: filters.dispatchStatus,
         counterpartyId: filters.counterpartyId,
         warehouseId: filters.warehouseId,
         dateFrom: range.from,
         dateTo: range.to,
       }),
-    [debouncedSearch, filters.status, filters.paymentStatus, filters.counterpartyId, filters.warehouseId, range.from, range.to],
+    [debouncedSearch, filters.status, filters.paymentStatus, filters.dispatchStatus, filters.counterpartyId, filters.warehouseId, range.from, range.to],
   );
   // Paged on the server: a page number belongs to the filters it was chosen for.
   const [pageState, setPageState] = useState({ filters: invoicesEndpoint, page: 1 });
@@ -126,6 +129,7 @@ export default function SalesPage() {
   const [returnInvoice, setReturnInvoice] = useState<InvoiceRow | null>(null);
   const [deletingInvoice, setDeletingInvoice] = useState<InvoiceRow | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [dispatchingId, setDispatchingId] = useState<string | null>(null);
 
   const nameOf = (name: LocalizedName | null | undefined) => {
     if (!name) return '—';
@@ -160,10 +164,38 @@ export default function SalesPage() {
     }
   };
 
+  const handleUpdateDispatch = async (inv: InvoiceRow, nextStatus: 'SHIPPED' | 'NOT_SHIPPED') => {
+    if (!token || !company || dispatchingId) return;
+    setDispatchingId(inv.id);
+    try {
+      await apiFetch(`/sales/invoices/${inv.id}/dispatch`, {
+        method: 'PATCH',
+        token,
+        tenantId: company.id,
+        locale,
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      toast.success(nextStatus === 'SHIPPED' ? ts('dispatchMarkedShipped') : ts('dispatchMarkedNotShipped'));
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err) || ts('dispatchUpdateError'));
+    } finally {
+      setDispatchingId(null);
+    }
+  };
+
   const statusBadge = (st: string) =>
     st === 'DRAFT' ? <Badge variant="warning">{td('draft')}</Badge> : st === 'POSTED' ? <Badge variant="success">{td('posted')}</Badge> : st === 'CANCELLED' ? <Badge variant="error">{td('cancelled')}</Badge> : <Badge>{st}</Badge>;
   const paymentBadge = (pst: string | undefined) =>
     pst === 'PAID' ? <Badge variant="success">{td('paid')}</Badge> : pst === 'PARTIALLY_PAID' ? <Badge variant="warning">{td('partial')}</Badge> : <Badge variant="error">{td('unpaid')}</Badge>;
+  const dispatchBadge = (inv: InvoiceRow) =>
+    inv.status !== 'POSTED' ? (
+      <span style={{ color: 'var(--color-text-tertiary)' }}>—</span>
+    ) : inv.dispatchStatus === 'SHIPPED' ? (
+      <Badge variant="success">{ts('dispatched')}</Badge>
+    ) : (
+      <Badge variant="warning">{ts('notDispatched')}</Badge>
+    );
 
   /** The one next step of a row: finish the draft, or take the money. */
   const nextAction = (inv: InvoiceRow) => {
@@ -188,6 +220,16 @@ export default function SalesPage() {
       actions={[
         { label: tl('open'), onSelect: () => router.push(`/sales/${inv.id}`) },
         { label: tl('edit'), onSelect: () => router.push(`/sales/${inv.id}?edit=true`) },
+        {
+          label: ts('markDispatched'),
+          onSelect: () => void handleUpdateDispatch(inv, 'SHIPPED'),
+          hidden: !canDispatch || inv.status !== 'POSTED' || inv.dispatchStatus === 'SHIPPED',
+        },
+        {
+          label: ts('markNotDispatched'),
+          onSelect: () => void handleUpdateDispatch(inv, 'NOT_SHIPPED'),
+          hidden: !canDispatch || inv.status !== 'POSTED' || inv.dispatchStatus !== 'SHIPPED',
+        },
         { label: td('return'), onSelect: () => setReturnInvoice(inv), hidden: inv.status !== 'POSTED' },
         { label: tl('delete'), onSelect: () => setDeletingInvoice(inv), danger: true },
       ]}
@@ -233,6 +275,12 @@ export default function SalesPage() {
       ),
     },
     {
+      key: 'dispatch',
+      label: ts('dispatchCol'),
+      sortValue: (r) => (r.status === 'POSTED' ? (r.dispatchStatus === 'SHIPPED' ? 1 : 0) : -1),
+      render: (r) => dispatchBadge(r),
+    },
+    {
       key: 'actions',
       label: tIn('amallar'),
       locked: true,
@@ -248,6 +296,7 @@ export default function SalesPage() {
   const filterDefs: FilterDef[] = [
     { key: 'status', kind: 'segmented', label: tl('status'), options: [{ value: 'DRAFT', label: td('draft') }, { value: 'POSTED', label: td('posted') }, { value: 'CANCELLED', label: td('cancelled') }] },
     { key: 'paymentStatus', kind: 'select', label: tl('payment'), options: [{ value: 'UNPAID', label: td('unpaid') }, { value: 'PARTIALLY_PAID', label: td('partial') }, { value: 'PAID', label: td('paid') }] },
+    { key: 'dispatchStatus', kind: 'select', label: ts('dispatchCol'), options: [{ value: 'NOT_SHIPPED', label: ts('notDispatched') }, { value: 'SHIPPED', label: ts('dispatched') }] },
     { key: 'counterpartyId', kind: 'select', label: ts('customer'), searchable: true, options: counterparties.map((c) => ({ value: c.id, label: c.name })) },
     { key: 'warehouseId', kind: 'select', label: tl('warehouse'), options: warehouses.map((w) => ({ value: w.id, label: nameOf(w.name) })) },
     { key: 'period', kind: 'period', label: tl('period') },
@@ -344,6 +393,15 @@ export default function SalesPage() {
           size="lg"
           footer={
             <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', justifyContent: 'flex-end', width: '100%' }}>
+              {preview.status === 'POSTED' && canDispatch && preview.dispatchStatus !== 'SHIPPED' && (
+                <Button
+                  variant="secondary"
+                  loading={dispatchingId === preview.id}
+                  onClick={() => void handleUpdateDispatch(preview, 'SHIPPED')}
+                >
+                  <PackageCheck size={16} aria-hidden /> {ts('markDispatched')}
+                </Button>
+              )}
               {preview.status === 'POSTED' && (
                 <Button variant="secondary" onClick={() => setReturnInvoice(preview)}>
                   <RotateCcw size={16} aria-hidden /> {td('return')}
@@ -370,6 +428,7 @@ export default function SalesPage() {
               <>
                 {statusBadge(preview.status)}
                 {preview.status === 'POSTED' && paymentBadge(preview.paymentStatus)}
+                {preview.status === 'POSTED' && dispatchBadge(preview)}
               </>
             }
             amount={formatCurrency(Number(preview.totalAmount || 0), locale, preview.currency)}
@@ -400,6 +459,8 @@ export default function SalesPage() {
               { label: td('contract'), value: preview.contractNumber, hidden: !preview.contractNumber },
               { label: td('createdBy'), value: [preview.createdBy?.firstName, preview.createdBy?.lastName].filter(Boolean).join(' '), hidden: !preview.createdBy },
               { label: td('postedAt'), value: formatDateTime(preview.postedAt), hidden: !preview.postedAt },
+              { label: ts('dispatchedAt'), value: formatDateTime(preview.dispatchedAt), hidden: !preview.dispatchedAt },
+              { label: ts('dispatchedBy'), value: [preview.dispatchedBy?.firstName, preview.dispatchedBy?.lastName].filter(Boolean).join(' '), hidden: !preview.dispatchedBy },
               { label: tl('comment'), value: preview.comment, hidden: !preview.comment },
             ]}
           />
@@ -441,6 +502,13 @@ export default function SalesPage() {
               <li style={{ ['--rd-dot' as string]: 'var(--color-success-600)' }}>
                 <span>
                   {td('postedEvent')} · {formatDateTime(preview.postedAt)}
+                </span>
+              </li>
+            )}
+            {preview.dispatchedAt && (
+              <li style={{ ['--rd-dot' as string]: 'var(--color-success-600)' }}>
+                <span>
+                  {ts('dispatched')} · {formatDateTime(preview.dispatchedAt)}
                 </span>
               </li>
             )}

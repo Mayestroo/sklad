@@ -1968,4 +1968,75 @@ describe('PurchasesService Full Unit & Invariant Test Suite', () => {
       expect(Number(statusUpdate.data.additionalExpensesTotal)).toBe(0);
     });
   });
+
+  describe('updateReceiptMetadata', () => {
+    it('updates non-financial fields on a posted receipt without touching stock, batches, or journal', async () => {
+      const existing = {
+        id: 'rec-posted',
+        tenantId: 'tenant-123',
+        status: PurchaseDocStatus.POSTED,
+        contractNumber: 'OLD-1',
+        contractDate: null,
+        comment: 'old comment',
+        gtdNumber: null,
+        gtdDate: null,
+        customsPost: null,
+      };
+      prisma.purchaseReceipt.findFirst.mockResolvedValue(existing);
+      prisma.purchaseReceipt.update.mockImplementation(({ data }) => ({
+        ...existing,
+        ...data,
+      }));
+      prisma.auditLog.create.mockResolvedValue({});
+
+      const updated = await service.updateReceiptMetadata(
+        'tenant-123',
+        'user-1',
+        'rec-posted',
+        {
+          contractNumber: 'NEW-2',
+          contractDate: '2026-12-04',
+          comment: 'updated note',
+          gtdNumber: 'GTD-99',
+          customsPost: 'Toshkent-Avto',
+        },
+      );
+
+      expect(updated.contractNumber).toBe('NEW-2');
+      expect(updated.comment).toBe('updated note');
+      expect(updated.gtdNumber).toBe('GTD-99');
+      expect(prisma.stockLevel.update).not.toHaveBeenCalled();
+      expect(prisma.productBatch.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.journalEntry.create).not.toHaveBeenCalled();
+      expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects editing metadata on a cancelled receipt', async () => {
+      prisma.purchaseReceipt.findFirst.mockResolvedValue({
+        id: 'rec-cancelled',
+        tenantId: 'tenant-123',
+        status: PurchaseDocStatus.CANCELLED,
+      });
+
+      await expect(
+        service.updateReceiptMetadata('tenant-123', 'user-1', 'rec-cancelled', {
+          comment: 'nope',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects invalid contractDate', async () => {
+      prisma.purchaseReceipt.findFirst.mockResolvedValue({
+        id: 'rec-posted',
+        tenantId: 'tenant-123',
+        status: PurchaseDocStatus.POSTED,
+      });
+
+      await expect(
+        service.updateReceiptMetadata('tenant-123', 'user-1', 'rec-posted', {
+          contractDate: 'not-a-date',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });

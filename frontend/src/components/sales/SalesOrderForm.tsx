@@ -19,8 +19,14 @@ import { SelectOption } from '@/components/ui/Select';
 import { formatCurrency, getLocalizedName, errorMessage, LEDGER_CURRENCY } from '@/lib/utils';
 import {
   ORDER_STATUS_LABELS,
+  PAYMENT_STATUS_LABELS,
+  SHIPPING_STATUS_LABELS,
   localeText,
 } from '@/lib/constants/statuses';
+import {
+  computeOrderPaymentMetrics,
+  computeOrderShippingMetrics,
+} from '@shared/sales/order-status';
 import {
   ArrowLeft,
   Save,
@@ -35,14 +41,22 @@ import {
   CheckCheck,
   XCircle,
   Trash2,
+  Clock,
+  CircleDollarSign,
+  Package,
+  History,
 } from 'lucide-react';
 import { PaySalesOrderModal } from './PaySalesOrderModal';
 import { PartialDispatchModal } from './PartialDispatchModal';
+import { CancelOrderModal } from './CancelOrderModal';
 import { OrderPickListModal } from './OrderPickListModal';
 import { OrderDeliveryNoteModal } from './OrderDeliveryNoteModal';
+import { Link } from '@/i18n/navigation';
 import { CreateCounterpartyDrawer } from '@/components/counterparties/CreateCounterpartyDrawer';
 import { CreateWarehouseDrawer } from '@/components/warehouses/CreateWarehouseDrawer';
-import { useDocumentDropdowns, CounterpartyDropdownItem, WarehouseDropdownItem } from '@/hooks/useDocumentDropdowns';
+import { useDocumentDropdowns, CounterpartyDropdownItem, ProductDropdownItem, WarehouseDropdownItem } from '@/hooks/useDocumentDropdowns';
+import { useInvalidateApi } from '@/lib/query/useApiQuery';
+import { CreateProductDrawer } from '@/components/products/CreateProductDrawer';
 import { OrderGeneralInfo } from './order-form/OrderGeneralInfo';
 import { OrderItemsTable, OrderItemRow } from './order-form/OrderItemsTable';
 import { OrderTotalsSummary } from './order-form/OrderTotalsSummary';
@@ -79,16 +93,22 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     company?.settings?.sales?.allowSellerPriceOverride !== false;
 
   // Cached Dropdown Hook
+  const invalidateApi = useInvalidateApi();
   const {
     counterparties: initialCounterparties,
-    products,
+    products: initialProducts,
     sellers,
     warehouses: initialWarehouses,
   } = useDocumentDropdowns();
 
-  // Local state for dynamically added counterparties/warehouses from drawers
+  // Local state for dynamically added counterparties/warehouses/products from drawers
   const [addedCounterparties, setAddedCounterparties] = useState<CounterpartyDropdownItem[]>([]);
   const [addedWarehouses, setAddedWarehouses] = useState<WarehouseDropdownItem[]>([]);
+  const [addedProducts, setAddedProducts] = useState<ProductDropdownItem[]>([]);
+  const products = useMemo(
+    () => [...addedProducts.filter((a) => !initialProducts.some((p) => p.id === a.id)), ...initialProducts],
+    [addedProducts, initialProducts],
+  );
   const counterparties = useMemo(
     () => [...addedCounterparties.filter((a) => !initialCounterparties.some((c) => c.id === a.id)), ...initialCounterparties],
     [addedCounterparties, initialCounterparties],
@@ -156,14 +176,17 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   // Quick Add Drawers
   const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
   const [isQuickWarehouseOpen, setIsQuickWarehouseOpen] = useState(false);
+  const [quickProductRow, setQuickProductRow] = useState<number | null>(null);
 
   // Modals
   const [isPayOpen, setIsPayOpen] = useState(false);
   const [isDispatchOpen, setIsDispatchOpen] = useState(false);
+  const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [isPickListOpen, setIsPickListOpen] = useState(false);
   const [isDeliveryNoteOpen, setIsDeliveryNoteOpen] = useState(false);
+  const [detailTab, setDetailTab] = useState<'payments' | 'shipments' | 'history'>('payments');
 
-  const isLocked = orderStatus !== 'NEW' && orderStatus !== 'PENDING_APPROVAL';
+  const isLocked = orderStatus !== 'DRAFT' && orderStatus !== 'NEW' && orderStatus !== 'PENDING_APPROVAL';
 
   const markDirty = () => {
     if (!isDirty) setIsDirty(true);
@@ -190,6 +213,44 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
     markDirty();
     setAddedWarehouses((prev) => [newWarehouse, ...prev]);
     setWarehouseId(newWarehouse.id);
+  };
+
+  /** A product created from a row's dropdown is loaded and put on that row. */
+  const handleProductAdded = async (newProduct: { id: string }) => {
+    const row = quickProductRow;
+    setQuickProductRow(null);
+    let created: ProductDropdownItem | null = null;
+    if (token && company?.id) {
+      try {
+        created = await apiFetch<ProductDropdownItem>(`/inventory/products/${newProduct.id}`, {
+          token,
+          tenantId: company.id,
+          locale,
+        });
+      } catch {
+        created = null;
+      }
+    }
+    if (created) {
+      const added = created;
+      setAddedProducts((prev) => [added, ...prev.filter((p) => p.id !== added.id)]);
+    }
+    await invalidateApi('/inventory/products');
+    if (row === null) return;
+    markDirty();
+    const unitPrice = created
+      ? convertSalePriceToDocumentCurrency(
+          Number(created.salePrice) || 0,
+          created.salePriceCurrency,
+          currency,
+          Number(exchangeRate),
+        ) ?? 0
+      : 0;
+    setItems((prev) =>
+      prev.map((item, i) =>
+        i === row ? { ...item, productId: newProduct.id, unitPrice, vatRate: 0 } : item,
+      ),
+    );
   };
 
   // Calculations
@@ -631,6 +692,16 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
   };
 
   const statusMeta = ORDER_STATUS_LABELS[orderStatus] || { uz: orderStatus, ru: orderStatus, variant: 'neutral' };
+  const paymentMetrics = computeOrderPaymentMetrics({
+    totalAmount: currentOrderData?.totalAmount ?? calculations.grandTotal,
+    paidAmount: currentOrderData?.paidAmount ?? calculations.paid,
+    currency: currency || currentOrderData?.currency,
+  });
+  const shippingMetrics = computeOrderShippingMetrics(
+    currentOrderData?.items ?? items.map((i) => ({ quantity: i.quantity, shippedQty: 0 })),
+  );
+  const paymentBadgeMeta = PAYMENT_STATUS_LABELS[paymentMetrics.paymentStatus] || PAYMENT_STATUS_LABELS.UNPAID;
+  const shippingBadgeMeta = SHIPPING_STATUS_LABELS[shippingMetrics.shippingStatus] || SHIPPING_STATUS_LABELS.NOT_SHIPPED;
 
   const warehouseOptions: SelectOption[] = warehouses.map((w) => ({
     value: w.id,
@@ -697,8 +768,27 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
                   : `${tr('xaridorBuyurtmasi')} ${orderNumber}`}
               </h1>
               <Badge variant={statusMeta.variant as ComponentProps<typeof Badge>['variant']}>
-                {localeText(statusMeta, locale)}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Clock size={12} aria-hidden />
+                  {localeText(statusMeta, locale)}
+                </span>
               </Badge>
+              {mode === 'edit' && orderStatus !== 'CANCELLED' && (
+                <>
+                  <Badge variant={paymentBadgeMeta.variant as ComponentProps<typeof Badge>['variant']}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <CircleDollarSign size={12} aria-hidden />
+                      {localeText(paymentBadgeMeta, locale)}
+                    </span>
+                  </Badge>
+                  <Badge variant={shippingBadgeMeta.variant as ComponentProps<typeof Badge>['variant']}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Package size={12} aria-hidden />
+                      {localeText(shippingBadgeMeta, locale)}
+                    </span>
+                  </Badge>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -821,6 +911,48 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
           )}
 
           {orderStatus === 'SHIPPED' && (
+            <>
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  if (!orderId) return;
+                  setLoading(true);
+                  setError(null);
+                  try {
+                    const res = await apiFetch<SalesOrderDetail>(`/sales/orders/${orderId}/deliver`, {
+                      method: 'POST',
+                      token: token || undefined,
+                      tenantId: company?.id,
+                      locale,
+                      body: JSON.stringify({}),
+                    });
+                    if (res) {
+                      invalidateApiCache('/sales/orders*');
+                      setOrderStatus(res.status);
+                      setCurrentOrderData(res);
+                    }
+                  } catch (err) {
+                    setError(errorMessage(err) || tr('holatniOzgartirishdaXatolikYuzBerdi'));
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                disabled={loading}
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                <CheckCircle2 size={16} /> {locale === 'ru' ? 'Доставлен' : 'Yetkazildi'}
+              </Button>
+              <Button
+                onClick={handleComplete}
+                disabled={loading}
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                <CheckCheck size={16} /> {tr('yakunlash')}
+              </Button>
+            </>
+          )}
+
+          {orderStatus === 'DELIVERED' && (
             <Button
               onClick={handleComplete}
               disabled={loading}
@@ -830,10 +962,10 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
             </Button>
           )}
 
-          {orderStatus !== 'COMPLETED' && orderStatus !== 'CANCELLED' && orderStatus !== 'SHIPPED' && (
+          {orderStatus !== 'COMPLETED' && orderStatus !== 'CANCELLED' && orderStatus !== 'SHIPPED' && orderStatus !== 'DELIVERED' && (
             <Button
               variant="danger-outline"
-              onClick={() => handleTransition('CANCEL')}
+              onClick={() => setIsCancelOpen(true)}
               disabled={loading}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
@@ -928,6 +1060,7 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         onItemChange={handleItemChange}
         onAddItem={addItemRow}
         onRemoveItem={removeItemRow}
+        onQuickProductOpen={(rowIdx) => setQuickProductRow(rowIdx)}
       />
       </div>
 
@@ -953,10 +1086,228 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
       <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
         * {tIn('bilan_belgilangan_maydonlar_told')}
       </div>
+
+      {/* Linked Payments, Shipments, and Status History (TZ §9) */}
+      {mode === 'edit' && currentOrderData && (
+        <Card style={{ padding: 'var(--space-4) var(--space-5)' }}>
+          <div
+            role="tablist"
+            style={{
+              display: 'flex',
+              gap: 'var(--space-2)',
+              borderBottom: '1px solid var(--color-border-light)',
+              paddingBottom: 'var(--space-3)',
+              marginBottom: 'var(--space-4)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={detailTab === 'payments'}
+              size="sm"
+              variant={detailTab === 'payments' ? 'primary' : 'secondary'}
+              onClick={() => setDetailTab('payments')}
+            >
+              <CircleDollarSign size={14} aria-hidden />{' '}
+              {locale === 'ru' ? 'Оплаты' : 'To‘lovlar'} ({currentOrderData.payments?.length ?? 0})
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={detailTab === 'shipments'}
+              size="sm"
+              variant={detailTab === 'shipments' ? 'primary' : 'secondary'}
+              onClick={() => setDetailTab('shipments')}
+            >
+              <Truck size={14} aria-hidden />{' '}
+              {locale === 'ru' ? 'Отгрузки' : 'Jo‘natishlar'} ({currentOrderData.salesInvoices?.length ?? 0})
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={detailTab === 'history'}
+              size="sm"
+              variant={detailTab === 'history' ? 'primary' : 'secondary'}
+              onClick={() => setDetailTab('history')}
+            >
+              <History size={14} aria-hidden />{' '}
+              {locale === 'ru' ? 'История' : 'Tarix'} ({currentOrderData.auditLogs?.length ?? 0})
+            </Button>
+          </div>
+
+          {detailTab === 'payments' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              {(!currentOrderData.payments || currentOrderData.payments.length === 0) ? (
+                <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+                  {locale === 'ru' ? 'Оплат пока нет' : 'Hali to‘lov olinmagan'}
+                </div>
+              ) : (
+                currentOrderData.payments.map((p) => {
+                  const payCurr = p.currency || currentOrderData.currency;
+                  const isCancelled = Boolean(p.cancelledAt);
+                  return (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--color-border-light)',
+                        opacity: isCancelled ? 0.6 : 1,
+                        fontSize: 'var(--text-sm)',
+                        gap: 'var(--space-3)',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600 }}>
+                          <Link href="/finance" style={{ color: 'var(--color-primary)' }}>
+                            {p.paymentNumber || '—'}
+                          </Link>{' '}
+                          {isCancelled && (
+                            <Badge variant="error">{locale === 'ru' ? 'Отменён' : 'Bekor qilingan'}</Badge>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                          {p.paymentDate ? new Date(p.paymentDate).toLocaleDateString(locale) : '—'}
+                          {p.method ? ` · ${p.method}` : ''}
+                          {p.comment ? ` · ${p.comment}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }} className="tabular-nums">
+                        <div style={{ fontWeight: 600, textDecoration: isCancelled ? 'line-through' : undefined }}>
+                          {formatCurrency(Number(p.amount), locale, payCurr)}
+                        </div>
+                        {p.appliedAmount !== null && p.appliedAmount !== undefined && payCurr !== currentOrderData.currency && (
+                          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                            = {formatCurrency(Number(p.appliedAmount), locale, currentOrderData.currency)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {detailTab === 'shipments' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              {(!currentOrderData.salesInvoices || currentOrderData.salesInvoices.length === 0) ? (
+                <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+                  {locale === 'ru' ? 'Документов отгрузки пока нет' : 'Hali jo‘natish hujjati yo‘q'}
+                </div>
+              ) : (
+                currentOrderData.salesInvoices.map((inv) => (
+                  <div
+                    key={inv.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--color-border-light)',
+                      fontSize: 'var(--text-sm)',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600 }}>
+                        <Link href={`/sales/${inv.id}`} style={{ color: 'var(--color-primary)' }}>
+                          {inv.invoiceNumber}
+                        </Link>
+                      </div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                        {inv.createdAt ? new Date(inv.createdAt).toLocaleDateString(locale) : '—'}
+                      </div>
+                    </div>
+                    <div style={{ fontWeight: 600 }} className="tabular-nums">
+                      {formatCurrency(Number(inv.totalAmount), locale, currentOrderData.currency)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {detailTab === 'history' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              {(!currentOrderData.auditLogs || currentOrderData.auditLogs.length === 0) ? (
+                <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+                  {locale === 'ru' ? 'Истории изменений пока нет' : 'Hali holat o‘zgarishlari yo‘q'}
+                </div>
+              ) : (
+                currentOrderData.auditLogs.map((log) => {
+                  const fromStatus = typeof log.oldValue?.status === 'string' ? log.oldValue.status : null;
+                  const toStatus = typeof log.newValue?.status === 'string' ? log.newValue.status : null;
+                  const logComment = typeof log.newValue?.comment === 'string' ? log.newValue.comment : null;
+                  const fromLabel = fromStatus ? localeText(ORDER_STATUS_LABELS[fromStatus] || { uz: fromStatus, ru: fromStatus, variant: 'neutral' }, locale) : null;
+                  const toLabel = toStatus ? localeText(ORDER_STATUS_LABELS[toStatus] || { uz: toStatus, ru: toStatus, variant: 'neutral' }, locale) : null;
+                  return (
+                    <div
+                      key={log.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '8px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--color-border-light)',
+                        fontSize: 'var(--text-xs)',
+                        gap: 'var(--space-3)',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <span style={{ fontWeight: 600 }}>
+                          {log.user ? `${log.user.firstName} ${log.user.lastName}` : 'Tizim'}
+                        </span>
+                        {fromLabel && toLabel ? (
+                          <span> · {fromLabel} → <strong>{toLabel}</strong></span>
+                        ) : toLabel ? (
+                          <span> · <strong>{toLabel}</strong></span>
+                        ) : (
+                          <span> · {log.action}</span>
+                        )}
+                        {logComment && <span style={{ color: 'var(--color-text-secondary)' }}> — {logComment}</span>}
+                      </div>
+                      <span style={{ color: 'var(--color-text-secondary)' }}>
+                        {new Date(log.createdAt).toLocaleString(locale)}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </Card>
+      )}
       </div>
 
       {/* Side panel: totals, dispatch gate, linked invoices, what is missing */}
       <aside className="doc-aside" aria-label={tf('sidePanel')}>
+      {/* Customer overall balance (TZ §9) */}
+      {mode === 'edit' && currentOrderData?.counterpartyBalancesByCurrency && currentOrderData.counterpartyBalancesByCurrency.length > 0 && (
+        <Card style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+          <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+            {locale === 'ru' ? 'Общий баланс клиента' : 'Mijozning umumiy qarzi / avansi'}
+          </div>
+          {currentOrderData.counterpartyBalancesByCurrency.map((bal) => {
+            const debt = Number(bal.customerDebt || 0);
+            return (
+              <div key={bal.currency} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)' }} className="tabular-nums">
+                <span>{debt > 0 ? (locale === 'ru' ? 'Долг' : 'Qarz') : debt < 0 ? (locale === 'ru' ? 'Аванс' : 'Avans') : (locale === 'ru' ? 'Расчёт' : 'Balans')} ({bal.currency})</span>
+                <strong style={{ color: debt > 0 ? 'var(--color-error-700)' : debt < 0 ? 'var(--color-success-700)' : undefined }}>
+                  {formatCurrency(Math.abs(debt), locale, bal.currency)}
+                </strong>
+              </div>
+            );
+          })}
+        </Card>
+      )}
       {/* Totals Summary and Linked Invoices */}
       <OrderTotalsSummary
         locale={locale}
@@ -1001,6 +1352,16 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
         onSuccess={handleWarehouseAdded}
       />
 
+      {quickProductRow !== null && (
+        <CreateProductDrawer
+          isOpen={quickProductRow !== null}
+          onClose={() => setQuickProductRow(null)}
+          onSuccess={(created) => {
+            void handleProductAdded(created);
+          }}
+        />
+      )}
+
       {currentOrderData && (
         <>
           <PaySalesOrderModal
@@ -1043,6 +1404,22 @@ export function SalesOrderForm({ initialData, mode }: SalesOrderFormProps) {
             onClose={() => setIsDeliveryNoteOpen(false)}
             companyName={company?.name ? getLocalizedName(company.name, locale) : undefined}
             order={currentOrderData}
+          />
+
+          <CancelOrderModal
+            isOpen={isCancelOpen}
+            onClose={() => setIsCancelOpen(false)}
+            order={currentOrderData}
+            onSuccess={() => {
+              if (orderId) {
+                apiFetch<SalesOrderDetail>(`/sales/orders/${orderId}`, { token: token || undefined, tenantId: company?.id, locale }).then((res) => {
+                  if (res) {
+                    setCurrentOrderData(res);
+                    setOrderStatus(res.status);
+                  }
+                });
+              }
+            }}
           />
         </>
       )}

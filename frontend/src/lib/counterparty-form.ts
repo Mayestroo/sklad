@@ -1,3 +1,5 @@
+import type { CounterpartyType } from '@shared/types';
+
 /**
  * Counterparty create/edit request body. On PATCH the API treats `undefined` as
  * "leave unchanged" and `null` as "clear", so an emptied optional field must be
@@ -5,7 +7,7 @@
  */
 export interface CounterpartyFormValues {
   name: string;
-  type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+  type: CounterpartyType;
   folderId: string;
   discountPercent: string | number;
   inn: string;

@@ -59,10 +59,15 @@ describe('analytics currency handling', () => {
     ).getTopProducts('t-1', 10, 'month');
 
     expect(
-      result.map((p) => [p.productId, p.totalRevenue, p.currency]),
+      result.map((p) => [
+        p.productId,
+        p.totalRevenue,
+        p.currency,
+        p.revenueByCurrency,
+      ]),
     ).toEqual([
-      ['p-usd', 1_200_000, 'UZS'],
-      ['p-uzs', 600_000, 'UZS'],
+      ['p-usd', 1_200_000, 'UZS', [{ currency: 'USD', amount: 100 }]],
+      ['p-uzs', 600_000, 'UZS', [{ currency: 'UZS', amount: 600_000 }]],
     ]);
     const where = prisma.salesInvoiceItem.findMany.mock.calls[0][0].where;
     expect(where.invoice.status).toBe('POSTED');
@@ -135,6 +140,10 @@ describe('analytics currency handling', () => {
       totalSpent: 1_700_000,
       invoiceCount: 2,
       currency: 'UZS',
+      spentByCurrency: [
+        { currency: 'UZS', amount: 500_000 },
+        { currency: 'USD', amount: 100 },
+      ],
     });
 
     const [month] = await service.getSalesTrend('t-1');

@@ -3,7 +3,10 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
+import { DashboardCacheService } from '../../dashboard/dashboard-cache.service';
+import { readCompanySettings } from '../../../common/utils/company-settings';
 import { translatableText } from '../../../common/utils/translatable-text';
 import { PrismaService } from '../../../common/prisma';
 import { StockReservationService } from '../../inventory/stock-reservation/stock-reservation.service';
@@ -44,6 +47,15 @@ import { JournalService } from '../../accounting/journal/journal.service';
 import { consumeFifoBatches } from '../../inventory/fifo/fifo-batches';
 import { assertTenantOwned } from '../../../common/prisma/assert-tenant-owned';
 import { LEDGER_CURRENCY } from '../../../../../shared/constants/currency';
+import {
+  computeOrderPaymentMetrics,
+  computeOrderShippingMetrics,
+  computeDeliveryOverdue,
+  sumOrderEffectivePayments,
+  ORDER_TERMINAL_STATUSES,
+  ORDER_INACTIVE_STATUSES,
+  findTransitionRule,
+} from '../../../../../shared/sales/order-status';
 
 type FullSalesOrder = Prisma.SalesOrderGetPayload<{
   include: {
@@ -93,7 +105,70 @@ export class SalesOrdersService {
     private readonly settlementService: CounterpartySettlementService,
     private readonly settlementAllocationService: SettlementAllocationService,
     private readonly journalService: JournalService,
+    @Optional() private readonly dashboardCache?: DashboardCacheService,
   ) {}
+
+  private invalidateDashboard(tenantId: string): void {
+    this.dashboardCache?.invalidate(tenantId);
+  }
+
+  private async recordStatusHistory(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      orderId: string;
+      fromStatus: SalesOrderStatus | null;
+      toStatus: SalesOrderStatus;
+      userId?: string | null;
+      comment?: string | null;
+    },
+  ): Promise<void> {
+    if (typeof tx.orderStatusHistory?.create === 'function') {
+      await tx.orderStatusHistory.create({
+        data: {
+          tenantId: input.tenantId,
+          orderId: input.orderId,
+          fromStatus: input.fromStatus,
+          toStatus: input.toStatus,
+          userId: input.userId ?? null,
+          comment: input.comment ?? null,
+        },
+      });
+    }
+  }
+
+  private async getSalesSettings(tenantId: string) {
+    if (typeof this.prisma.company?.findUnique !== 'function') return {};
+    const company = await this.prisma.company.findUnique({
+      where: { id: tenantId },
+      select: { settings: true },
+    });
+    return readCompanySettings(company?.settings).sales ?? {};
+  }
+
+  private hasRoleSlug(roles: string[], slug: string): boolean {
+    const upper = slug.toUpperCase();
+    return (roles || []).some(
+      (r) => typeof r === 'string' && r.toUpperCase() === upper,
+    );
+  }
+
+  private isSellerOnly(roles: string[]): boolean {
+    if (!roles || roles.length === 0) return false;
+    if (
+      isAdmin(roles) ||
+      isManagerOrAbove(roles) ||
+      isWarehouseOrAbove(roles) ||
+      this.hasRoleSlug(roles, 'cashier') ||
+      this.hasRoleSlug(roles, 'accountant')
+    ) {
+      return false;
+    }
+    return (
+      this.hasRoleSlug(roles, 'seller') ||
+      this.hasRoleSlug(roles, 'sales_manager')
+    );
+  }
 
   // ─── NUMBER GENERATOR ──────────────────────────────────────────
 
@@ -158,6 +233,8 @@ export class SalesOrdersService {
           invoiceNumber: true,
           status: true,
           totalAmount: true,
+          paidAmount: true,
+          paymentStatus: true,
           totalCogs: true,
           grossProfit: true,
           createdAt: true,
@@ -168,6 +245,22 @@ export class SalesOrdersService {
           warehouse: true,
           product: true,
         },
+      },
+    };
+  }
+
+  private startOfTodayUtc(): Date {
+    const now = new Date();
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+  }
+
+  private buildOverdueWhere(): Prisma.SalesOrderWhereInput {
+    return {
+      deliveryDate: { lt: this.startOfTodayUtc() },
+      status: {
+        notIn: ORDER_TERMINAL_STATUSES as unknown as SalesOrderStatus[],
       },
     };
   }
@@ -195,16 +288,33 @@ export class SalesOrdersService {
       };
     });
 
-    const paid = Number(order.paidAmount);
-    const total = Number(order.totalAmount);
-    const paymentPercent =
-      total > 0 ? Math.round((paid / total) * 100 * 100) / 100 : 0;
+    // Single source of truth for payment, shipping, and delivery status (TZ §3, §5, §6.3)
+    const paymentMetrics = computeOrderPaymentMetrics({
+      totalAmount: order.totalAmount,
+      paidAmount: order.paidAmount,
+      currency: order.currency,
+    });
+    const shippingMetrics = computeOrderShippingMetrics(order.items);
+    const deliveryStatus = computeDeliveryOverdue(
+      order.deliveryDate,
+      order.status,
+    );
 
     return {
       ...order,
       items: itemsWithComputed,
-      remainingAmount: Math.max(0, total - paid),
-      paymentPercent,
+      paymentStatus: paymentMetrics.paymentStatus,
+      remainingAmount: paymentMetrics.remainingAmount,
+      debtAmount: paymentMetrics.debtAmount,
+      overpaidAmount: paymentMetrics.overpaidAmount,
+      paymentPercent: paymentMetrics.paymentPercent,
+      shippingStatus: shippingMetrics.shippingStatus,
+      totalQty: shippingMetrics.totalQty,
+      totalShippedQty: shippingMetrics.totalShippedQty,
+      remainingQty: shippingMetrics.remainingQty,
+      isOverdue: deliveryStatus.isOverdue,
+      daysOverdue: deliveryStatus.daysOverdue,
+      daysUntilDue: deliveryStatus.daysUntilDue,
       hasBelowCost,
       gateStatus: this.computeGateStatus(order),
     };
@@ -212,8 +322,21 @@ export class SalesOrdersService {
 
   // ─── LIST ──────────────────────────────────────────────────────
 
-  async findAll(tenantId: string, filters: FilterSalesOrdersDto) {
+  async findAll(
+    tenantId: string,
+    filters: FilterSalesOrdersDto,
+    userId?: string,
+    userRoles?: string[],
+  ) {
+    const andConditions: Prisma.SalesOrderWhereInput[] = [];
     const where: Prisma.SalesOrderWhereInput = { tenantId };
+
+    // TZ §13: seller-only users see only their own orders
+    if (userId && userRoles && this.isSellerOnly(userRoles)) {
+      andConditions.push({
+        OR: [{ assignedSellerId: userId }, { createdById: userId }],
+      });
+    }
 
     if (filters.search) {
       where.OR = [
@@ -223,13 +346,42 @@ export class SalesOrdersService {
             name: { contains: filters.search, mode: 'insensitive' },
           },
         },
+        {
+          counterparty: {
+            phone: { contains: filters.search, mode: 'insensitive' },
+          },
+        },
         { deliveryAddress: { contains: filters.search, mode: 'insensitive' } },
+        {
+          salesInvoices: {
+            some: {
+              invoiceNumber: { contains: filters.search, mode: 'insensitive' },
+            },
+          },
+        },
       ];
     }
     if (filters.counterpartyId) where.counterpartyId = filters.counterpartyId;
-    if (filters.status) where.status = filters.status;
+    if (filters.status) {
+      where.status = filters.status;
+    } else if (filters.statuses) {
+      const validStatuses = new Set<string>(Object.values(SalesOrderStatus));
+      const parsed = filters.statuses
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => validStatuses.has(s)) as SalesOrderStatus[];
+      if (parsed.length > 0) {
+        where.status = { in: parsed };
+      }
+    } else if (filters.activeOnly === 'true' || filters.activeOnly === '1') {
+      where.status = {
+        notIn: ORDER_INACTIVE_STATUSES as unknown as SalesOrderStatus[],
+      };
+    }
+
     if (filters.assignedSellerId)
       where.assignedSellerId = filters.assignedSellerId;
+    if (filters.currency) where.currency = filters.currency;
 
     if (filters.dateFrom || filters.dateTo) {
       where.orderDate = {};
@@ -244,6 +396,46 @@ export class SalesOrdersService {
         where.deliveryDate.lte = new Date(filters.deliveryDateTo);
     }
 
+    if (filters.overdue === 'true' || filters.overdue === '1' || filters.deliveryDue === 'overdue') {
+      andConditions.push(this.buildOverdueWhere());
+    } else if (filters.deliveryDue === 'today') {
+      const start = this.startOfTodayUtc();
+      const end = new Date(start.getTime() + 86_400_000);
+      andConditions.push({
+        deliveryDate: { gte: start, lt: end },
+        status: {
+          notIn: ORDER_TERMINAL_STATUSES as unknown as SalesOrderStatus[],
+        },
+      });
+    } else if (filters.deliveryDue === 'this_week') {
+      const start = this.startOfTodayUtc();
+      const end = new Date(start.getTime() + 7 * 86_400_000);
+      andConditions.push({
+        deliveryDate: { gte: start, lt: end },
+        status: {
+          notIn: ORDER_TERMINAL_STATUSES as unknown as SalesOrderStatus[],
+        },
+      });
+    }
+
+    if (filters.shippingStatus === 'SHIPPED') {
+      andConditions.push({
+        status: { in: [SalesOrderStatus.SHIPPED, SalesOrderStatus.COMPLETED] },
+      });
+    } else if (filters.shippingStatus === 'PARTIALLY_SHIPPED') {
+      andConditions.push({ status: SalesOrderStatus.PARTIALLY_SHIPPED });
+    } else if (filters.shippingStatus === 'NOT_SHIPPED') {
+      andConditions.push({
+        status: {
+          notIn: [
+            SalesOrderStatus.PARTIALLY_SHIPPED,
+            SalesOrderStatus.SHIPPED,
+            SalesOrderStatus.COMPLETED,
+          ],
+        },
+      });
+    }
+
     if (filters.productId) {
       where.items = { some: { productId: filters.productId } };
     }
@@ -253,11 +445,20 @@ export class SalesOrdersService {
     const totalAmountField = this.prisma.salesOrder.fields.totalAmount;
     if (filters.paymentStatus === 'PAID') {
       where.totalAmount = { gt: 0 };
-      where.paidAmount = { gte: totalAmountField };
+      where.paidAmount = { equals: totalAmountField };
+    } else if (filters.paymentStatus === 'OVERPAID') {
+      where.paidAmount = { gt: totalAmountField };
     } else if (filters.paymentStatus === 'PARTIALLY_PAID') {
       where.paidAmount = { gt: 0, lt: totalAmountField };
     } else if (filters.paymentStatus === 'UNPAID') {
       where.paidAmount = 0;
+    } else if (filters.paymentStatus === 'PENDING') {
+      andConditions.push({ status: { not: SalesOrderStatus.CANCELLED } });
+      where.paidAmount = { lt: totalAmountField };
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     const orders = await this.prisma.salesOrder.findMany({
@@ -310,30 +511,90 @@ export class SalesOrdersService {
   }
 
   async getStats(tenantId: string) {
-    const [byStatus, financials] = await Promise.all([
-      this.prisma.salesOrder.groupBy({
-        by: ['status'],
-        where: { tenantId },
-        _count: { _all: true },
-      }),
-      this.prisma.salesOrder.aggregate({
-        where: { tenantId, status: { not: SalesOrderStatus.CANCELLED } },
-        _sum: { totalAmount: true, paidAmount: true },
-      }),
-    ]);
+    const totalAmountField = this.prisma.salesOrder.fields.totalAmount;
+    const [byStatus, financialsByCurrency, overdueCount, pendingRows] =
+      await Promise.all([
+        this.prisma.salesOrder.groupBy({
+          by: ['status'],
+          where: { tenantId },
+          _count: { _all: true },
+        }),
+        this.prisma.salesOrder.groupBy({
+          by: ['currency'],
+          where: { tenantId, status: { not: SalesOrderStatus.CANCELLED } },
+          _sum: { totalAmount: true, paidAmount: true },
+          _count: { _all: true },
+          orderBy: { currency: 'asc' },
+        }),
+        this.prisma.salesOrder.count({
+          where: { tenantId, ...this.buildOverdueWhere() },
+        }),
+        this.prisma.salesOrder.groupBy({
+          by: ['currency'],
+          where: {
+            tenantId,
+            status: { not: SalesOrderStatus.CANCELLED },
+            paidAmount: { lt: totalAmountField },
+          },
+          _sum: { totalAmount: true, paidAmount: true },
+          _count: { _all: true },
+          orderBy: { currency: 'asc' },
+        }),
+      ]);
 
     const counts = new Map(
-      byStatus.map((row) => [row.status, row._count._all]),
+      byStatus
+        .filter((row) => row.status !== undefined)
+        .map((row) => [row.status, row._count?._all ?? 0]),
     );
     const count = (...statuses: SalesOrderStatus[]) =>
       statuses.reduce((sum, status) => sum + (counts.get(status) ?? 0), 0);
     const S = SalesOrderStatus;
     const finished: SalesOrderStatus[] = [S.SHIPPED, S.COMPLETED, S.CANCELLED];
 
-    const totalOrdersAmount = Number(financials._sum.totalAmount ?? 0);
-    const totalCollectedAmount = Number(financials._sum.paidAmount ?? 0);
+    // Keep totals separated by currency (TZ §6.1, §6.3, ADR 0023).
+    const totalsByCurrency = financialsByCurrency
+      .filter((row) => typeof row.currency === 'string')
+      .map((row) => {
+        const totalAmount = Number(row._sum?.totalAmount ?? 0);
+        const paidAmount = Number(row._sum?.paidAmount ?? 0);
+        return {
+          currency: row.currency,
+          count: row._count?._all ?? 0,
+          totalAmount,
+          paidAmount,
+          remainingAmount: Math.max(0, totalAmount - paidAmount),
+        };
+      });
+
+    const pendingPaymentByCurrency = pendingRows
+      .filter((row) => typeof row.currency === 'string')
+      .map((row) => {
+        const totalAmount = Number(row._sum?.totalAmount ?? 0);
+        const paidAmount = Number(row._sum?.paidAmount ?? 0);
+        return {
+          currency: row.currency,
+          count: row._count?._all ?? 0,
+          remainingAmount: Math.max(0, totalAmount - paidAmount),
+        };
+      });
+
+    const pendingPaymentCount = pendingPaymentByCurrency.reduce(
+      (sum, row) => sum + row.count,
+      0,
+    );
+
+    const totalOrdersAmount = totalsByCurrency.reduce(
+      (sum, row) => sum + row.totalAmount,
+      0,
+    );
+    const totalCollectedAmount = totalsByCurrency.reduce(
+      (sum, row) => sum + row.paidAmount,
+      0,
+    );
 
     return {
+      draft: count(S.DRAFT),
       new: count(S.NEW),
       pendingApproval: count(S.PENDING_APPROVAL),
       approved: count(S.APPROVED),
@@ -349,11 +610,16 @@ export class SalesOrdersService {
       readyToShip: count(S.READY_TO_SHIP, S.READY_FOR_SHIPMENT),
       partiallyShipped: count(S.PARTIALLY_SHIPPED),
       shipped: count(S.SHIPPED),
+      delivered: count(S.DELIVERED),
       completed: count(S.COMPLETED),
       cancelled: count(S.CANCELLED),
       activeOrders: count(
         ...Object.values(S).filter((status) => !finished.includes(status)),
       ),
+      overdueCount,
+      pendingPaymentCount,
+      pendingPaymentByCurrency,
+      totalsByCurrency,
       totalOrdersAmount,
       totalCollectedAmount,
       outstandingAmount: Math.max(0, totalOrdersAmount - totalCollectedAmount),
@@ -373,21 +639,48 @@ export class SalesOrdersService {
     });
     if (!order) throw new NotFoundException('Buyurtma topilmadi');
 
-    const auditLogs = await this.prisma.auditLog.findMany({
-      where: {
-        tenantId,
-        entityType: 'SalesOrder',
-        entityId: id,
-      },
-      include: {
-        user: { select: { id: true, firstName: true, lastName: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [auditLogs, statusHistory, cpBalances] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where: {
+          tenantId,
+          entityType: 'SalesOrder',
+          entityId: id,
+        },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      typeof this.prisma.orderStatusHistory?.findMany === 'function'
+        ? this.prisma.orderStatusHistory.findMany({
+            where: { tenantId, orderId: id },
+            include: {
+              user: { select: { id: true, firstName: true, lastName: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
+      typeof this.prisma.counterpartyBalance?.findMany === 'function'
+        ? this.prisma.counterpartyBalance.findMany({
+            where: { tenantId, counterpartyId: order.counterpartyId },
+            select: {
+              currency: true,
+              customerDebt: true,
+              supplierDebt: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
     return {
       ...this.enrichOrder(order),
       auditLogs,
+      statusHistory,
+      counterpartyBalancesByCurrency: (cpBalances ?? []).map((b) => ({
+        currency: b.currency,
+        customerDebt: Number(b.customerDebt ?? 0),
+        supplierDebt: Number(b.supplierDebt ?? 0),
+      })),
     };
   }
 
@@ -564,11 +857,14 @@ export class SalesOrdersService {
 
     const { subtotalAmount, discountAmount, vatAmount, totalAmount } = totals;
 
-    // If below cost and not manager, enforce PENDING_APPROVAL
+    // If caller explicitly requests DRAFT, keep as DRAFT without reserving stock (TZ §4.1).
+    // Otherwise, below-cost orders by non-managers go to PENDING_APPROVAL.
     const initialStatus =
-      isAnyBelowCost && !isManagerOrAbove(userRoles)
-        ? SalesOrderStatus.PENDING_APPROVAL
-        : SalesOrderStatus.NEW;
+      dto.status === 'DRAFT'
+        ? SalesOrderStatus.DRAFT
+        : isAnyBelowCost && !isManagerOrAbove(userRoles)
+          ? SalesOrderStatus.PENDING_APPROVAL
+          : SalesOrderStatus.NEW;
 
     const order = await this.prisma.salesOrder.create({
       data: {
@@ -617,9 +913,21 @@ export class SalesOrdersService {
         },
       },
     });
+    await this.recordStatusHistory(this.prisma, {
+      tenantId,
+      orderId: order.id,
+      fromStatus: null,
+      toStatus: initialStatus,
+      userId,
+      comment: dto.comment || null,
+    });
 
-    // Auto-reserve stock in the order's designated warehouse (ADR 0018)
-    if (order.items && order.items.length > 0) {
+    // Auto-reserve stock in the order's designated warehouse (skip for DRAFT, TZ §4.1)
+    if (
+      initialStatus !== SalesOrderStatus.DRAFT &&
+      order.items &&
+      order.items.length > 0
+    ) {
       await this.stockReservationService.reserveStockForOrder(
         tenantId,
         order.id,
@@ -856,11 +1164,12 @@ export class SalesOrdersService {
 
   private assertOrderEditable(status: SalesOrderStatus) {
     if (
+      status !== SalesOrderStatus.DRAFT &&
       status !== SalesOrderStatus.NEW &&
       status !== SalesOrderStatus.PENDING_APPROVAL
     ) {
       throw new BadRequestException(
-        "Faqat 'Yangi' yoki 'Tasdiqlashda' statusidagi buyurtmani tahrirlash mumkin",
+        "Faqat 'Qoralama', 'Yangi' yoki 'Tasdiqlashda' statusidagi buyurtmani tahrirlash mumkin",
       );
     }
   }
@@ -963,26 +1272,34 @@ export class SalesOrdersService {
 
     switch (action) {
       case 'SUBMIT': {
-        if (order.status !== SalesOrderStatus.NEW) {
+        if (
+          order.status !== SalesOrderStatus.DRAFT &&
+          order.status !== SalesOrderStatus.NEW
+        ) {
           throw new BadRequestException(
-            "Faqat 'Yangi buyurtma' statusidagi buyurtmani topshirish mumkin",
+            "Faqat 'Qoralama' yoki 'Yangi buyurtma' statusidagi buyurtmani topshirish mumkin",
           );
         }
-        newStatus = SalesOrderStatus.PENDING_APPROVAL;
+        newStatus =
+          order.status === SalesOrderStatus.DRAFT
+            ? SalesOrderStatus.NEW
+            : SalesOrderStatus.PENDING_APPROVAL;
         break;
       }
       case 'APPROVE': {
-        if (!isManagerOrAbove(userRoles)) {
+        const salesSettings = await this.getSalesSettings(tenantId);
+        if (!isManagerOrAbove(userRoles) && !salesSettings.allowSellerApproveOrder) {
           throw new ForbiddenException(
             'Tasdiqlash uchun menejer yoki admin roli talab qilinadi',
           );
         }
         if (
+          order.status !== SalesOrderStatus.DRAFT &&
           order.status !== SalesOrderStatus.PENDING_APPROVAL &&
           order.status !== SalesOrderStatus.NEW
         ) {
           throw new BadRequestException(
-            "Faqat 'Yangi' yoki 'Tasdiqlashda' statusidagi buyurtmani tasdiqlash mumkin",
+            "Faqat 'Qoralama', 'Yangi' yoki 'Tasdiqlashda' statusidagi buyurtmani tasdiqlash mumkin",
           );
         }
         newStatus = SalesOrderStatus.APPROVED;
@@ -1108,6 +1425,15 @@ export class SalesOrdersService {
         data: { status: finalStatus },
       });
 
+      await this.recordStatusHistory(tx, {
+        tenantId,
+        orderId: id,
+        fromStatus: oldStatus,
+        toStatus: finalStatus,
+        userId,
+        comment: comment ?? null,
+      });
+
       await tx.auditLog.create({
         data: {
           tenantId,
@@ -1121,6 +1447,7 @@ export class SalesOrdersService {
       });
     });
 
+    this.invalidateDashboard(tenantId);
     return this.findOne(tenantId, id);
   }
 
@@ -1155,7 +1482,7 @@ export class SalesOrdersService {
 
     // 2. If target status is CANCELLED -> execute cancel flow
     if (newStatus === SalesOrderStatus.CANCELLED) {
-      await this._handleCancel(order, userId, tenantId, userRoles);
+      await this._handleCancel(order, userId, tenantId, userRoles, comment);
       return this.findOne(tenantId, id);
     }
 
@@ -1174,43 +1501,71 @@ export class SalesOrdersService {
       }
     }
 
-    // 4. Ensure valid state progression
-    const validTransitions: Record<string, string[]> = {
-      NEW: ['ACCEPTED', 'PROCESSING', 'PENDING_APPROVAL', 'CANCELLED'],
-      PENDING_APPROVAL: ['APPROVED', 'ACCEPTED', 'NEW', 'CANCELLED'],
-      APPROVED: [
-        'ACCEPTED',
-        'PROCESSING',
-        'READY_FOR_SHIPMENT',
-        'READY_TO_SHIP',
-        'SENT_TO_PRODUCTION',
-        'CANCELLED',
-      ],
-      ACCEPTED: [
-        'PROCESSING',
-        'READY_FOR_SHIPMENT',
-        'READY_TO_SHIP',
-        'CANCELLED',
-      ],
-      PROCESSING: ['READY_FOR_SHIPMENT', 'READY_TO_SHIP', 'CANCELLED'],
-      READY_FOR_SHIPMENT: ['SHIPPED', 'CANCELLED'],
-      READY_TO_SHIP: ['SHIPPED', 'CANCELLED'],
-    };
+    // 4. Validate against canonical transition matrix (TZ §4.2 & §14)
+    const rule = findTransitionRule(order.status, newStatus);
+    if (!isAdmin(userRoles)) {
+      if (!rule) {
+        throw new BadRequestException(
+          `"${order.status}" holatidan "${newStatus}" holatiga o‘tkazish mumkin emas`,
+        );
+      }
+      if (rule.minRole === 'ADMIN') {
+        throw new ForbiddenException(
+          'Bu o‘tish faqat tizim administratori uchun ruxsat etilgan',
+        );
+      }
+      if (rule.minRole === 'MANAGER' && !isManagerOrAbove(userRoles)) {
+        throw new ForbiddenException(
+          'Bu o‘tish uchun menejer yoki admin roli talab qilinadi',
+        );
+      }
+      if (rule.minRole === 'WAREHOUSE' && !isWarehouseOrAbove(userRoles)) {
+        throw new ForbiddenException(
+          'Bu o‘tish uchun omborchi yoki admin roli talab qilinadi',
+        );
+      }
+    }
 
-    const allowed = validTransitions[order.status] || [];
-    if (!isAdmin(userRoles) && !allowed.includes(newStatus)) {
+    // Backward transitions always require a reason (TZ §4.2).
+    if (rule?.requiresReason && (!comment || !comment.trim())) {
       throw new BadRequestException(
-        `"${order.status}" holatidan "${newStatus}" holatiga o‘tkazish mumkin emas`,
+        'Orqaga qaytarish yoki bekor qilish uchun sabab (izoh) kiritish majburiy',
       );
+    }
+
+    // Optional auto-close on DELIVERED when fully paid (TZ §4.2).
+    let effectiveNewStatus = newStatus as SalesOrderStatus;
+    if (newStatus === SalesOrderStatus.DELIVERED) {
+      const salesSettings = await this.getSalesSettings(tenantId);
+      const pm = computeOrderPaymentMetrics({
+        totalAmount: order.totalAmount,
+        paidAmount: order.paidAmount,
+        currency: order.currency,
+      });
+      if (
+        salesSettings.autoCloseOnDeliveredAndPaid &&
+        (pm.paymentStatus === 'PAID' || pm.paymentStatus === 'OVERPAID')
+      ) {
+        effectiveNewStatus = SalesOrderStatus.COMPLETED;
+      }
     }
 
     await this.prisma.$transaction(async (tx) => {
       await tx.salesOrder.update({
         where: { tenantId, id },
         data: {
-          status: newStatus as SalesOrderStatus,
+          status: effectiveNewStatus,
           ...(warehouseId ? { warehouseId } : {}),
         },
+      });
+
+      await this.recordStatusHistory(tx, {
+        tenantId,
+        orderId: id,
+        fromStatus: order.status,
+        toStatus: effectiveNewStatus,
+        userId,
+        comment: comment ?? null,
       });
 
       await tx.auditLog.create({
@@ -1221,11 +1576,12 @@ export class SalesOrdersService {
           entityId: id,
           action: 'UPDATE',
           oldValue: { status: order.status },
-          newValue: { status: newStatus, comment },
+          newValue: { status: effectiveNewStatus, comment },
         },
       });
     });
 
+    this.invalidateDashboard(tenantId);
     return this.findOne(tenantId, id);
   }
 
@@ -1238,8 +1594,10 @@ export class SalesOrdersService {
     userId: string,
     tenantId: string,
     userRoles: string[],
+    reason?: string,
   ) {
     const cancelableBySellerStatuses: SalesOrderStatus[] = [
+      SalesOrderStatus.DRAFT,
       SalesOrderStatus.NEW,
       SalesOrderStatus.PENDING_APPROVAL,
     ];
@@ -1311,7 +1669,19 @@ export class SalesOrdersService {
 
       await tx.salesOrder.update({
         where: { tenantId, id: order.id },
-        data: { status: SalesOrderStatus.CANCELLED },
+        data: {
+          status: SalesOrderStatus.CANCELLED,
+          ...(reason ? { cancelReason: reason } : {}),
+        },
+      });
+
+      await this.recordStatusHistory(tx, {
+        tenantId,
+        orderId: order.id,
+        fromStatus: order.status,
+        toStatus: SalesOrderStatus.CANCELLED,
+        userId,
+        comment: reason ?? null,
       });
 
       await tx.auditLog.create({
@@ -1322,13 +1692,305 @@ export class SalesOrdersService {
           entityId: order.id,
           action: 'UPDATE',
           oldValue: { status: order.status },
-          newValue: { status: SalesOrderStatus.CANCELLED },
+          newValue: { status: SalesOrderStatus.CANCELLED, reason },
         },
       });
     });
+
+    this.invalidateDashboard(tenantId);
   }
 
-  // ─── CONFIRM DELIVERY (SHIPPED → COMPLETED) ──────────────────
+  // ─── CANCEL WITH MANDATORY REASON & PAYMENT CHOICE (TZ §10) ──
+
+  async cancelOrder(
+    tenantId: string,
+    userId: string,
+    id: string,
+    userRoles: string[],
+    input: {
+      reason: string;
+      paymentAction?: 'KEEP_ADVANCE' | 'REFUND';
+      refundCashAccountId?: string;
+    },
+  ) {
+    if (!input.reason || !input.reason.trim()) {
+      throw new BadRequestException(
+        'Buyurtmani bekor qilish sababi majburiy',
+      );
+    }
+
+    const order = await this.prisma.salesOrder.findFirst({
+      where: { id, tenantId },
+      include: {
+        items: true,
+        payments: { where: { cancelledAt: null } },
+      },
+    });
+    if (!order) throw new NotFoundException('Buyurtma topilmadi');
+
+    if (
+      order.status === SalesOrderStatus.SHIPPED ||
+      order.status === SalesOrderStatus.DELIVERED ||
+      order.status === SalesOrderStatus.COMPLETED ||
+      order.status === SalesOrderStatus.CANCELLED
+    ) {
+      throw new BadRequestException(
+        'Jo‘natilgan yoki yopilgan buyurtmani bekor qilib bo‘lmaydi. Mijozdan qaytarish bo‘limidan foydalaning.',
+      );
+    }
+
+    const paidAmount = Number(order.paidAmount || 0);
+    if (paidAmount > 0 && !input.paymentAction) {
+      throw new BadRequestException(
+        'Buyurtma bo‘yicha to‘lov olingan: avansni mijoz hisobida qoldirish (KEEP_ADVANCE) yoki qaytarish (REFUND) variantini tanlang',
+      );
+    }
+
+    if (paidAmount > 0 && input.paymentAction === 'REFUND') {
+      if (!input.refundCashAccountId) {
+        throw new BadRequestException(
+          'Pulni qaytarish uchun kassa yoki bank hisobini tanlang',
+        );
+      }
+      const cashAccount = await this.prisma.cashAccount.findFirst({
+        where: {
+          id: input.refundCashAccountId,
+          tenantId,
+          isActive: true,
+        },
+      });
+      if (!cashAccount) {
+        throw new NotFoundException('Qaytarish kassasi/hisobi topilmadi');
+      }
+      if (cashAccount.currency !== order.currency) {
+        throw new BadRequestException(
+          `Qaytarish hisobi valyutasi buyurtma valyutasi (${order.currency}) bilan bir xil bo‘lishi kerak`,
+        );
+      }
+      if (Number(cashAccount.balance) < paidAmount) {
+        throw new BadRequestException(
+          'Kassada pulni qaytarish uchun yetarli qoldiq mavjud emas',
+        );
+      }
+
+      await this.prisma.$transaction(async (tx) => {
+        await this.stockReservationService.releaseOrderReservations(
+          tenantId,
+          order.id,
+          tx,
+        );
+
+        await tx.cashAccount.update({
+          where: { tenantId, id: cashAccount.id },
+          data: { balance: { decrement: paidAmount } },
+        });
+
+        const refundDocNumber = await nextDocumentNumber(
+          tx,
+          tenantId,
+          'PAYMENT',
+        );
+        const refundTx = await tx.financeTransaction.create({
+          data: {
+            tenantId,
+            direction: 'EXPENSE',
+            accountId: cashAccount.id,
+            counterpartyId: order.counterpartyId,
+            settlementSide: CounterpartySettlementSide.CUSTOMER,
+            amount: paidAmount,
+            currency: order.currency,
+            exchangeRate: Number(order.exchangeRate || 1),
+            comment: `Buyurtma ${order.orderNumber} bekor qilingani sababli qaytarildi: ${input.reason.trim()}`,
+            docNumber: refundDocNumber,
+            sourceDocType: 'ORDER_REFUND',
+            sourceDocId: order.id,
+            createdById: userId,
+          },
+        });
+
+        await this.settlementService.recordMovement(tx, {
+          tenantId,
+          counterpartyId: order.counterpartyId,
+          currency: order.currency,
+          side: CounterpartySettlementSide.CUSTOMER,
+          amount: paidAmount,
+          entryType: 'ORDER_REFUND',
+          effectiveAt: new Date(),
+          sourceDocType: 'FinanceTransaction',
+          sourceDocId: refundTx.id,
+          idempotencyKey: `FinanceTransaction:${refundTx.id}:SETTLEMENT`,
+        });
+
+        await tx.payment.updateMany({
+          where: { tenantId, orderId: order.id, cancelledAt: null },
+          data: { cancelledAt: new Date() },
+        });
+
+        await tx.salesOrder.update({
+          where: { tenantId, id: order.id },
+          data: {
+            status: SalesOrderStatus.CANCELLED,
+            cancelReason: input.reason.trim(),
+            paidAmount: 0,
+          },
+        });
+
+        await this.recordStatusHistory(tx, {
+          tenantId,
+          orderId: order.id,
+          fromStatus: order.status,
+          toStatus: SalesOrderStatus.CANCELLED,
+          userId,
+          comment: `${input.reason.trim()} (pul qaytarildi: ${refundDocNumber})`,
+        });
+
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            userId,
+            entityType: 'SalesOrder',
+            entityId: order.id,
+            action: 'UPDATE',
+            oldValue: { status: order.status, paidAmount },
+            newValue: {
+              status: SalesOrderStatus.CANCELLED,
+              reason: input.reason.trim(),
+              paymentAction: 'REFUND',
+              refundTransactionId: refundTx.id,
+            },
+          },
+        });
+      });
+
+      this.invalidateDashboard(tenantId);
+      return this.findOne(tenantId, id);
+    }
+
+    // Standard cancel (or KEEP_ADVANCE: payments stay intact as customer advance)
+    await this._handleCancel(
+      order,
+      userId,
+      tenantId,
+      userRoles,
+      input.paymentAction === 'KEEP_ADVANCE'
+        ? `${input.reason.trim()} (avans mijoz hisobida qoldirildi)`
+        : input.reason.trim(),
+    );
+
+    return this.findOne(tenantId, id);
+  }
+
+  // ─── DUPLICATE ORDER (TZ §6.3 "..." menu) ────────────────────
+
+  async duplicateOrder(
+    tenantId: string,
+    userId: string,
+    userRoles: string[],
+    id: string,
+  ) {
+    const source = await this.prisma.salesOrder.findFirst({
+      where: { id, tenantId },
+      include: { items: true },
+    });
+    if (!source) throw new NotFoundException('Buyurtma topilmadi');
+    if (!source.warehouseId) {
+      throw new BadRequestException('Buyurtma uchun ombor ko‘rsatilmagan');
+    }
+
+    return this.create(tenantId, userId, userRoles, {
+      counterpartyId: source.counterpartyId,
+      warehouseId: source.warehouseId,
+      currency: source.currency,
+      exchangeRate:
+        source.currency === LEDGER_CURRENCY
+          ? 1
+          : Number(source.exchangeRate || 1),
+      paymentCondition: source.paymentCondition,
+      requiredPaymentPercent: source.requiredPaymentPercent
+        ? Number(source.requiredPaymentPercent)
+        : undefined,
+      deliveryAddress: source.deliveryAddress ?? undefined,
+      comment: source.comment ?? undefined,
+      assignedSellerId: source.assignedSellerId ?? undefined,
+      priceListId: source.priceListId ?? undefined,
+      additionalChargeAmount: Number(source.additionalChargeAmount || 0),
+      additionalChargeVatRate: Number(source.additionalChargeVatRate || 12),
+      status: 'DRAFT',
+      items: source.items.map((item) => ({
+        productId: item.productId,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        discount: Number(item.discount || 0),
+        vatRate: Number(item.vatRate || 0),
+      })),
+    });
+  }
+
+  // ─── CONFIRM DELIVERY (SHIPPED → DELIVERED / COMPLETED) ──────
+
+  async deliverOrder(
+    tenantId: string,
+    userId: string,
+    id: string,
+    userRoles: string[],
+    comment?: string,
+  ) {
+    if (!isManagerOrAbove(userRoles)) {
+      throw new ForbiddenException(
+        'Yetkazilgan deb belgilash uchun menejer yoki admin roli talab qilinadi',
+      );
+    }
+    const order = await this.prisma.salesOrder.findFirst({
+      where: { id, tenantId },
+    });
+    if (!order) throw new NotFoundException('Buyurtma topilmadi');
+    if (order.status !== SalesOrderStatus.SHIPPED) {
+      throw new BadRequestException(
+        "Faqat 'Jo‘natilgan' statusidagi buyurtmani yetkazilgan deb belgilash mumkin",
+      );
+    }
+
+    const salesSettings = await this.getSalesSettings(tenantId);
+    const pm = computeOrderPaymentMetrics({
+      totalAmount: order.totalAmount,
+      paidAmount: order.paidAmount,
+      currency: order.currency,
+    });
+    const nextStatus =
+      salesSettings.autoCloseOnDeliveredAndPaid &&
+      (pm.paymentStatus === 'PAID' || pm.paymentStatus === 'OVERPAID')
+        ? SalesOrderStatus.COMPLETED
+        : SalesOrderStatus.DELIVERED;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.salesOrder.update({
+        where: { tenantId, id },
+        data: { status: nextStatus },
+      });
+      await this.recordStatusHistory(tx, {
+        tenantId,
+        orderId: id,
+        fromStatus: SalesOrderStatus.SHIPPED,
+        toStatus: nextStatus,
+        userId,
+        comment: comment ?? null,
+      });
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId,
+          entityType: 'SalesOrder',
+          entityId: id,
+          action: 'UPDATE',
+          oldValue: { status: SalesOrderStatus.SHIPPED },
+          newValue: { status: nextStatus, comment },
+        },
+      });
+    });
+
+    this.invalidateDashboard(tenantId);
+    return this.findOne(tenantId, id);
+  }
 
   async completeOrder(
     tenantId: string,
@@ -1345,9 +2007,12 @@ export class SalesOrdersService {
       where: { id, tenantId },
     });
     if (!order) throw new NotFoundException('Buyurtma topilmadi');
-    if (order.status !== SalesOrderStatus.SHIPPED) {
+    if (
+      order.status !== SalesOrderStatus.SHIPPED &&
+      order.status !== SalesOrderStatus.DELIVERED
+    ) {
       throw new BadRequestException(
-        "Faqat 'Jo'natildi' statusidagi buyurtmani yakunlash mumkin",
+        "Faqat 'Jo'natildi' yoki 'Yetkazilgan' statusidagi buyurtmani yakunlash mumkin",
       );
     }
 
@@ -1356,6 +2021,13 @@ export class SalesOrdersService {
         where: { tenantId, id },
         data: { status: SalesOrderStatus.COMPLETED },
       });
+      await this.recordStatusHistory(tx, {
+        tenantId,
+        orderId: id,
+        fromStatus: order.status,
+        toStatus: SalesOrderStatus.COMPLETED,
+        userId,
+      });
       await tx.auditLog.create({
         data: {
           tenantId,
@@ -1363,50 +2035,144 @@ export class SalesOrdersService {
           entityType: 'SalesOrder',
           entityId: id,
           action: 'UPDATE',
-          oldValue: { status: SalesOrderStatus.SHIPPED },
+          oldValue: { status: order.status },
           newValue: { status: SalesOrderStatus.COMPLETED },
         },
       });
     });
 
+    this.invalidateDashboard(tenantId);
     return this.findOne(tenantId, id);
   }
 
-  // ─── PAYMENT INTEGRATION ──────────────────────────────────────
+  // ─── PAYMENT INTEGRATION (SINGLE SOURCE OF TRUTH) ────────────
 
-  async onPaymentRegistered(tenantId: string, userId: string, orderId: string) {
-    const order = await this.prisma.salesOrder.findFirst({
-      where: { id: orderId, tenantId },
-    });
-    if (!order) return;
+  /**
+   * Recalculates a SalesOrder's paidAmount from ALL effective (non-cancelled)
+   * payments linked to the order OR to sales invoices generated from it,
+   * deduplicated by payment ID (TZ §5.1–§5.3).
+   * Uses a row-level lock when executed inside a transaction to prevent races.
+   */
+  async recalculateOrderPayment(
+    tenantId: string,
+    orderId: string,
+    externalTx?: Prisma.TransactionClient,
+  ) {
+    const run = async (tx: Prisma.TransactionClient) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw(
+          Prisma.sql`
+            SELECT "id" FROM "sales_orders"
+            WHERE "id" = ${orderId} AND "tenant_id" = ${tenantId}
+            FOR UPDATE
+          `,
+        );
+      }
 
-    const agg = await this.prisma.payment.aggregate({
-      where: { tenantId, orderId },
-      _sum: { amount: true },
-    });
-    const newPaidAmount = Number(agg._sum.amount || 0);
+      const order = await tx.salesOrder.findFirst({
+        where: { id: orderId, tenantId },
+        include: {
+          payments: {
+            select: {
+              id: true,
+              amount: true,
+              currency: true,
+              exchangeRate: true,
+              appliedAmount: true,
+              cancelledAt: true,
+            },
+          },
+          salesInvoices: {
+            where: { status: { not: SalesDocStatus.CANCELLED } },
+            select: {
+              id: true,
+              payments: {
+                select: {
+                  id: true,
+                  amount: true,
+                  currency: true,
+                  exchangeRate: true,
+                  appliedAmount: true,
+                  cancelledAt: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!order) return null;
 
-    const updatedOrder = { ...order, paidAmount: newPaidAmount };
-    const gateSatisfied = this.isGateSatisfied(updatedOrder);
+      const orderPayments =
+        Array.isArray(order.payments) && order.payments.length > 0
+          ? order.payments
+          : typeof tx.payment?.findMany === 'function'
+            ? await tx.payment.findMany({
+                where: { tenantId, orderId },
+                select: {
+                  id: true,
+                  amount: true,
+                  currency: true,
+                  exchangeRate: true,
+                  appliedAmount: true,
+                  cancelledAt: true,
+                },
+              })
+            : [];
 
-    const dispatchableStatuses: SalesOrderStatus[] = [
-      SalesOrderStatus.READY,
-      SalesOrderStatus.AWAITING_PAYMENT,
-    ];
-    const shouldAutoTransitionToReady =
-      dispatchableStatuses.includes(order.status) && gateSatisfied;
+      const invoicePayments = (order.salesInvoices ?? []).flatMap(
+        (inv) => inv.payments ?? [],
+      );
 
-    const shouldTransitionToAwaiting =
-      order.status === SalesOrderStatus.READY &&
-      !gateSatisfied &&
-      order.paymentCondition !== PaymentCondition.CREDIT;
+      let newPaidAmount: number;
+      let skippedPayments: Array<{ id: string; reason: 'CANCELLED' | 'MISSING_RATE' }> = [];
 
-    await this.prisma.$transaction(async (tx) => {
+      if (orderPayments.length > 0 || invoicePayments.length > 0) {
+        const effective = sumOrderEffectivePayments({
+          orderCurrency: order.currency,
+          orderExchangeRate: order.exchangeRate,
+          orderPayments,
+          invoicePayments,
+        });
+        newPaidAmount = effective.paidAmount;
+        skippedPayments = effective.skippedPayments;
+      } else if (typeof tx.payment?.aggregate === 'function') {
+        const agg = await tx.payment.aggregate({
+          where: { tenantId, orderId, cancelledAt: null },
+          _sum: { amount: true },
+        });
+        newPaidAmount = Number(agg?._sum?.amount || 0);
+      } else {
+        newPaidAmount = 0;
+      }
+
+      const previousPaidAmount = Number(order.paidAmount || 0);
+      const metrics = computeOrderPaymentMetrics({
+        totalAmount: order.totalAmount,
+        paidAmount: newPaidAmount,
+        currency: order.currency,
+      });
+
+      const updatedOrder = { ...order, paidAmount: metrics.paidAmount };
+      const gateSatisfied = this.isGateSatisfied(updatedOrder);
+
+      const dispatchableStatuses: SalesOrderStatus[] = [
+        SalesOrderStatus.READY,
+        SalesOrderStatus.AWAITING_PAYMENT,
+      ];
+      const shouldAutoTransitionToReady =
+        dispatchableStatuses.includes(order.status) && gateSatisfied;
+
+      const shouldTransitionToAwaiting =
+        (order.status === SalesOrderStatus.READY ||
+          order.status === SalesOrderStatus.PAYMENT_CONFIRMED) &&
+        !gateSatisfied &&
+        order.paymentCondition !== PaymentCondition.CREDIT;
+
       if (shouldAutoTransitionToReady) {
         await tx.salesOrder.update({
           where: { tenantId, id: orderId },
           data: {
-            paidAmount: newPaidAmount,
+            paidAmount: metrics.paidAmount,
             status: SalesOrderStatus.PAYMENT_CONFIRMED,
           },
         });
@@ -1418,17 +2184,104 @@ export class SalesOrdersService {
         await tx.salesOrder.update({
           where: { tenantId, id: orderId },
           data: {
-            paidAmount: newPaidAmount,
+            paidAmount: metrics.paidAmount,
             status: SalesOrderStatus.AWAITING_PAYMENT,
           },
         });
       } else {
         await tx.salesOrder.update({
           where: { tenantId, id: orderId },
-          data: { paidAmount: newPaidAmount },
+          data: { paidAmount: metrics.paidAmount },
         });
       }
+
+      return {
+        orderId,
+        orderNumber: order.orderNumber,
+        currency: order.currency,
+        previousPaidAmount,
+        paidAmount: metrics.paidAmount,
+        paymentStatus: metrics.paymentStatus,
+        changed: Math.abs(previousPaidAmount - metrics.paidAmount) > 0.009,
+        skippedPayments,
+      };
+    };
+
+    return externalTx ? run(externalTx) : this.prisma.$transaction(run);
+  }
+
+  async recalculateAllOrdersPayments(tenantId: string) {
+    const orders = await this.prisma.salesOrder.findMany({
+      where: { tenantId },
+      select: { id: true, orderNumber: true },
+      orderBy: { createdAt: 'asc' },
     });
+
+    const fixed: Array<{
+      orderId: string;
+      orderNumber: string;
+      currency: string;
+      previousPaidAmount: number;
+      paidAmount: number;
+      paymentStatus: string;
+    }> = [];
+    const skipped: Array<{
+      orderId: string;
+      orderNumber: string;
+      reason: string;
+    }> = [];
+    let unchanged = 0;
+
+    for (const order of orders) {
+      const res = await this.recalculateOrderPayment(tenantId, order.id);
+      if (!res) continue;
+      if (res.skippedPayments.some((p) => p.reason === 'MISSING_RATE')) {
+        skipped.push({
+          orderId: res.orderId,
+          orderNumber: res.orderNumber,
+          reason: 'MISSING_RATE',
+        });
+      }
+      if (res.changed) {
+        fixed.push({
+          orderId: res.orderId,
+          orderNumber: res.orderNumber,
+          currency: res.currency,
+          previousPaidAmount: res.previousPaidAmount,
+          paidAmount: res.paidAmount,
+          paymentStatus: res.paymentStatus,
+        });
+        await this.prisma.auditLog.create({
+          data: {
+            tenantId,
+            entityType: 'SalesOrder',
+            entityId: res.orderId,
+            action: 'UPDATE',
+            oldValue: { paidAmount: res.previousPaidAmount },
+            newValue: {
+              source: 'RECONCILE_PAYMENT',
+              paidAmount: res.paidAmount,
+              paymentStatus: res.paymentStatus,
+            },
+          },
+        });
+      } else {
+        unchanged++;
+      }
+    }
+
+    return {
+      total: orders.length,
+      fixedCount: fixed.length,
+      unchangedCount: unchanged,
+      skippedCount: skipped.length,
+      fixed,
+      skipped,
+    };
+  }
+
+  async onPaymentRegistered(tenantId: string, _userId: string, orderId: string) {
+    await this.recalculateOrderPayment(tenantId, orderId);
   }
 
   // ─── PRODUCTION: update readyQty ─────────────────────────────
@@ -1828,12 +2681,16 @@ export class SalesOrdersService {
           counterpartyId: order.counterpartyId,
           salesOrderId: id,
           invoiceNumber,
+          ...(dto.dispatchDate ? { invoiceDate: new Date(dto.dispatchDate) } : {}),
           currency: order.currency,
           exchangeRate: order.exchangeRate,
           comment: `Buyurtma ${order.orderNumber} bo'yicha chiqim`,
           status: SalesDocStatus.DRAFT,
           paymentStatus: SalesPaymentStatus.UNPAID,
           returnStatus: SalesReturnStatus.NONE,
+          dispatchStatus: 'SHIPPED',
+          dispatchedAt: new Date(),
+          dispatchedById: userId,
           subtotalAmount: totals.subtotalAmount,
           discountAmount: totals.discountAmount,
           vatAmount: totals.vatAmount,
@@ -1858,7 +2715,7 @@ export class SalesOrdersService {
       let remainingOrderPayment = orderPaymentAllocation;
       if (remainingOrderPayment > 0) {
         const orderPayments = await tx.payment.findMany({
-          where: { tenantId, orderId: id },
+          where: { tenantId, orderId: id, cancelledAt: null },
           orderBy: { paymentDate: 'asc' },
           select: { id: true },
         });
@@ -2121,6 +2978,15 @@ export class SalesOrdersService {
         data: { status: nextStatus, warehouseId },
       });
 
+      await this.recordStatusHistory(tx, {
+        tenantId,
+        orderId: id,
+        fromStatus: order.status,
+        toStatus: nextStatus,
+        userId,
+        comment: `Jo'natish hujjati: ${invoiceNumber}`,
+      });
+
       await tx.auditLog.create({
         data: {
           tenantId,
@@ -2137,6 +3003,7 @@ export class SalesOrdersService {
         },
       });
 
+      this.invalidateDashboard(tenantId);
       return {
         order: await tx.salesOrder.findFirst({ where: { tenantId, id } }),
         invoice,

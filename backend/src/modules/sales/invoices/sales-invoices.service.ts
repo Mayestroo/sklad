@@ -17,6 +17,7 @@ import {
   SalesDocStatus,
   SalesPaymentStatus,
   SalesReturnStatus,
+  SalesDispatchStatus,
   SalesReturnDocStatus,
 } from '@prisma/client';
 import { nextDocumentNumber } from '../../../common/sequences/document-sequence';
@@ -71,6 +72,7 @@ export class SalesInvoicesService {
       status,
       paymentStatus,
       returnStatus,
+      dispatchStatus,
       currency,
       dateFrom,
       dateTo,
@@ -93,6 +95,8 @@ export class SalesInvoicesService {
     if (paymentStatus)
       where.paymentStatus = paymentStatus as SalesPaymentStatus;
     if (returnStatus) where.returnStatus = returnStatus as SalesReturnStatus;
+    if (dispatchStatus)
+      where.dispatchStatus = dispatchStatus as SalesDispatchStatus;
     if (currency) where.currency = currency;
     if (dateFrom || dateTo) {
       where.invoiceDate = {};
@@ -119,6 +123,9 @@ export class SalesInvoicesService {
               select: { id: true, firstName: true, lastName: true },
             },
             postedBy: { select: { id: true, firstName: true, lastName: true } },
+            dispatchedBy: {
+              select: { id: true, firstName: true, lastName: true },
+            },
             items: { include: { product: true } },
             returns: true,
           },
@@ -137,6 +144,9 @@ export class SalesInvoicesService {
         warehouse: true,
         createdBy: { select: { id: true, firstName: true, lastName: true } },
         postedBy: { select: { id: true, firstName: true, lastName: true } },
+        dispatchedBy: {
+          select: { id: true, firstName: true, lastName: true },
+        },
         items: { include: { product: true } },
         payments: true,
         returns: { include: { items: { include: { product: true } } } },
@@ -872,6 +882,9 @@ export class SalesInvoicesService {
           grossProfit: 0,
           postedById: null,
           postedAt: null,
+          dispatchStatus: SalesDispatchStatus.NOT_SHIPPED,
+          dispatchedById: null,
+          dispatchedAt: null,
         },
         include: {
           counterparty: true,
@@ -879,6 +892,63 @@ export class SalesInvoicesService {
           items: { include: { product: true } },
         },
       });
+    });
+  }
+
+  // ─── WAREHOUSE DISPATCH STATUS ────────────────────────────────
+
+  async updateDispatchStatus(
+    tenantId: string,
+    userId: string,
+    id: string,
+    dispatchStatus: 'NOT_SHIPPED' | 'SHIPPED',
+  ) {
+    const invoice = await this.prisma.salesInvoice.findFirst({
+      where: { id, tenantId },
+    });
+    if (!invoice) throw new NotFoundException('Sotuv hujjati topilmadi');
+    if (invoice.status !== SalesDocStatus.POSTED) {
+      throw new BadRequestException(
+        "Faqat tasdiqlangan (o'tkazilgan) sotuv hujjatini ombordan chiqdi deb belgilash mumkin",
+      );
+    }
+
+    const nextStatus = dispatchStatus as SalesDispatchStatus;
+    const isShipped = nextStatus === SalesDispatchStatus.SHIPPED;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.salesInvoice.update({
+        where: { tenantId, id },
+        data: {
+          dispatchStatus: nextStatus,
+          dispatchedAt: isShipped ? new Date() : null,
+          dispatchedById: isShipped ? userId : null,
+        },
+        include: {
+          counterparty: true,
+          warehouse: true,
+          createdBy: { select: { id: true, firstName: true, lastName: true } },
+          postedBy: { select: { id: true, firstName: true, lastName: true } },
+          dispatchedBy: {
+            select: { id: true, firstName: true, lastName: true },
+          },
+          items: { include: { product: true } },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId,
+          entityType: 'SalesInvoice',
+          entityId: id,
+          action: 'UPDATE',
+          oldValue: { dispatchStatus: invoice.dispatchStatus },
+          newValue: { dispatchStatus: nextStatus },
+        },
+      });
+
+      return updated;
     });
   }
 

@@ -115,6 +115,25 @@ export interface CostCardInput {
 }
 
 /**
+ * The card cost of one base unit in its OWN native currency (NEVER converted).
+ * If a card has no price, returns unitCost 0 and hasPrice false.
+ */
+export function cardNativeUnitCost(card: CostCardInput | null | undefined): {
+  unitCost: number;
+  currency: 'UZS' | 'USD' | null;
+  hasPrice: boolean;
+} {
+  const cost = Number(card?.costPrice);
+  const rawCurrency = card?.costPriceCurrency;
+  const currency: 'UZS' | 'USD' | null =
+    rawCurrency === 'USD' ? 'USD' : rawCurrency === 'UZS' ? 'UZS' : null;
+  if (!card || !Number.isFinite(cost) || cost <= 0) {
+    return { unitCost: 0, currency, hasPrice: false };
+  }
+  return { unitCost: cost, currency: currency ?? 'UZS', hasPrice: true };
+}
+
+/**
  * The card cost of one base unit in UZS. A card without a price gives 0
  * (TZ 4.3: "narx yo'q" is 0 with a warning, never "—"); `hasPrice` tells the
  * two apart. A USD cost without a rate is never guessed (ADR 0022): it has no

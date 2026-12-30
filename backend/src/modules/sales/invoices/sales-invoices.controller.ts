@@ -12,6 +12,7 @@ import {
 import { SalesInvoicesService } from './sales-invoices.service';
 import { CreateSalesInvoiceDto } from '../dto/create-sales-invoice.dto';
 import { FilterSalesInvoicesDto } from '../dto/filter-sales-invoices.dto';
+import { UpdateSalesDispatchStatusDto } from '../dto/update-sales-dispatch-status.dto';
 import { CreateSalesReturnDto } from '../dto/create-sales-return.dto';
 import { FilterSalesReturnsDto } from '../dto/filter-sales-returns.dto';
 import { CreatePriceListDto } from '../dto/create-price-list.dto';
@@ -99,6 +100,17 @@ export class SalesInvoicesController {
     @Param('id') id: string,
   ) {
     return this.service.unpostInvoice(tenantId, userId, id);
+  }
+
+  @Patch('invoices/:id/dispatch')
+  @RequirePermissions('inventory:edit')
+  updateDispatchStatus(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateSalesDispatchStatusDto,
+  ) {
+    return this.service.updateDispatchStatus(tenantId, userId, id, dto.status);
   }
 
   @Delete('invoices/:id')

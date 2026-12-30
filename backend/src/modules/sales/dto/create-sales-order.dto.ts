@@ -101,6 +101,15 @@ export class CreateSalesOrderDto {
   @IsString()
   assignedSellerId?: string;
 
+  @IsOptional()
+  @IsEnum(['DRAFT', 'NEW'])
+  status?: 'DRAFT' | 'NEW';
+
+  /** Mandatory reason when modifying quantity/price on an already-approved order (TZ §4.2). */
+  @IsOptional()
+  @IsString()
+  editReason?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => SalesOrderItemDto)

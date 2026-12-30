@@ -2,7 +2,7 @@
 
 import { QuantityInput } from '@/components/ui/QuantityInput';
 import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
-import { readRemembered, remember, usePersistentState } from '@/lib/usePersistentState';
+import { readRemembered, remember } from '@/lib/usePersistentState';
 import { useDocumentShortcuts } from '@/lib/useDocumentShortcuts';
 import { DocChecklist, linesKeyDown } from '@/components/ui/DocChecklist';
 import { ActionsMenu } from '@/components/production/ActionsMenu';
@@ -17,7 +17,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { formatCurrency, formatNumber, CURRENCY_OPTIONS, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
+import { formatCurrency, formatDate, formatNumber, CURRENCY_OPTIONS, LEDGER_CURRENCY, type SupportedCurrency } from '@/lib/utils';
 import { documentUnitPriceFromProductCost } from '@/lib/inventory-cost';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import {
@@ -40,9 +40,10 @@ import {
   PackagePlus,
   FileSpreadsheet,
   Download,
+  ExternalLink,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { PurchaseReceipt } from '@shared/types';
+import { PurchaseReceipt, type BatchConsumerType, type PurchaseReceiptDependencies } from '@shared/types';
 import { useConfirm } from '@/context/ConfirmContext';
 import { toast } from '@/context/ToastContext';
 import { PayPurchaseModal } from './PayPurchaseModal';
@@ -82,9 +83,16 @@ interface ItemRow {
   productId: string;
   quantity: number;
   unitPrice: number;
+  /** Discount percentage (0–100). Converted to currency amount for the API. */
   discount: number;
   vatRate: number;
 }
+
+const clampPercent = (val: number) => Math.max(0, Math.min(100, Number.isFinite(val) ? val : 0));
+const percentToAmount = (subtotal: number, percent: number) =>
+  Math.round(((subtotal * clampPercent(percent)) / 100) * 100) / 100;
+const amountToPercent = (subtotal: number, amount: number) =>
+  subtotal > 0 && amount > 0 ? Math.round((amount / subtotal) * 10000) / 100 : 0;
 
 interface PurchaseDocumentFormProps {
   initialData?: PurchaseReceipt | null;
@@ -96,7 +104,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const locale = useLocale() as 'uz' | 'ru';
   const tIn = useTranslations('rd.inline');
   const tf = useTranslations('rd.docForm');
-  const [showDiscVatPref, setShowDiscVatPref] = usePersistentState<boolean>('docForm.showDiscVat', false);
   const { token, company } = useAuth();
   const router = useRouter();
   const confirm = useConfirm();
@@ -138,14 +145,18 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   // Items
   const [items, setItems] = useState<ItemRow[]>(
     initialData?.items && initialData.items.length > 0
-      ? initialData.items.map((i) => ({
-          productId: i.productId,
-          quantity: Number(i.quantity),
-          unitPrice: Number(i.unitPrice),
-          discount: Number(i.discount) || 0,
-          vatRate: Number(i.vatRate) || 0,
-        }))
-      : [{ productId: '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 12 }]
+      ? initialData.items.map((i) => {
+          const qty = Number(i.quantity);
+          const price = Number(i.unitPrice);
+          return {
+            productId: i.productId,
+            quantity: qty,
+            unitPrice: price,
+            discount: amountToPercent(qty * price, Number(i.discount) || 0),
+            vatRate: Number(i.vatRate) || 0,
+          };
+        })
+      : [{ productId: '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 0 }]
   );
 
   // Barcode input
@@ -160,6 +171,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const [isPayOpen, setIsPayOpen] = useState(false);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [currentReceiptData, setCurrentReceiptData] = useState<PurchaseReceipt | null>(initialData || null);
+  const [dependencies, setDependencies] = useState<PurchaseReceiptDependencies | null>(null);
+  const [metaDirty, setMetaDirty] = useState(false);
+  const [metaSaving, setMetaSaving] = useState(false);
 
   // Quick Add Drawers (for DRAFT creation)
   const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false);
@@ -171,6 +185,100 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
   const [activeRowIndexForNewProduct, setActiveRowIndexForNewProduct] = useState<number | null>(null);
 
   const isReadOnly = docStatus === 'POSTED' || docStatus === 'CANCELLED';
+  const isMetaReadOnly = docStatus === 'CANCELLED';
+  const markMetaDirty = () => {
+    if (docStatus === 'POSTED') {
+      setMetaDirty(true);
+    } else {
+      markDirty();
+    }
+  };
+
+  const fetchDependencies = async (id: string) => {
+    if (!token || !company) return;
+    try {
+      const deps = await apiFetch<PurchaseReceiptDependencies>(`/purchases/receipts/${id}/dependencies`, {
+        token,
+        tenantId: company.id,
+        locale,
+      });
+      setDependencies(deps);
+    } catch {
+      // Non-blocking: unpost still validates on the server
+    }
+  };
+
+  useEffect(() => {
+    if (docStatus !== 'POSTED' || !receiptId || !token || !company) return;
+    let cancelled = false;
+    apiFetch<PurchaseReceiptDependencies>(`/purchases/receipts/${receiptId}/dependencies`, {
+      token,
+      tenantId: company.id,
+      locale,
+    })
+      .then((deps) => {
+        if (!cancelled) setDependencies(deps);
+      })
+      .catch(() => {
+        // Non-blocking: unpost still validates on the server
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [docStatus, receiptId, token, company, locale]);
+
+  const activeDependencies = docStatus === 'POSTED' && receiptId ? dependencies : null;
+
+  const consumerTypeLabel = (type: BatchConsumerType, consumerDocType?: string | null) => {
+    switch (type) {
+      case 'SALES_INVOICE':
+        return tx('bogliqHujjatSotuv');
+      case 'PRODUCTION':
+        return tx('bogliqHujjatIshlabChiqarish');
+      case 'STOCK_TRANSFER':
+        return tx('bogliqHujjatKochirish');
+      case 'INVENTORY_DOCUMENT':
+        return consumerDocType === 'STOCKTAKING'
+          ? tx('bogliqHujjatInventarizatsiya')
+          : tx('bogliqHujjatOmborChiqimi');
+      case 'PURCHASE_RETURN':
+        return tx('bogliqHujjatQaytarish');
+      default:
+        return tx('bogliqHujjatBoshqa');
+    }
+  };
+
+  const handleSaveMetadata = async () => {
+    if (!receiptId || !token || !company) return;
+    setMetaSaving(true);
+    setError(null);
+    try {
+      const updated = await apiFetch<PurchaseReceipt>(`/purchases/receipts/${receiptId}/metadata`, {
+        method: 'PATCH',
+        token,
+        tenantId: company.id,
+        locale,
+        body: JSON.stringify({
+          contractNumber,
+          contractDate,
+          comment,
+          gtdNumber,
+          gtdDate,
+          customsPost,
+        }),
+      });
+      if (updated) {
+        setCurrentReceiptData(updated);
+      }
+      setMetaDirty(false);
+      toast.success(tx('rekvizitlarSaqlandi'));
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : undefined;
+      setError(errMsg || tx('hujjatniSaqlashdaXatolikYuzBerdi'));
+    } finally {
+      setMetaSaving(false);
+    }
+  };
   /** Set on the first save/post attempt: missing required fields are then marked next to the field. */
   const [attempted, setAttempted] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -240,7 +348,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             quantity: qty,
             unitPrice: price,
             discount: 0,
-            vatRate: 12,
+            vatRate: 0,
           },
         ]);
       }
@@ -287,7 +395,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     markDirty();
     setItems((prev) => [
       ...prev,
-      { productId: products.length > 0 ? products[0].id : '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 12 },
+      { productId: '', quantity: 1, unitPrice: 0, discount: 0, vatRate: 0 },
     ]);
   };
 
@@ -346,7 +454,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               quantity: 1,
               unitPrice: documentUnitPriceFromProductCost(matched, currency, Number(exchangeRate)),
               discount: 0,
-              vatRate: 12,
+              vatRate: 0,
             },
           ]);
         }
@@ -367,15 +475,16 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     items.forEach((item) => {
       const qty = Number(item.quantity) || 0;
       const price = Number(item.unitPrice) || 0;
-      const disc = Number(item.discount) || 0;
-      const vatR = Number(item.vatRate) || 0;
+      const discPct = clampPercent(Number(item.discount) || 0);
+      const vatR = clampPercent(Number(item.vatRate) || 0);
 
       const lineSubtotal = qty * price;
-      const lineAfterDiscount = Math.max(0, lineSubtotal - disc);
+      const lineDiscount = percentToAmount(lineSubtotal, discPct);
+      const lineAfterDiscount = Math.max(0, lineSubtotal - lineDiscount);
       const lineVat = (lineAfterDiscount * vatR) / 100;
 
       subtotal += lineSubtotal;
-      discountTotal += disc;
+      discountTotal += lineDiscount;
       vatTotal += lineVat;
     });
 
@@ -437,13 +546,17 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       gtdNumber: gtdNumber || undefined,
       gtdDate: gtdDate || undefined,
       customsPost: customsPost || undefined,
-      items: items.map((i) => ({
-        productId: i.productId,
-        quantity: Number(i.quantity),
-        unitPrice: Number(i.unitPrice),
-        discount: Number(i.discount) || 0,
-        vatRate: Number(i.vatRate) || 0,
-      })),
+      items: items.map((i) => {
+        const qty = Number(i.quantity);
+        const unitPrice = Number(i.unitPrice);
+        return {
+          productId: i.productId,
+          quantity: qty,
+          unitPrice,
+          discount: percentToAmount(qty * unitPrice, Number(i.discount) || 0),
+          vatRate: clampPercent(Number(i.vatRate) || 0),
+        };
+      }),
     };
 
     try {
@@ -540,10 +653,12 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
       setDocStatus('DRAFT');
       if (unposted) setCurrentReceiptData(unposted);
+      setDependencies(null);
       setIsDirty(false);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
       setError(errMsg || (tx('tasdiqniBekorQilishdaXatolikYuz')));
+      if (receiptId) void fetchDependencies(receiptId);
     } finally {
       setLoading(false);
     }
@@ -573,6 +688,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
       setDocStatus('DRAFT');
       if (unposted) setCurrentReceiptData(unposted);
+      setDependencies(null);
+      setMetaDirty(false);
       setIsDirty(true);
       toast.success(tx('hujjatQoralamagaQaytarildi'));
     } catch (err: unknown) {
@@ -580,6 +697,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       const finalMsg = errMsg || (tx('tasdiqniBekorQilishdaXatolikYuz'));
       setError(finalMsg);
       toast.error(finalMsg);
+      if (receiptId) void fetchDependencies(receiptId);
     } finally {
       setLoading(false);
     }
@@ -625,6 +743,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       const finalMsg = errMsg || (tx('hujjatniOchirishdaXatolik'));
       setError(finalMsg);
       toast.error(finalMsg);
+      if (receiptId) void fetchDependencies(receiptId);
     } finally {
       setLoading(false);
     }
@@ -643,7 +762,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
   // Back navigation guard
   const handleBackNavigation = async () => {
-    if (isDirty) {
+    if (isDirty || metaDirty) {
       const confirmed = await confirm({
         title: tx('saqlanmaganOzgarishlar'),
         description: tx('sizdaSaqlanmaganOzgarishlarBorHaqiqatan'),
@@ -654,6 +773,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
       if (!confirmed) return;
     }
     setIsDirty(false);
+    setMetaDirty(false);
     router.push('/purchases');
   };
 
@@ -803,7 +923,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
     }
   };
 
-  const showDiscVat = showDiscVatPref || items.some((i) => Number(i.discount) > 0);
   // Ctrl+S saves the draft, Ctrl+Enter posts and closes (only while the document is editable).
   useDocumentShortcuts({ enabled: !isReadOnly && !loading, onSave: handleSaveDraft, onPost: () => handlePost(true) });
 
@@ -1006,27 +1125,107 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
 
       {/* Posted Document Locked Banner */}
       {docStatus === 'POSTED' && (
-        <Card style={{ padding: 'var(--space-3) var(--space-4)', backgroundColor: 'rgba(245, 158, 11, 0.08)', borderColor: 'var(--color-warning-500)', color: 'var(--color-warning-700)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <AlertTriangle size={20} color="var(--color-warning-700)" />
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-                {tx('hujjatTasdiqlanganVaOzgarishlardanQulfla')}
-              </div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                {tx('tovarMiqdorNarxYokiYetkazib')}
+        <Card style={{ padding: 'var(--space-3) var(--space-4)', backgroundColor: 'rgba(245, 158, 11, 0.08)', borderColor: 'var(--color-warning-500)', color: 'var(--color-warning-700)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <AlertTriangle size={20} color="var(--color-warning-700)" />
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
+                  {tx('hujjatTasdiqlanganVaOzgarishlardanQulfla')}
+                </div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  {activeDependencies?.hasUsedBatches
+                    ? tx('ishlatilganPartiyalarIzoh')
+                    : tx('tovarMiqdorNarxYokiYetkazib')}
+                </div>
               </div>
             </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleUnpostToEdit}
+              disabled={loading}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Pencil size={14} /> {tx('tahrirlashgaRuxsatBerish')}
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleUnpostToEdit}
-            disabled={loading}
-            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-          >
-            <Pencil size={14} /> {tx('tahrirlashgaRuxsatBerish')}
-          </Button>
+
+          {activeDependencies?.hasUsedBatches && (
+            <div
+              style={{
+                borderTop: '1px solid rgba(245, 158, 11, 0.25)',
+                paddingTop: 'var(--space-3)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-warning-700)' }}>
+                {tx('ishlatilganPartiyalarSarlavha')} ({activeDependencies.usedItems.map((item) => {
+                  const name = typeof item.productName === 'string'
+                    ? item.productName
+                    : item.productName?.[locale] || item.productName?.uz || item.productName?.ru || item.productId;
+                  return `${name}: ${formatNumber(item.usedQuantity)}`;
+                }).join(', ')}):
+              </div>
+              {activeDependencies.consumers.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {activeDependencies.consumers.map((consumer, idx) => {
+                    const prodName = typeof consumer.productName === 'string'
+                      ? consumer.productName
+                      : consumer.productName?.[locale] || consumer.productName?.uz || consumer.productName?.ru || consumer.productId;
+                    return (
+                      <div
+                        key={`${consumer.type}-${consumer.documentId ?? idx}-${consumer.productId}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '8px',
+                          padding: '6px 10px',
+                          borderRadius: 'var(--radius-md)',
+                          backgroundColor: 'var(--color-bg-surface)',
+                          border: '1px solid var(--color-border-light)',
+                          fontSize: 'var(--text-xs)',
+                          color: 'var(--color-text-primary)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <Badge variant="neutral">{consumerTypeLabel(consumer.type, consumer.docType)}</Badge>
+                          <strong className="tabular-nums">{consumer.documentNumber || '—'}</strong>
+                          {consumer.documentDate && (
+                            <span style={{ color: 'var(--color-text-tertiary)' }}>
+                              {formatDate(consumer.documentDate, locale)}
+                            </span>
+                          )}
+                          <span style={{ color: 'var(--color-text-secondary)' }}>
+                            {prodName} — <strong className="tabular-nums">{formatNumber(consumer.quantity)}</strong>
+                          </span>
+                        </div>
+                        {consumer.href && (
+                          <Link
+                            href={consumer.href}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              color: 'var(--color-primary-600)',
+                              fontWeight: 500,
+                              textDecoration: 'none',
+                            }}
+                          >
+                            {tx('hujjatniOchish')} <ExternalLink size={12} aria-hidden />
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </Card>
       )}
 
@@ -1155,7 +1354,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
           )}
 
           {/* Rare fields: folded unless one is filled */}
-          <details className="doc-more" open={Boolean(contractNumber || contractDate || comment) || undefined}>
+          <details className="doc-more" open={Boolean(contractNumber || contractDate || comment || docStatus === 'POSTED') || undefined}>
             <summary>{tIn('qoshimcha_shartnoma_izoh')}</summary>
             <div className="doc-more-body">
           {/* Contract Number */}
@@ -1163,9 +1362,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <Input
               label={tx('shartnomaNo')}
               value={contractNumber}
-              onChange={(e) => { markDirty(); setContractNumber(e.target.value); }}
+              onChange={(e) => { markMetaDirty(); setContractNumber(e.target.value); }}
               placeholder="№ 12-A"
-              disabled={isReadOnly}
+              disabled={isMetaReadOnly}
             />
           </div>
 
@@ -1174,8 +1373,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <DatePicker
               label={tx('shartnomaSanasi')}
               value={contractDate}
-              onChange={(val) => { markDirty(); setContractDate(val); }}
-              disabled={isReadOnly}
+              onChange={(val) => { markMetaDirty(); setContractDate(val); }}
+              disabled={isMetaReadOnly}
             />
           </div>
 
@@ -1186,36 +1385,54 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             </label>
             <Input
               value={comment}
-              onChange={(e) => { markDirty(); setComment(e.target.value); }}
+              onChange={(e) => { markMetaDirty(); setComment(e.target.value); }}
               placeholder={tx('hujjatUchunIzoh')}
-              disabled={isReadOnly}
+              disabled={isMetaReadOnly}
             />
           </div>
             </div>
+            {docStatus === 'POSTED' && (
+              <div style={{ marginTop: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
+                {tx('rekvizitlarTahrirlashMumkin')}
+              </div>
+            )}
           </details>
         </div>
 
         {/* Collapsible GTD (Customs) Section */}
         <div style={{ borderTop: '1px solid var(--color-border-light)', paddingTop: 'var(--space-3)' }}>
-          <button
-            type="button"
-            onClick={() => setShowGtd((prev) => !prev)}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              color: 'var(--color-primary-600)',
-              fontSize: 'var(--text-sm)',
-              fontWeight: 500,
-              padding: 0,
-            }}
-          >
-            {showGtd ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            {tx('bojxonaDeklaratsiyasiGtdMalumotlari')}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            <button
+              type="button"
+              onClick={() => setShowGtd((prev) => !prev)}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                color: 'var(--color-primary-600)',
+                fontSize: 'var(--text-sm)',
+                fontWeight: 500,
+                padding: 0,
+              }}
+            >
+              {showGtd ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              {tx('bojxonaDeklaratsiyasiGtdMalumotlari')}
+            </button>
+            {docStatus === 'POSTED' && metaDirty && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleSaveMetadata}
+                loading={metaSaving}
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                {!metaSaving && <Save size={14} aria-hidden />} {tx('rekvizitlarniSaqlash')}
+              </Button>
+            )}
+          </div>
 
           {showGtd && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 'var(--space-4)', marginTop: 'var(--space-3)' }}>
@@ -1225,9 +1442,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 </label>
                 <Input
                   value={gtdNumber}
-                  onChange={(e) => { markDirty(); setGtdNumber(e.target.value); }}
+                  onChange={(e) => { markMetaDirty(); setGtdNumber(e.target.value); }}
                   placeholder="10001010/120826/0012345"
-                  disabled={isReadOnly}
+                  disabled={isMetaReadOnly}
                 />
               </div>
 
@@ -1235,8 +1452,8 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 <DatePicker
                   label={tx('gtdSanasi')}
                   value={gtdDate}
-                  onChange={(val) => { markDirty(); setGtdDate(val); }}
-                  disabled={isReadOnly}
+                  onChange={(val) => { markMetaDirty(); setGtdDate(val); }}
+                  disabled={isMetaReadOnly}
                 />
               </div>
 
@@ -1246,9 +1463,9 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                 </label>
                 <Input
                   value={customsPost}
-                  onChange={(e) => { markDirty(); setCustomsPost(e.target.value); }}
+                  onChange={(e) => { markMetaDirty(); setCustomsPost(e.target.value); }}
                   placeholder="Toshkent-Avto"
-                  disabled={isReadOnly}
+                  disabled={isMetaReadOnly}
                 />
               </div>
             </div>
@@ -1447,57 +1664,51 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
         </div>
 
         {/* Table container */}
-        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '320px', paddingBottom: '40px' }}>
-          <table className="doc-lines" style={{ width: '100%', minWidth: showDiscVat ? '900px' : '700px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
+        <div role="region" tabIndex={0} aria-label={tx('hujjatQatorlari')} style={{ overflowX: 'auto', minHeight: '260px', paddingBottom: '24px' }}>
+          <table className="doc-lines" style={{ width: '100%', minWidth: '820px', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <th style={{ padding: '10px 12px', textAlign: 'left', width: '40px' }}>#</th>
-                <th style={{ padding: '10px 12px', textAlign: 'left', minWidth: '240px' }}>
+              <tr style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+                <th style={{ padding: '10px 8px', textAlign: 'left', width: '36px' }}>#</th>
+                <th style={{ padding: '10px 8px', textAlign: 'left', minWidth: '240px' }}>
                   {tx('nomenklaturaMahsulot')}
                 </th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '100px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '115px', whiteSpace: 'nowrap' }}>
                   {tx('miqdor')}
                 </th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '140px', whiteSpace: 'nowrap' }}>
                   {tx('birlikNarxi', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {showDiscVat && (
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '130px', whiteSpace: 'nowrap' }}>
-                  {tx('chegirma', { value: String(currency ? ` (${currency})` : '') })}
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '105px', whiteSpace: 'nowrap' }}>
+                  {tx('chegirma', { value: '' })}
                 </th>
-                )}
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '80px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '90px', whiteSpace: 'nowrap' }}>
                   {tx('qqs')}
                 </th>
-                {showDiscVat && (
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '140px', whiteSpace: 'nowrap' }}>
-                  {tx('qqsSummasi', { value: String(currency ? ` (${currency})` : '') })}
-                </th>
-                )}
-                <th style={{ padding: '10px 12px', textAlign: 'right', width: '180px', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 8px', textAlign: 'right', width: '150px', whiteSpace: 'nowrap' }}>
                   {tx('jamiSumma', { value: String(currency ? ` (${currency})` : '') })}
                 </th>
-                {!isReadOnly && <th style={{ padding: '10px 12px', textAlign: 'center', width: '44px' }}></th>}
+                {!isReadOnly && <th style={{ padding: '10px 8px', textAlign: 'center', width: '40px' }}></th>}
               </tr>
             </thead>
             <tbody onKeyDown={linesKeyDown({ rowCount: items.length, addRow: handleAddItem, disabled: isReadOnly })}>
               {items.map((item, idx) => {
                 const qty = Number(item.quantity) || 0;
                 const price = Number(item.unitPrice) || 0;
-                const disc = Number(item.discount) || 0;
-                const vatR = Number(item.vatRate) || 0;
+                const discPct = clampPercent(Number(item.discount) || 0);
+                const vatR = clampPercent(Number(item.vatRate) || 0);
 
                 const lineSubtotal = qty * price;
-                const lineAfterDiscount = Math.max(0, lineSubtotal - disc);
+                const lineDiscount = percentToAmount(lineSubtotal, discPct);
+                const lineAfterDiscount = Math.max(0, lineSubtotal - lineDiscount);
                 const lineVat = (lineAfterDiscount * vatR) / 100;
                 const lineTotal = lineAfterDiscount + lineVat;
 
                 return (
-                  <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
-                    <td style={{ padding: '10px 12px', color: 'var(--color-text-tertiary)' }}>{idx + 1}</td>
+                  <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-light)', verticalAlign: 'top' }}>
+                    <td style={{ padding: '14px 8px 10px', color: 'var(--color-text-tertiary)' }}>{idx + 1}</td>
                     
                     {/* Product select */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <Select
                         options={productOptions}
                         value={item.productId}
@@ -1519,7 +1730,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     </td>
 
                     {/* Quantity */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <QuantityInput
                         unit={products.find((product) => product.id === item.productId)?.unitOfMeasure}
                         value={item.quantity}
@@ -1530,7 +1741,7 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                     </td>
 
                     {/* Unit Price */}
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <CurrencyInput
                         value={item.unitPrice}
                         onChange={(val) => handleItemChange(idx, 'unitPrice', val)}
@@ -1539,52 +1750,54 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
                       />
                     </td>
 
-                    {/* Discount */}
-                    {showDiscVat && (
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                      <CurrencyInput
-                        value={item.discount}
-                        onChange={(val) => handleItemChange(idx, 'discount', val)}
-                        disabled={isReadOnly}
-                        aria-label={tx('chegirma2', { value: String(idx + 1) })}
-                      />
-                    </td>
-                    )}
-
-                    {/* VAT Rate */}
-                    <td style={{ padding: '10px 12px' }}>
+                    {/* Discount % */}
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <Input
                         type="number"
                         min="0"
                         max="100"
-                        value={item.vatRate}
-                        aria-label={`${tx('qqs2')} ${idx + 1}`}
-                        onChange={(e) => handleItemChange(idx, 'vatRate', Number(e.target.value))}
+                        step="any"
+                        value={item.discount}
+                        aria-label={tx('chegirma2', { value: String(idx + 1) })}
+                        onChange={(e) => handleItemChange(idx, 'discount', clampPercent(Number(e.target.value)))}
                         style={{ textAlign: 'right' }}
                         disabled={isReadOnly}
                       />
-                    </td>
-
-                    {/* VAT Amount */}
-                    {showDiscVat && (
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 500, whiteSpace: 'nowrap' }} className="tabular-nums">
-                      {currency ? formatCurrency(lineVat, locale, currency) : '—'}
-                    </td>
-                    )}
-
-                    {/* Line Total */}
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
-                      <div style={{ whiteSpace: 'nowrap' }}>{currency ? formatCurrency(lineTotal, locale, currency) : '—'}</div>
-                      {currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
-                        <div style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>
-                          ≈ {formatCurrency(lineTotal * exchangeRate, locale, LEDGER_CURRENCY)}
+                      {lineDiscount > 0 && currency && (
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, whiteSpace: 'nowrap' }} className="tabular-nums">
+                          −{formatCurrency(lineDiscount, locale, currency)}
                         </div>
                       )}
                     </td>
 
+                    {/* VAT Rate % */}
+                    <td style={{ padding: '10px 8px', textAlign: 'right' }}>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="any"
+                        value={item.vatRate}
+                        aria-label={`${tx('qqs2')} ${idx + 1}`}
+                        onChange={(e) => handleItemChange(idx, 'vatRate', clampPercent(Number(e.target.value)))}
+                        style={{ textAlign: 'right' }}
+                        disabled={isReadOnly}
+                      />
+                      {lineVat > 0 && currency && (
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: 2, whiteSpace: 'nowrap' }} className="tabular-nums">
+                          +{formatCurrency(lineVat, locale, currency)}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Line Total */}
+                    <td style={{ padding: '12px 8px 10px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }} className="tabular-nums">
+                      <div style={{ whiteSpace: 'nowrap' }}>{currency ? formatCurrency(lineTotal, locale, currency) : '—'}</div>
+                    </td>
+
                     {/* Remove button */}
                     {!isReadOnly && (
-                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                      <td style={{ padding: '12px 8px 10px', textAlign: 'center' }}>
                         <button aria-label={tx('ochirish')} title={tx('ochirish')}
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
@@ -1617,10 +1830,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
             <Plus size={16} /> {tx('qatorQoshish')}
           </Button>
         )}
-        <label className="auth-check" style={{ alignSelf: 'flex-end' }}>
-          <input type="checkbox" checked={showDiscVat} onChange={(e) => setShowDiscVatPref(e.target.checked)} />
-          {tf('showDiscVat')}
-        </label>
       </Card>
 
       </div>
@@ -1651,11 +1860,6 @@ export function PurchaseDocumentForm({ initialData, mode }: PurchaseDocumentForm
               <div style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-bold)', color: 'var(--color-primary-600)' }} className="tabular-nums">
                 {currency ? formatCurrency(totals.grandTotal, locale, currency) : '—'}
               </div>
-              {currency && currency !== LEDGER_CURRENCY && exchangeRate > 0 && (
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
-                  ≈ {formatCurrency(totals.grandTotal * exchangeRate, locale, LEDGER_CURRENCY)} ({tx('kurs')} {formatNumber(exchangeRate, { maximumFractionDigits: 4 })})
-                </div>
-              )}
             </div>
           </div>
         </Card>

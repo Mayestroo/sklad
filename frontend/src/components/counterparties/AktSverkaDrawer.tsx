@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useApiQuery } from '@/lib/query/useApiQuery';
 import { LoadError } from '@/components/ui/LoadError';
 import { formatCurrency, type LocalizedName } from '@/lib/utils';
+import type { CounterpartyType } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import {
@@ -31,7 +32,7 @@ interface StatementData {
   counterparty: {
     id: string;
     name: string;
-    type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+    type: CounterpartyType;
     inn?: string;
     phone?: string;
     email?: string;
@@ -159,12 +160,26 @@ export function AktSverkaDrawer({
                 {tMsg('ozaroHisobKitobDalolatnomasiAkt')}
               </h2>
               {cp?.type && (
-                <Badge variant={cp.type === 'CUSTOMER' ? 'info' : cp.type === 'SUPPLIER' ? 'warning' : 'success'}>
+                <Badge
+                  variant={
+                    cp.type === 'CUSTOMER' || cp.type === 'DEALER'
+                      ? 'info'
+                      : cp.type === 'SUPPLIER'
+                        ? 'warning'
+                        : cp.type === 'SALES_AGENT'
+                          ? 'neutral'
+                          : 'success'
+                  }
+                >
                   {cp.type === 'CUSTOMER'
                     ? tMsg('mijoz')
                     : cp.type === 'SUPPLIER'
-                    ? tMsg('yetkazibBeruvchi')
-                    : tMsg('mijozYetkazibBeruvchi')}
+                      ? tMsg('yetkazibBeruvchi')
+                      : cp.type === 'SALES_AGENT'
+                        ? tMsg('sotuvAgenti')
+                        : cp.type === 'DEALER'
+                          ? tMsg('diller')
+                          : tMsg('mijozYetkazibBeruvchi')}
                 </Badge>
               )}
             </div>

@@ -162,6 +162,15 @@ describe('CounterpartiesService', () => {
       await service.findAll('tenant-1', 'BOTH');
       expect(whereOf().type).toBe('BOTH');
     });
+
+    it.each(['SALES_AGENT', 'DEALER'])(
+      'filters %s exactly',
+      async (type) => {
+        mockPrisma.counterparty.findMany.mockResolvedValue([]);
+        await service.findAll('tenant-1', type);
+        expect(whereOf().type).toBe(type);
+      },
+    );
   });
 
   describe('findAll counterparties by folderId', () => {

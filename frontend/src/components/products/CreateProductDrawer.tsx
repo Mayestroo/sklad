@@ -108,6 +108,13 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   const [unitRows, setUnitRows] = useState<UnitRow[]>([]);
   const [duplicates, setDuplicates] = useState<string[]>([]);
   const isFinished = itemType === 'FINISHED_PRODUCT';
+  const hasCalculatedCost =
+    isEdit &&
+    productToEdit?.type === 'FINISHED_PRODUCT' &&
+    (productToEdit?.costSource === 'RECIPE_ESTIMATE' ||
+      productToEdit?.costSource === 'PRODUCTION_ACTUAL') &&
+    Number(productToEdit?.costPrice ?? 0) > 0;
+  const isSalePriceLocked = isFinished && !hasCalculatedCost;
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -147,14 +154,27 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   useEffect(() => {
     const trimmed = name.trim();
     if (!isOpen || !token || !company?.id || trimmed.length < 2) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
       const query = new URLSearchParams({ name: trimmed });
       if (productToEdit?.id) query.set('excludeId', productToEdit.id);
-      apiFetch<Array<{ id: string; name: unknown; type: string }>>(`/inventory/products/name-check?${query.toString()}`, { token, tenantId: company.id, locale })
-        .then((rows) => setDuplicates((rows ?? []).map((row) => productTypeLabel(row.type, locale))))
-        .catch(() => setDuplicates([]));
+      apiFetch<Array<{ id: string; name: unknown; sku?: string; type: string }>>(`/inventory/products/name-check?${query.toString()}`, { token, tenantId: company.id, locale })
+        .then((rows) => {
+          if (cancelled) return;
+          setDuplicates(
+            (rows ?? []).map((row) =>
+              row.sku ? `${productTypeLabel(row.type, locale)} · ${row.sku}` : productTypeLabel(row.type, locale),
+            ),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setDuplicates([]);
+        });
     }, 350);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [name, isOpen, token, company, locale, productToEdit?.id]);
 
   useSyncOnChange([isOpen, productToEdit, initialType, initialSkuOrBarcode, locale, token, company, salesDefault], () => {
@@ -178,7 +198,14 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           editCostCurrency === LEDGER_CURRENCY ? '1' : editCostRate > 0 ? String(editCostRate) : '',
         );
         setSellingPrice(productToEdit.salePrice !== undefined ? String(productToEdit.salePrice) : '');
-        setSalePriceCurrency(productToEdit.salePriceCurrency || '');
+        const defaultFinishedSaleCur =
+          productToEdit.type === 'FINISHED_PRODUCT' &&
+          Number(productToEdit.salePrice ?? 0) === 0 &&
+          !productToEdit.salePriceCurrency &&
+          productToEdit.costPriceCurrency
+            ? productToEdit.costPriceCurrency
+            : '';
+        setSalePriceCurrency(productToEdit.salePriceCurrency || defaultFinishedSaleCur);
         setMinStockAlert(productToEdit.minStockAlert !== undefined ? String(productToEdit.minStockAlert) : '0');
         setIsSemiFinished(Boolean(productToEdit.isSemiFinished));
         setUnitRows((productToEdit.units ?? []).map((u) => ({ key: ++unitRowKey, name: u.name, factor: String(Number(u.factor)) })));
@@ -240,7 +267,7 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       setError(tr('nomKiritilishiShart'));
       return;
     }
-    if (Number(sellingPrice) > 0 && !salePriceCurrency) {
+    if (!isSalePriceLocked && Number(sellingPrice) > 0 && !salePriceCurrency) {
       setError(tr('sotishNarxiValyutasiniTanlang'));
       return;
     }
@@ -297,8 +324,9 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           minStockAlert: Number(minStockAlert) || 0,
           isSemiFinished: isFinished ? isSemiFinished : false,
           units,
-          // TZ 3.3: a finished product's cost is never typed in.
+          // TZ 3.3: a finished product's cost is never typed in; its sale price is set after cost is calculated.
           ...(isFinished ? { costPrice: undefined, costPriceCurrency: undefined, costPriceExchangeRate: undefined } : {}),
+          ...(isSalePriceLocked ? { salePrice: undefined, salePriceCurrency: undefined } : {}),
         };
         res = await apiFetch(`/inventory/products/${productToEdit.id}`, {
           method: 'PUT',
@@ -326,8 +354,9 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           minStockAlert: Number(minStockAlert) || 0,
           isSemiFinished: isFinished ? isSemiFinished : false,
           units,
-          // TZ 3.3: a finished product's cost is never typed in.
+          // TZ 3.3: a finished product's cost is never typed in; its sale price is set after cost is calculated.
           ...(isFinished ? { costPrice: undefined, costPriceCurrency: undefined, costPriceExchangeRate: undefined } : {}),
+          ...(isSalePriceLocked ? { salePrice: undefined, salePriceCurrency: undefined } : {}),
         };
 
         res = await apiFetch('/inventory/products', {
@@ -585,7 +614,11 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           </label>
           <Input
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setName(next);
+              setDuplicates([]);
+            }}
             placeholder={(itemType === 'SERVICE' ? tr('masalanTransportXizmati') : (itemType === 'RAW_MATERIAL' ? tr('masalanAlyuminProfil60x40') : tr('masalanFutbolkaZaraM')))}
             autoFocus
             aria-required="true"
@@ -694,12 +727,16 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
               <label htmlFor="finished-cost" style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
                 {tr('tannarx')}
               </label>
-              {/* TZ 3.3: read-only, grey, with the reason (11.5). */}
+              {/* TZ 3.3: read-only, grey, in its real native currency with the reason (11.5). */}
               <input
                 id="finished-cost"
                 readOnly
                 aria-readonly="true"
-                value={formatCurrency(Number(productToEdit?.costPrice ?? 0), locale, LEDGER_CURRENCY)}
+                value={formatCurrency(
+                  Number(productToEdit?.costPrice ?? 0),
+                  locale,
+                  productToEdit?.costPriceCurrency || LEDGER_CURRENCY,
+                )}
                 style={{ width: '100%', minHeight: 40, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', cursor: 'not-allowed' }}
               />
               <div style={{ marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
@@ -746,23 +783,107 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
           )}
 
           <div>
-            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+            <label htmlFor={isSalePriceLocked ? 'finished-sale-price' : undefined} style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
               {tr('sotishNarxiIxtiyoriy')}
             </label>
-            <MoneyInput
-              aria-label={tr('sotishNarxi')}
-              value={sellingPrice}
-              onValueChange={setSellingPrice}
-            />
-            <div style={{ marginTop: 'var(--space-2)' }}>
-              <Select
-                label={tr('sotishNarxiValyutasi')}
-                options={CURRENCY_OPTIONS}
-                value={salePriceCurrency}
-                onChange={setSalePriceCurrency}
-                placeholder={tr('valyutaniTanlang')}
-              />
-            </div>
+            {isSalePriceLocked ? (
+              <>
+                <input
+                  id="finished-sale-price"
+                  readOnly
+                  aria-readonly="true"
+                  aria-label={tr('sotishNarxi')}
+                  value={
+                    Number(productToEdit?.salePrice ?? 0) > 0 && productToEdit?.salePriceCurrency
+                      ? formatCurrency(Number(productToEdit.salePrice), locale, productToEdit.salePriceCurrency)
+                      : '—'
+                  }
+                  style={{ width: '100%', minHeight: 40, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', cursor: 'not-allowed' }}
+                />
+                <div style={{ marginTop: 6, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  {tr('sotishNarxiTannarxdanKeyin')}
+                </div>
+              </>
+            ) : (
+              <>
+                <MoneyInput
+                  aria-label={tr('sotishNarxi')}
+                  value={sellingPrice}
+                  onValueChange={setSellingPrice}
+                />
+                <div style={{ marginTop: 'var(--space-2)' }}>
+                  <Select
+                    label={tr('sotishNarxiValyutasi')}
+                    options={CURRENCY_OPTIONS}
+                    value={salePriceCurrency}
+                    onChange={setSalePriceCurrency}
+                    placeholder={tr('valyutaniTanlang')}
+                  />
+                </div>
+                {(() => {
+                  if (!isFinished || !hasCalculatedCost) return null;
+                  const costCur = productToEdit?.costPriceCurrency || LEDGER_CURRENCY;
+                  const costVal = Number(productToEdit?.costPrice ?? 0);
+                  const saleVal = Number(sellingPrice);
+                  if (salePriceCurrency && salePriceCurrency !== costCur) {
+                    return (
+                      <div
+                        role="status"
+                        style={{
+                          marginTop: 6,
+                          padding: '6px 8px',
+                          borderRadius: 'var(--radius-sm)',
+                          backgroundColor: 'var(--color-warning-50)',
+                          color: 'var(--color-warning-700)',
+                          fontSize: 'var(--text-xs)',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <div>{tr('valyutaMosEmas', { costCur, saleCur: salePriceCurrency })}</div>
+                        <button
+                          type="button"
+                          onClick={() => setSalePriceCurrency(costCur)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            marginTop: 4,
+                            color: 'var(--color-primary-700)',
+                            fontWeight: 600,
+                            fontSize: 'var(--text-xs)',
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          {tr('valyutaniTannarxgaMoslash', { costCur })}
+                        </button>
+                      </div>
+                    );
+                  }
+                  if (salePriceCurrency === costCur && saleVal > 0 && costVal > 0) {
+                    const diff = saleVal - costVal;
+                    const pct = ((diff / costVal) * 100).toFixed(1);
+                    const below = diff < 0;
+                    return (
+                      <div
+                        style={{
+                          marginTop: 6,
+                          fontSize: 'var(--text-xs)',
+                          fontWeight: 600,
+                          color: below ? 'var(--color-error-700)' : 'var(--color-success-700)',
+                        }}
+                        className="tabular-nums"
+                      >
+                        {below
+                          ? tr('tannarxdanArzon', { diff: formatCurrency(Math.abs(diff), locale, costCur) })
+                          : tr('foydaMargin', { diff: formatCurrency(diff, locale, costCur), pct })}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+              </>
+            )}
           </div>
         </div>
 

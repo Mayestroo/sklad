@@ -273,6 +273,7 @@ export interface DashboardSummaryResponse {
     debts: DashboardWidgetResult<DashboardDebtsSummary> | null;
     attention: DashboardWidgetResult<DashboardAttentionSummary> | null;
     dynamics: DashboardWidgetResult<DashboardDynamicsSummary> | null;
+    topProducts?: DashboardWidgetResult<TopProductItem[]> | null;
     recentActivity: DashboardWidgetResult<DashboardRecentActivityItem[]> | null;
     onboarding: DashboardWidgetResult<DashboardOnboardingSummary> | null;
   };
