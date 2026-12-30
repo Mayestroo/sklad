@@ -77,6 +77,10 @@ const ALLOWLIST: Record<string, string> = {
     'Read-only lookup scoped by tenantId',
   'SalesOrdersService.findAll': READ_FILTER,
   'SalesOrdersService.findProductionOrders': READ_FILTER,
+  'SalesOrdersService.recordStatusHistory': INTERNAL,
+  'SalesOrdersService.cancelOrder':
+    'Refund cash account is loaded with findFirst({ id, tenantId, isActive: true })',
+  'SalesExpensesService.findAll': READ_FILTER,
   'PaymentsService.registerPayment':
     'Counterparty, invoice/order (matched to that counterparty) and cash account are each loaded with tenantId',
   'ServicesService.calculateItem': 'Pure calculation, no database access',
